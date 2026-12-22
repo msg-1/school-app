@@ -13,7 +13,7 @@ export function ChildTests() {
   return (
     <Page title="Tests" note={child.name}>
       {picker}
-      <Register rows={data} error={error} empty={<p>No tests yet.</p>} onOpen={(t) => go(`/my/tests/${t.id}?child=${child.id}`)}>
+      <Register heads={['Test', 'Subject', 'Result']} rows={data} error={error} empty={<p>No tests yet.</p>} onOpen={(t) => go(`/my/tests/${t.id}?child=${child.id}`)}>
         {(t) => <><b>{t.title}</b><span>{t.subject}</span><span>{t.score !== null ? `Scored ${t.score} of ${t.marks}` : t.is_over ? 'Missed' : <em className="mark">Take by {day(t.last_date)}</em>}</span></>}
       </Register>
     </Page>

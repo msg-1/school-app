@@ -23,7 +23,7 @@ export function FeesDue() {
         {can && !all && !!reachable && <button className="main" onClick={() => setAsking(true)}><Bell />Remind parents</button>}</div>}>
       <Tabs label="Show" value={all} onChange={setAll} options={[{ value: 0, label: 'Past the due date' }, { value: 1, label: 'Everything still to pay' }]} />
       <div className="filters"><select aria-label="Section" value={batch} onChange={(e) => setBatch(e.target.value)}><option value="">All sections</option>{sections.data?.sections.map((s: any) => <option key={s.id} value={s.id}>{s.section}{s.status === 'future' && `, ${s.year}`}</option>)}</select></div>
-      <Register rows={data} error={error} empty={<p>{all ? 'Everything is paid.' : 'Nobody is late with fees.'}</p>} onOpen={(r) => go(`/students/${r.id}/fees`)}>
+      <Register heads={['Student', 'Section', 'Amount', 'Since']} rows={data} error={error} empty={<p>{all ? 'Everything is paid.' : 'Nobody is late with fees.'}</p>} onOpen={(r) => go(`/students/${r.id}/fees`)}>
         {(r) => <><b>{r.name}</b><span>{r.section ?? 'Has left'}</span><span><b>{rupees(all ? r.due_paise : r.overdue_paise)}</b></span><span>Since {day(r.since)}</span></>}
       </Register>
       {asking && <Confirm title="Remind parents?" action="Send reminders" danger={false} onClose={() => setAsking(false)} onYes={async () => {

@@ -1,6 +1,6 @@
-import { ArrowRightLeft, Award, Banknote, Bell, BookMarked, BookOpen, Bus, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, FilePenLine, GraduationCap, HandCoins, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, ReceiptIndianRupee, Route as RouteIcon, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
+import { ArrowRightLeft, Award, Banknote, Bell, BookMarked, BookOpen, Bus, CalendarCheck, CalendarDays, CalendarRange, ChevronDown, CircleUser, ClipboardList, ExternalLink, FilePenLine, GraduationCap, HandCoins, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, ReceiptIndianRupee, Route as RouteIcon, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { api, ApiError, type Area, type Me, ROLE_NAMES } from './api'
 import { Accounts } from './pages/Accounts'
 import { Admissions } from './pages/Admissions'
@@ -159,11 +159,20 @@ function Shell() {
   const child = params.get('child')
   return (
     <div className="shell" style={{ '--school': me.school?.colour ?? '#1f3a6e' } as CSSProperties}>
-      <aside className={open ? 'open' : ''}>
-        <button className="menu-button" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}><Menu /><span>Menu</span></button>
+      <header className="top">
+        <button className="menu-button" aria-expanded={open} aria-controls="menu" aria-label="Menu" onClick={() => setOpen(!open)}><Menu /></button>
         <p className="school-name">{me.school?.name ?? 'Platform'}</p>
-        {me.school && <NavLink className="help" to={`/guide#${pathname}`}><LifeBuoy />Guide</NavLink>}
+        {me.school && <a className="help" href={`/guide#${pathname}`} target="_blank" rel="noreferrer" aria-label="User guide, opens in a new tab"><LifeBuoy /><span>Guide</span><ExternalLink /></a>}
         {me.school && <NavLink className="bell" to="/alerts" aria-label={me.unread ? `Alerts, ${me.unread} new` : 'Alerts'}><Bell />{me.unread > 0 && <b>{me.unread > 99 ? '99+' : me.unread}</b>}</NavLink>}
+        <button className="me" popoverTarget="me" aria-label={`${me.name}, your account`}><CircleUser /><span>{me.name}</span><ChevronDown /></button>
+        <div id="me" popover="auto" className="me-menu" onClick={(e) => e.currentTarget.hidePopover()}>
+          <p><b>{me.name}</b><small className="under">{me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isPlatformOwner ? 'Platform owner' : 'Parent')}</small></p>
+          {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
+          <Link to="/password"><KeyRound />Change password</Link>
+          <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
+        </div>
+      </header>
+      <aside className={open ? 'open' : ''}>
         <nav id="menu">
           {groups.map((g) => (
             <section key={g.label} aria-label={g.label || undefined}>
@@ -171,12 +180,6 @@ function Shell() {
               {g.items.map((m) => <NavLink key={m.to} to={m.to.startsWith('/my') && child ? `${m.to}?child=${child}` : m.to} end={['/', '/my'].includes(m.to)}><m.icon />{m.label}</NavLink>)}
             </section>
           ))}
-          <section className="person">
-            <p><b>{me.name}</b><br />{me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isPlatformOwner ? 'Platform owner' : '')}</p>
-            {me.schools.length > 1 && <NavLink to="/choose-school"><ArrowRightLeft />Change school</NavLink>}
-            <NavLink to="/password"><KeyRound />Change password</NavLink>
-            <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
-          </section>
         </nav>
       </aside>
       <main>

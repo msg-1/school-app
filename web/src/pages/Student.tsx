@@ -1,9 +1,10 @@
+import { QrCode } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { renderSVG } from 'uqr'
 import { api, day, moment, phoneText, today } from '../api'
 import { Confirm, Dialog, Facts, Form, Panel, Problem, Select, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
-import { Conversation } from './Diary'
+import { Conversation, DiaryRow, useDiary } from './Diary'
 import { FeeAccount } from './StudentFees'
 import { type FormField, StudentForm } from './StudentForm'
 import { useSections } from './Students'
@@ -20,6 +21,7 @@ export function Student({ id, onChange }: { id: string; onChange: () => void }) 
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState<Open>()
   const [password, setPassword] = useState<{ name: string; phone: string; password: string } | null>(null)
+  const [diary, setDiary] = useDiary()
   const save = useSave()
   const toast = useToast()
   const go = useNavigate()
@@ -46,6 +48,7 @@ export function Student({ id, onChange }: { id: string; onChange: () => void }) 
         </div>
       </>
     )
+  if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note={`Parent of ${s.first_name}${s.section ? `, ${s.section}` : ''}`} onBack={() => setDiary(false)} />
   const groups = [...new Set(form.data.map((f) => f.group))]
   const teaches = s.class_teacher_id === me.staffId
   const here = !s.exited_on
@@ -60,8 +63,12 @@ export function Student({ id, onChange }: { id: string; onChange: () => void }) 
       <Panel title="Admission details">
         <Facts rows={[['Admission number', s.admission_no], ['Joining date', day(s.joined_on)]]} />
         {groups.map((g) => <div key={g}><h4>{g}</h4><Facts rows={form.data!.filter((f) => f.group === g).map((f) => [f.label, f.date && s.details[f.key] ? day(s.details[f.key]) : s.details[f.key]])} /></div>)}
-        {can && here && <p className="actions after"><button onClick={() => setEditing(true)}>Change details</button><button onClick={() => setOpen('link')}>Ask parent for missing details</button></p>}
+        {can && here && <p className="actions after"><button onClick={() => setEditing(true)}>Change details</button></p>}
       </Panel>
+      {can && here && <Panel title="QR code for missing details" note="The parent fills them in">
+        <p>Show the QR code to the parent, or send them the link. They fill in only what is empty, and you check it before it is saved. It works for 48 hours, without a login.</p>
+        <p className="after"><button className="main" onClick={() => setOpen('link')}><QrCode />Make QR code</button></p>
+      </Panel>}
       <Panel title="Section" note={s.section ?? 'None yet'}>
         {s.history.length ? <Facts rows={s.history.map((h: any) => [`${h.section}, ${h.year}`, `${day(h.from_date)} to ${h.to_date ? day(h.to_date) : 'now'}`])} /> : <p className="faint">No section yet.</p>}
         {can && here && <p className="after"><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button></p>}
@@ -71,7 +78,7 @@ export function Student({ id, onChange }: { id: string; onChange: () => void }) 
         {can && s.parent && <p className="after"><button onClick={() => setOpen('reset')}>Reset parent’s password</button></p>}
       </Panel>}
       {me.access.fees !== 'none' && <Panel title="Fees and payments"><FeeAccount id={s.id} /></Panel>}
-      {here && me.access.diary !== 'none' && <Panel title="Diary" note="Messages with the parent"><Conversation student={s.id} title={s.name} /></Panel>}
+      {here && me.access.diary !== 'none' && <DiaryRow note="Messages with the parent" onOpen={() => setDiary(true)} />}
       {s.exited_on ? <Panel title="Leaving the school" start>
         <Facts rows={[['Last day', day(s.exited_on)], ['TC number', s.tc_no], ['Reason', s.exit_reason]]} />
         {can && <p className="after"><button onClick={() => setOpen('return')}>Bring back</button></p>}
@@ -148,10 +155,10 @@ function AskParent({ s, onClose }: { s: any; onClose: () => void }) {
         <p className="link">{url}</p>
         <footer><button className="main" onClick={() => navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast('Could not copy. Select the link instead.'))}>Copy link</button></footer>
       </> : <>
-        <p>Makes a link where the parent fills in the empty fields. They see only {s.first_name}’s first name and the school’s name, never the details you already have. You check what they send before it is saved.</p>
+        <p>Makes a QR code and a link where the parent fills in the empty fields. They see only {s.first_name}’s first name and the school’s name, never the details you already have. You check what they send before it is saved.</p>
         <p className="hint">Anyone with the link can use it, so send it only to the parent. A new link stops the old one.</p>
         <Problem error={save.error} />
-        <footer><button className="main" disabled={save.busy} onClick={() => save.run(async () => setUrl(location.origin + (await api('POST', `/students/${s.id}/link`)).path))}>Make link</button></footer>
+        <footer><button className="main" disabled={save.busy} onClick={() => save.run(async () => setUrl(location.origin + (await api('POST', `/students/${s.id}/link`)).path))}>Make QR code</button></footer>
       </>}
     </Dialog>
   )

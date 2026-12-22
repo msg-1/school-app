@@ -20,7 +20,7 @@ export function Staff() {
         <input type="search" aria-label="Find staff by name, phone or email" placeholder="Find by name, phone or email" value={find} onChange={(e) => setFind(e.target.value)} />
         <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{Object.entries(ROLE_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </div>
-      <Register rows={rows} error={error} empty={<p>{data?.length ? 'Nobody matches. Try a shorter name or all roles.' : 'No staff yet.'}</p>} onOpen={can ? setOpen : undefined}>
+      <Register heads={['Name', 'Roles', 'Login', 'Status']} rows={rows} error={error} empty={<p>{data?.length ? 'Nobody matches. Try a shorter name or all roles.' : 'No staff yet.'}</p>} onOpen={can ? setOpen : undefined}>
         {(p) => <>
           <b>{nameOf(p)}</b>
           <span>{p.roles.map((r) => ROLE_NAMES[r]).join(', ')}</span>

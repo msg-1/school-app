@@ -16,7 +16,7 @@ export function Syllabus() {
   return (
     <Page title="Syllabus" note="Chapters and questions for each subject. Tests are made from these.">
       {classes.length > 1 && <div className="filters"><select aria-label="Class" value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select></div>}
-      <Register rows={data?.filter((s) => !cls || s.class === cls)} error={error} empty={<p>You have no subjects yet. The office gives each subject a teacher in Sections.</p>} onOpen={(s) => go(`/syllabus/${s.id}`)}>
+      <Register heads={['Subject', 'Class', 'Chapters', 'Questions']} rows={data?.filter((s) => !cls || s.class === cls)} error={error} empty={<p>You have no subjects yet. The office gives each subject a teacher in Sections.</p>} onOpen={(s) => go(`/syllabus/${s.id}`)}>
         {(s) => <><b>{s.name}</b><span>{s.class}</span><span>{s.chapters} {s.chapters === 1 ? 'chapter' : 'chapters'}</span><span>{s.questions} {s.questions === 1 ? 'question' : 'questions'}</span></>}
       </Register>
     </Page>

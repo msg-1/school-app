@@ -2,18 +2,27 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { addDays, api, day, today } from '../api'
-import { Confirm, Dialog, Form, Page, Problem, Register, Select, Text, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Dialog, Form, Page, Problem, Register, Select, Tabs, Text, useLoad, useSave, useToast } from '../ui'
 import type { Question } from './Syllabus'
 
 const LETTERS = 'ABCDEF'
 
 export function Tests() {
   const { data, error } = useLoad('/tests')
+  const [tab, setTab] = useState<'open' | 'over' | 'all'>('open')
+  const [find, setFind] = useState('')
   const go = useNavigate()
+  const words = find.trim().toLowerCase()
+  const found: any[] | undefined = data?.tests.filter((t: any) => !words || `${t.title} ${t.section} ${t.subject}`.toLowerCase().includes(words))
+  const [active, closed] = [found?.filter((t) => !t.is_over), found?.filter((t) => t.is_over)]
+  const count = (list?: any[]) => (list ? ` (${list.length})` : '')
   return (
     <Page title="Tests" note="Students take these in the parent app. Scores are worked out at once." action={!!data?.targets.length && <Link className="button main" to="/tests/new"><Plus />New test</Link>}>
-      <Register rows={data?.tests} error={error} onOpen={(t: any) => go(`/tests/${t.id}`)} empty={<p>{data?.targets.length ? 'No tests yet. Add questions in Syllabus, then make a test from them.' : 'You have no subjects this year. The office gives each subject a teacher in Sections.'}</p>}>
-        {(t: any) => <><b>{t.title}</b><span>{t.section}, {t.subject}</span><span>{t.is_over ? `Ended ${day(t.last_date)}` : <em className="mark">Open until {day(t.last_date)}</em>}</span><span>{t.submitted} of {t.students} done</span></>}
+      <div className="filters"><input type="search" aria-label="Find a test, section or subject" placeholder="Find a test, section or subject" value={find} onChange={(e) => setFind(e.target.value)} />
+        <Tabs label="Show" value={tab} onChange={setTab} options={[{ value: 'open', label: `Active${count(active)}` }, { value: 'over', label: `Closed${count(closed)}` }, { value: 'all', label: `All${count(found)}` }]} /></div>
+      <Register heads={['Test', 'Section', 'Subject', 'Last day', 'Handed in']} rows={{ open: active, over: closed, all: found }[tab]} error={error} onOpen={(t: any) => go(`/tests/${t.id}`)}
+        empty={<p>{words ? 'Nothing matches. Try another word or tab.' : data?.tests.length ? (tab === 'open' ? 'No test is active now.' : 'No test has closed yet.') : data?.targets.length ? 'No tests yet. Add questions in Syllabus, then make a test from them.' : 'You have no subjects this year. The office gives each subject a teacher in Sections.'}</p>}>
+        {(t: any) => <><b>{t.title}</b><span>{t.section}</span><span>{t.subject}</span><span>{day(t.last_date)} {t.is_over ? <em className="mark off">Closed</em> : <em className="mark">Active</em>}</span><span>{t.submitted} of {t.students}</span></>}
       </Register>
     </Page>
   )

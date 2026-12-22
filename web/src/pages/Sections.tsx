@@ -2,8 +2,8 @@ import { Plus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { Confirm, Dialog, Facts, Form, Page, Panel, Problem, Select, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
-import { Conversation } from './Diary'
+import { Confirm, Dialog, Facts, Form, Page, Panel, Problem, Select, Text, useCan, useFirst, useLoad, useMe, useSave, useToast } from '../ui'
+import { Conversation, DiaryRow, useDiary } from './Diary'
 import { SectionFeeList } from './Fees'
 import { ChangeSection } from './Student'
 import { Pager } from './Students'
@@ -27,6 +27,7 @@ export function Sections() {
   const all = batches.data?.filter((b) => b.year_id === year)
   const words = find.trim().toLowerCase()
   const rows = all?.filter((b) => (!words || `${b.standard} ${b.name} ${b.class_teacher}`.toLowerCase().includes(words)) && (!cls || (cls === 'teacher' ? !b.class_teacher || b.without_teacher > 0 : b.standard_id === cls)))
+  useFirst(!id && rows?.[0] && `/sections/${rows[0].id}`)
   return (
     <Page title="Sections" note="One section is one classroom for one year." action={can && <div className="actions"><Link className="button" to="/promote">Move to next year</Link><button className="main" onClick={() => setAdding(true)}><Plus />Add section</button></div>}>
       <div className={id ? 'diary chosen' : 'diary'}>
@@ -75,6 +76,7 @@ function Add({ years, onClose, onDone }: { years: any[]; onClose: () => void; on
 function Section({ id, can, onChange }: { id: string; can: boolean; onChange: () => void }) {
   const { data: b, error, reload: load } = useLoad(`/batches/${id}`)
   const { me } = useMe()
+  const [diary, setDiary] = useDiary()
   if (!b) return error ? <Problem error={error} /> : <p className="wait">Loading…</p>
   const reload = async () => { await load(); onChange() }
   const now = b.status !== 'passed'
@@ -82,6 +84,7 @@ function Section({ id, can, onChange }: { id: string; can: boolean; onChange: ()
   const chooses = now && b.subjectList.some((x: any) => x.is_elective) && (me.access.students === 'edit' || (me.access.students === 'own' && b.class_teacher_id === me.staffId))
   const open = b.subjectList.filter((x: any) => !x.teacher_id).length
   const name = `${b.standard} ${b.name}`
+  if (diary && now && me.access.diary !== 'none') return <Conversation batch={b.id} title={name} note="Every parent in this section reads it" onBack={() => setDiary(false)} />
   return (
     <>
       <header className="who"><h2>{name}</h2><p>{b.year}{b.status === 'current' ? ', this year' : b.status === 'future' ? ', not started yet' : '. This year is over, so nothing here can change.'}</p></header>
@@ -89,7 +92,7 @@ function Section({ id, can, onChange }: { id: string; can: boolean; onChange: ()
       {me.access.fees !== 'none' && <Panel title="Fees"><SectionFeeList batch={b.id} /></Panel>}
       <Panel title="Subjects and teachers" note={open ? `${open} of ${b.subjectList.length} need a teacher` : `${b.subjectList.length} subjects`}><Subjects b={b} can={edits} reload={reload} /></Panel>
       {me.access.students !== 'none' && <Panel title="Students" note={`${b.students ?? ''}`}><SectionStudents b={b} name={name} chooses={chooses} onChange={onChange} /></Panel>}
-      {now && me.access.diary !== 'none' && <Panel title="Diary" note="Every parent in this section reads it"><Conversation batch={b.id} title={name} /></Panel>}
+      {now && me.access.diary !== 'none' && <DiaryRow note="Every parent in this section reads it" onOpen={() => setDiary(true)} />}
       {b.status === 'current' && me.access.attendance !== 'none' && <p className="after"><Link to={`/attendance?batch=${b.id}`}>Open the attendance register</Link></p>}
     </>
   )
@@ -102,37 +105,41 @@ function SectionDetails({ b, can, reload, onRemoved }: { b: any; can: boolean; r
   const s = useSave()
   const toast = useToast()
   const go = useNavigate()
+  if (!can) return <Facts rows={[['Class', b.standard], ['Section', b.name], ['Class teacher', b.class_teacher || 'None']]} />
   return (
     <>
-      <Facts rows={[['Class', b.standard], ['Board', b.course], ['Year', b.year], ...(can ? [] : [['Class teacher', b.class_teacher || 'None'] as [string, string]])]} />
-      {can && <div className="after"><Form busy={s.busy} error={s.error} save="Save section" extra={<button type="button" onClick={() => setRemoving(true)}>Remove</button>}
+      <Form busy={s.busy} error={s.error} save="Save section" extra={<button type="button" onClick={() => setRemoving(true)}>Remove section</button>}
         onSubmit={() => s.run(async () => { await api('PUT', `/batches/${b.id}`, { name: v.name, classTeacherId: v.classTeacherId || null }); toast('Section saved'); await reload() })}>
         <div className="pair">
           <Text label="Section" value={v.name} error={s.fields.name} onChange={(name) => set({ ...v, name })} />
           <Select label="Class teacher" blank="None" value={v.classTeacherId} onChange={(classTeacherId) => set({ ...v, classTeacherId })} options={options(teachers.data)} />
         </div>
-      </Form></div>}
+      </Form>
       {removing && <Confirm title="Remove section?" action="Remove section" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/batches/${b.id}`); toast('Section removed'); onRemoved(); go('/sections') }}>{b.standard} {b.name}, {b.year} and its teacher list are removed.</Confirm>}
     </>
   )
 }
 
+/** Shows how much is waiting to be saved. */
+function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; busy: boolean; onSave: () => void; onCancel: () => void }) {
+  return <footer className="save-bar"><span>{changes ? `${changes} ${changes === 1 ? 'change' : 'changes'} not saved yet` : 'Nothing changed'}</span><button disabled={busy} onClick={onCancel}>Cancel</button><button className="main" disabled={busy || !changes} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button></footer>
+}
+
 function Subjects({ b, can, reload }: { b: any; can: boolean; reload: () => Promise<void> }) {
   const teachers = useLoad<Teacher[]>(can ? '/batches/teachers' : null)
-  const t = useSave()
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const s = useSave()
+  const toast = useToast()
+  const changed = b.subjectList.filter((x: any) => draft[x.id] !== undefined && draft[x.id] !== (x.teacher_id ?? ''))
   return (
     <>
-      {can && <p className="hint">Choose who teaches each subject. Each choice saves straight away.</p>}
-      <Problem error={t.error} />
+      <Problem error={s.error} />
       <ul className="subjects">
         {b.subjectList.map((x: any) => (
-          <li key={x.id}>
+          <li key={x.id} className={changed.includes(x) ? 'changed' : ''}>
             <span>{x.name}{x.is_elective && <small> Elective</small>}</span>
             {can ? (
-              <select aria-label={`Teacher for ${x.name}`} value={x.teacher_id ?? ''} disabled={t.busy || !teachers.data} onChange={(e) => t.run(async () => {
-                await api('PUT', `/batches/${b.id}/subjects/${x.id}`, { teacherId: e.target.value || null })
-                await reload()
-              })}>
+              <select aria-label={`Teacher for ${x.name}`} value={draft[x.id] ?? x.teacher_id ?? ''} disabled={s.busy || !teachers.data} onChange={(e) => setDraft({ ...draft, [x.id]: e.target.value })}>
                 <option value="">No teacher</option>
                 {teachers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
@@ -140,6 +147,15 @@ function Subjects({ b, can, reload }: { b: any; can: boolean; reload: () => Prom
           </li>
         ))}
       </ul>
+      {can && changed.length > 0 && <SaveBar changes={changed.length} busy={s.busy} onCancel={() => setDraft({})} onSave={() => s.run(async () => {
+        try {
+          for (const x of changed) await api('PUT', `/batches/${b.id}/subjects/${x.id}`, { teacherId: draft[x.id] || null })
+          toast('Teachers saved')
+        } finally {
+          // If one fails, those before it are saved and the rest stay marked.
+          await reload()
+        }
+      })} />}
     </>
   )
 }
@@ -148,50 +164,59 @@ function SectionStudents({ b, name, chooses, onChange }: { b: any; name: string;
   const [page, setPage] = useState(1)
   const { data, error, reload } = useLoad(`/students?batch=${b.id}&page=${page}`)
   const [moving, setMoving] = useState<any>()
-  // One student's electives, or everyone's.
-  const [electives, setElectives] = useState<any>()
+  const [electives, setElectives] = useState(false)
   const { me } = useMe()
   const toast = useToast()
   const edits = me.access.students === 'edit' && b.status !== 'passed'
   const admits = b.status !== 'passed' && (edits || (me.access.students === 'own' && b.class_teacher_id === me.staffId))
+  if (electives) return <Electives batchId={b.id} onClose={() => setElectives(false)} />
   return (
     <>
-      {(admits || chooses) && <p className="actions">{admits && <Link className="button main" to={`/admissions?batch=${b.id}`}><UserPlus />Add new student</Link>}{chooses && data?.total > 0 && <button onClick={() => setElectives('all')}>Manage electives</button>}</p>}
+      {(admits || chooses) && <p className="actions">{admits && <Link className="button main" to={`/admissions?batch=${b.id}`}><UserPlus />Add new student</Link>}{chooses && data?.total > 0 && <button onClick={() => setElectives(true)}>Manage electives</button>}</p>}
       <Problem error={error} />
       {data && !data.rows.length && <p className="faint">{b.status === 'passed' ? 'Everyone has moved on from this section.' : 'No students yet.'}</p>}
       <ul className="scores after">{data?.rows.map((s: any) => (
         <li key={s.id}><Link to={`/students/${s.id}`}><b>{s.name}</b><span>{s.admission_no}</span></Link>
-          {chooses && <button className="quiet" aria-label={`Electives of ${s.name}`} onClick={() => setElectives(s)}>Electives</button>}
           {edits && <button className="quiet" aria-label={`Change section of ${s.name}`} onClick={() => setMoving(s)}>Change section</button>}</li>
       ))}</ul>
       {data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}
       {moving && <ChangeSection s={{ id: moving.id, section: name, batch_id: b.id }} onClose={() => setMoving(undefined)} onDone={() => { setMoving(undefined); toast('Section saved'); void reload(); onChange() }} />}
-      {electives && <Dialog title={electives === 'all' ? `Electives of ${name}` : `Electives of ${electives.name}`} onClose={() => setElectives(undefined)}><Electives batchId={b.id} only={electives === 'all' ? undefined : electives.id} /></Dialog>}
     </>
   )
 }
 
-function Electives({ batchId, only }: { batchId: string; only?: string }) {
-  const { data, error, reload } = useLoad(`/students/electives/${batchId}`)
+/** Each student with a box for Elective 1, Elective 2 and so on. Nothing is kept until Save. */
+function Electives({ batchId, onClose }: { batchId: string; onClose: () => void }) {
+  const { data, error } = useLoad<{ subjects: { id: string; name: string }[]; students: { id: string; name: string; subjects: string[] }[] }>(`/students/electives/${batchId}`)
+  // Empty text stands for a box with nothing chosen yet.
+  const [draft, setDraft] = useState<Record<string, string[]>>({})
+  const [every, setEvery] = useState('')
   const s = useSave()
-  const save = (studentIds: string[], subjectId: string, on: boolean) => s.run(async () => { await api('PUT', `/students/electives/${batchId}`, { studentIds, subjectId, on }); await reload() })
+  const toast = useToast()
   if (!data) return error ? <Problem error={error} /> : <p className="wait">Loading…</p>
-  const one = data.students.find((c: any) => c.id === only)
+  const order = data.subjects.map((x) => x.id)
+  const saved = (c: { subjects: string[] }) => order.filter((x) => c.subjects.includes(x))
+  const boxes = (c: { id: string; subjects: string[] }) => { const now = draft[c.id] ?? saved(c); return now.length < Math.min(2, order.length) ? [...now, ...Array<string>(Math.min(2, order.length) - now.length).fill('')] : now }
+  const chosen = (c: { id: string; subjects: string[] }) => boxes(c).filter(Boolean)
+  const changed = data.students.filter((c) => [...chosen(c)].sort().join() !== [...c.subjects].sort().join())
+  const forAll = (on: boolean) => setDraft(Object.fromEntries(data.students.map((c) => [c.id, on ? [...new Set([...chosen(c), every])] : chosen(c).filter((x) => x !== every)])))
   return (
     <>
-      <p className="hint">Each tick saves straight away.</p>
+      <div className="every"><select aria-label="Elective for everyone" value={every} onChange={(e) => setEvery(e.target.value)}><option value="">Choose an elective for everyone</option>{data.subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        <button disabled={!every} onClick={() => forAll(true)}>Give to everyone</button><button disabled={!every} onClick={() => forAll(false)}>Take from everyone</button></div>
       <Problem error={s.error} />
-      {one ? data.subjects.map((x: any) => <label key={x.id} className="switch"><input type="checkbox" disabled={s.busy} checked={one.subjects.includes(x.id)} onChange={(e) => save([one.id], x.id, e.target.checked)} /><span>{x.name}</span></label>) : (
-        <div className="scroll"><table><thead><tr><th>Student</th>{data.subjects.map((x: any) => <th key={x.id}>{x.name}</th>)}</tr></thead>
-          <tbody>
-            <tr><th scope="row">Everyone</th>{data.subjects.map((x: any) => { const all = data.students.every((c: any) => c.subjects.includes(x.id)); return <td key={x.id}><input type="checkbox" aria-label={`Everyone takes ${x.name}`} disabled={s.busy} checked={all} onChange={() => save(data.students.filter((c: any) => c.subjects.includes(x.id) === all).map((c: any) => c.id), x.id, !all)} /></td> })}</tr>
-            {data.students.map((c: any) => (
-              <tr key={c.id}><th scope="row">{c.name}</th>{data.subjects.map((x: any) => (
-                <td key={x.id}><input type="checkbox" aria-label={`${c.name} takes ${x.name}`} disabled={s.busy} checked={c.subjects.includes(x.id)} onChange={(e) => save([c.id], x.id, e.target.checked)} /></td>
-              ))}</tr>
-            ))}
-          </tbody></table></div>
-      )}
+      <ul className="electives">{data.students.map((c) => {
+        const now = boxes(c)
+        const set = (next: string[]) => setDraft({ ...draft, [c.id]: next })
+        return (
+          <li key={c.id} className={changed.includes(c) ? 'changed' : ''}><b>{c.name}</b>
+            <div>{now.map((x, i) => (
+              <label key={i}><small>Elective {i + 1}</small><select aria-label={`Elective ${i + 1} of ${c.name}`} value={x} disabled={s.busy} onChange={(e) => set(now.map((y, k) => (k === i ? e.target.value : y)))}>
+                <option value="">None</option>{data.subjects.filter((y) => y.id === x || !now.includes(y.id)).map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
+            ))}{now.length < order.length && <button className="add" aria-label={`Add an elective for ${c.name}`} onClick={() => set([...now, ''])}><Plus />Add</button>}</div></li>
+        )
+      })}</ul>
+      <SaveBar changes={changed.length} busy={s.busy} onCancel={onClose} onSave={() => s.run(async () => { await api('PUT', `/students/electives/${batchId}`, { choices: changed.map((c) => ({ studentId: c.id, subjectIds: chosen(c) })) }); toast('Electives saved'); onClose() })} />
     </>
   )
 }

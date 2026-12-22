@@ -15,7 +15,7 @@ export function Platform() {
   const [made, setMade] = useState<{ name: string; login: string; password: string | null }>()
   return (
     <Page title="Schools" note="You can add schools here. Their records stay private to them." action={<button className="main" onClick={() => setAdding(true)}><Plus />Add school</button>}>
-      <Register rows={data} error={error} empty={<p>No schools yet. Add the first one.</p>}>
+      <Register heads={['School', 'Size', 'Added']} rows={data} error={error} empty={<p>No schools yet. Add the first one.</p>}>
         {(s) => <><b>{s.name}</b><span>{PACKS.find((p) => p.value === s.pack)?.label}</span><span>Added {moment(s.created_at)}</span></>}
       </Register>
       {adding && <Add onClose={() => setAdding(false)} onDone={(m) => { setAdding(false); setMade(m); void reload() }} />}

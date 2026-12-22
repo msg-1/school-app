@@ -11,7 +11,7 @@ export function Holidays() {
   const can = useCan('holidays')
   return (
     <Page title="Holidays" note="Staff and parents see these dates." action={can && <button className="main" onClick={() => setOpen('new')}><Plus />Add holiday</button>}>
-      <Register rows={data} error={error} empty={<p>No holidays yet.{can && ' Add the ones you already know for this year.'}</p>} onOpen={can ? setOpen : undefined}>
+      <Register heads={['Holiday', 'Days', 'Length']} rows={data} error={error} empty={<p>No holidays yet.{can && ' Add the ones you already know for this year.'}</p>} onOpen={can ? setOpen : undefined}>
         {(h) => <><b>{h.reason}</b><span>{day(h.from_date)}{h.days > 1 && ` to ${day(h.to_date)}`}</span><span>{h.days} {h.days === 1 ? 'day' : 'days'}</span></>}
       </Register>
       {open && <Edit holiday={open === 'new' ? null : open} onClose={() => setOpen(undefined)} onDone={() => { setOpen(undefined); void reload() }} />}

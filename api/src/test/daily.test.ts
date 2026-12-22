@@ -111,18 +111,22 @@ describe('admissions', () => {
     assert.equal((await c.parent('GET', `/my/${c.ids[0]}/details`)).status, 200)
   })
   test('electives take only elective subjects of the section', async () => {
-    const c = await classroom(w, w.a, 'Elec', ['Om'])
+    const c = await classroom(w, w.a, 'Elec', ['Om', 'Pia'])
     const { subjects } = await ok(admin('GET', `/students/electives/${c.batchId}`))
-    await ok(admin('PUT', `/students/electives/${c.batchId}`, { studentIds: [c.ids[0]], subjectId: subjects[0].id, on: true }))
-    assert.deepEqual((await ok(admin('GET', `/students/electives/${c.batchId}`))).students[0].subjects, [subjects[0].id])
+    const save = (choices: [string, string[]][]) => admin('PUT', `/students/electives/${c.batchId}`, { choices: choices.map(([studentId, subjectIds]) => ({ studentId, subjectIds })) })
+    const chosen = async () => (await ok(admin('GET', `/students/electives/${c.batchId}`))).students.map((s: any) => s.subjects.toSorted())
+    const [om, pia] = c.ids as [string, string]
+    const [one, two] = subjects.map((s: any) => s.id).toSorted()
+    assert.ok(two, 'this class has at least two electives')
+    await ok(save([[om, [one, two]], [pia, [two]]]))
+    assert.deepEqual(await chosen(), [[one, two], [two]])
+    // Only those listed change, and they get exactly what was sent.
+    await ok(save([[om, [one]]]))
+    assert.deepEqual(await chosen(), [[one], [two]])
+    // One wrong subject or student, and nothing is saved.
     const core = w.a.classes[0].subjects.find((s: any) => !s.is_elective)
-    assert.equal((await admin('PUT', `/students/electives/${c.batchId}`, { studentIds: [c.ids[0]], subjectId: core.id, on: true })).status, 404)
-    // The whole section at once, or nobody when one is not in it.
-    const chosen = async () => (await ok(admin('GET', `/students/electives/${c.batchId}`))).students.map((s: any) => s.subjects.length)
-    await ok(admin('PUT', `/students/electives/${c.batchId}`, { studentIds: c.ids, subjectId: subjects[0].id, on: true }))
-    assert.deepEqual([...new Set(await chosen())], [1])
-    assert.equal((await admin('PUT', `/students/electives/${c.batchId}`, { studentIds: [c.ids[0], crypto.randomUUID()], subjectId: subjects[0].id, on: false })).status, 404)
-    assert.deepEqual([...new Set(await chosen())], [1])
+    for (const bad of [[pia, [core.id]], [crypto.randomUUID(), [one]]] as [string, string[]][]) assert.equal((await save([[om, []], bad])).status, 409)
+    assert.deepEqual(await chosen(), [[one], [two]])
   })
 })
 

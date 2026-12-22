@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { pageNumbers } from '../pager'
-import { Page, Problem, useLoad, useMe } from '../ui'
+import { Page, Problem, useFirst, useLoad, useMe } from '../ui'
 import { Student } from './Student'
 
 /** Sections of this year. With `next`, also those of a year that has not started, for early admissions. */
@@ -45,7 +45,10 @@ export function Students() {
   const { data, error, reload } = useLoad(`/students?${new URLSearchParams({ find: words, page: String(page), ...(batch && { batch }), ...(review && { state: 'review' }) })}`)
   const waiting = useLoad(edits ? '/students?state=review' : null)
   const filter = (k: string, v: string) => { setPage(1); setParams((p) => { if (v) p.set(k, v); else p.delete(k); return p }, { replace: true }) }
-  const query = params.size ? `?${params}` : ''
+  // Another student opens on their details, not on the diary.
+  const kept = new URLSearchParams([...params].filter(([k]) => k !== 'diary'))
+  const query = kept.size ? `?${kept}` : ''
+  useFirst(!id && data?.rows[0] && `/students/${data.rows[0].id}${query}`)
   return (
     <Page title="Students" note={data && `${data.total} ${data.total === 1 ? 'student' : 'students'}${review ? ' with details to review' : ''}`} action={
       <div className="actions">

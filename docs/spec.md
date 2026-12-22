@@ -140,6 +140,10 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ### Screens
 
+- Two bars stay in view. The top one has the school’s name, the guide, alerts and the person logged in. The one below has the page’s name and its buttons.
+- Anything that opens something has an underlined name, an arrow or a button border.
+- Choices in a list, such as subject teachers and electives, are kept only when Save is pressed.
+- The diary is a chat that opens in place of the section or student.
 - Students and Sections show a list on the left and the chosen record beside it, in parts that open and close.
 - The dashboard shows a quick guide that can be closed, then quick actions for every page the person can use.
 - Attendance marks use a colour and a letter together, so they also read in print and without colour.

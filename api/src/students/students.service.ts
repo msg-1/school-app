@@ -299,16 +299,21 @@ export class StudentsService {
       return { subjects: await this.repo.electives(q, batchId), students: await this.repo.electiveChoices(q, batchId) }
     })
   }
-  setElective(ctx: SchoolCtx, batchId: string, studentIds: string[], subjectId: string, on: boolean) {
+  /** Each student listed gets exactly these electives. All are saved, or none. */
+  setElectives(ctx: SchoolCtx, batchId: string, choices: { studentId: string; subjectIds: string[] }[]) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.openBatch(q, ctx, batchId)
-      const subject = (await this.repo.electives(q, batchId)).find((x) => x.id === subjectId)
-      if (!subject) throw notFound('elective')
-      const names = new Map((await this.repo.electiveChoices(q, batchId)).map((s) => [s.id, s.name]))
-      for (const id of new Set(studentIds)) {
-        if (!names.has(id)) throw notFound('student')
-        await this.repo.setElective(q, ctx.schoolId, batchId, id, subjectId, on)
-        await audit(q, ctx, 'changed', 'elective', id, null, { name: names.get(id), section: b.section, subject: subject.name, takes: on })
+      const subjects = new Map((await this.repo.electives(q, batchId)).map((s) => [s.id as string, s.name as string]))
+      const students = new Map((await this.repo.electiveChoices(q, batchId)).map((s) => [s.id as string, s]))
+      const names = (ids: Iterable<string>) => [...ids].map((id) => subjects.get(id)!)
+      for (const c of choices) {
+        const s = students.get(c.studentId)
+        const [now, want] = [new Set<string>(s?.subjects), new Set(c.subjectIds)]
+        if (!s || [...want].some((id) => !subjects.has(id))) throw new AppError(409, 'LIST_CHANGED', 'The students or subjects of this section have changed. Refresh the page.')
+        const changed = [...new Set([...now, ...want])].filter((id) => now.has(id) !== want.has(id))
+        if (!changed.length) continue
+        for (const id of changed) await this.repo.setElective(q, ctx.schoolId, batchId, c.studentId, id, want.has(id))
+        await audit(q, ctx, 'changed', 'electives', c.studentId, { name: s.name, section: b.section, electives: names(now) }, { electives: names(want) })
       }
     })
   }

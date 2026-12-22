@@ -4,8 +4,8 @@ import { api, day, monthName, moment, phoneText, today, WEEKDAYS } from '../api'
 import { MODES, rupees } from '../money'
 import { Facts, Form, Page, Problem, Register, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { MARKS, MonthPicker } from './Attendance'
-import { Thread } from './Diary'
-import { ChargeList } from './StudentFees'
+import { Chat } from './Diary'
+import { ChargeList, Sums } from './StudentFees'
 import { Details } from './StudentForm'
 import { Week } from './Timetable'
 
@@ -98,7 +98,7 @@ function Leave({ child, list, reload }: { child: string; list: any[]; reload: ()
 
 export function ChildDiary() {
   const { child, picker } = useChild()
-  return <Page title="Diary" note={child.name}>{picker}<div className="narrow"><Thread key={child.id} path={`/my/${child.id}/diary`} placeholder="Write to the class teacher" button="Send to school" send={(body) => api('POST', `/my/${child.id}/diary`, { body })} /></div></Page>
+  return <Page title="Diary" note={child.name}>{picker}<Chat key={child.id} title="School" note={child.section ?? undefined} mine="parent" path={`/my/${child.id}/diary`} placeholder="Write to the class teacher" button="Send to school" send={(body) => api('POST', `/my/${child.id}/diary`, { body })} /></Page>
 }
 
 export function ChildTimetable() {
@@ -130,7 +130,8 @@ export function ChildFees() {
     <Page title="Fees and receipts" note={child.name}>
       {picker}<Problem error={error} />
       {a && <>
-        <ul className="counts">{a.overdue > 0 && <li><b>{rupees(a.overdue)}</b> past due</li>}<li><b>{rupees(a.due)}</b> still to pay in all</li>{next && a.overdue === 0 && <li>Next: <b>{rupees(next.due_paise)}</b> by {day(next.due_on)}</li>}</ul>
+        <Sums charges={a.charges} due={a.due} overdue={a.overdue} />
+        {next && a.overdue === 0 && <p className="after">Next: <b>{rupees(next.due_paise)}</b> by {day(next.due_on)}</p>}
         <section><h2>Receipts</h2>{a.payments.length ? <ul className="history">{a.payments.map((p: any) => (
           <li key={p.id}><Link to={`/my/receipts/${p.id}?child=${child.id}`}>Receipt {p.receipt_no}</Link>: {p.reversed_on ? <s>{rupees(p.amount_paise)}</s> : <b>{rupees(p.amount_paise)}</b>}<small>{day(p.paid_on)}, {MODES[p.mode]}{p.reversed_on && `. Cancelled: ${p.reverse_reason}`}</small></li>
         ))}</ul> : <p className="faint">No payments yet.</p>}</section>

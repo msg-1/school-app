@@ -12,7 +12,7 @@ export function Exams() {
   const go = useNavigate()
   return (
     <Page title="Exams" note="Exams held at school. Enter their marks here, then publish report cards." action={<div className="actions"><Link className="button" to="/reports">Report cards</Link>{can && data && <button className="main" onClick={() => setAdding(true)}><Plus />Add exam</button>}</div>}>
-      <Register rows={data?.exams} error={error} onOpen={(x: any) => go(`/exams/${x.id}`)} empty={<p>{can ? 'No exams yet. Add one, such as Half-yearly.' : 'No exams for your subjects yet.'}</p>}>
+      <Register heads={['Exam', 'Year', 'Sections', 'Share of the year']} rows={data?.exams} error={error} onOpen={(x: any) => go(`/exams/${x.id}`)} empty={<p>{can ? 'No exams yet. Add one, such as Half-yearly.' : 'No exams for your subjects yet.'}</p>}>
         {(x: any) => <><b>{x.name}</b><span>{x.year}</span><span>{x.batches.length} {x.batches.length === 1 ? 'section' : 'sections'}</span><span>{x.weight ? `${x.weight}% of the year` : 'Not counted in the year'}</span></>}
       </Register>
       {adding && <Add start={data} onClose={() => setAdding(false)} onDone={() => { setAdding(false); void reload() }} />}

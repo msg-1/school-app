@@ -16,7 +16,7 @@ export function Alumni() {
   return (
     <Page title="Alumni" note="Students who have left. Their records stay here." action={can && <button className="main" onClick={() => setAdding(true)}><Plus />Add past student</button>}>
       <div className="filters"><input type="search" aria-label="Find by name, admission number or phone" placeholder="Find by name, admission number or phone" value={find} onChange={(e) => { setFind(e.target.value); setPage(1) }} /></div>
-      <Register rows={data?.rows} error={error} after={(page - 1) * (data?.size ?? 0)} onOpen={(s) => go(`/students/${s.id}`)} empty={<p>{words ? 'Nobody matches. Try a shorter name.' : 'Nobody yet. Students appear here when you record their exit.'}</p>}>
+      <Register heads={['Name', 'Admission number', 'Left on', 'Phone']} rows={data?.rows} error={error} after={(page - 1) * (data?.size ?? 0)} onOpen={(s) => go(`/students/${s.id}`)} empty={<p>{words ? 'Nobody matches. Try a shorter name.' : 'Nobody yet. Students appear here when you record their exit.'}</p>}>
         {(s: any) => <><b>{s.name}</b><span>{s.admission_no}</span><span>Left {day(s.exited_on)}</span><span>{phoneText(s.phone)}</span></>}
       </Register>
       {data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}

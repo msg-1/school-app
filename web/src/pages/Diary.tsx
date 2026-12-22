@@ -1,51 +1,83 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { ArrowLeft, ChevronRight, MessageSquare, SendHorizontal } from 'lucide-react'
+import { type FormEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useSearchParams } from 'react-router'
-import { api, moment } from '../api'
-import { Confirm, Page, Problem, useLoad, useMe, useSave, useToast } from '../ui'
+import { api, clock, day, today } from '../api'
+import { Confirm, Page, Problem, useEvery, useFirst, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Message = { id: string; body: string; created_at: string; from_parent: boolean; audience: 'student' | 'section' | 'school'; sender: string }
 
-/** Messages, newest first, with a box to write one. `path` gives the messages, `send` saves a new one. */
-export function Thread({ path, button, ask, placeholder, send }: { path: string; button: string; ask?: string; placeholder: string; send?: (body: string) => Promise<unknown> }) {
-  const join = path.includes('?') ? '&' : '?'
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+const AUDIENCE = { student: '', section: 'to the whole section', school: 'to the whole school' }
+
+/** A conversation: oldest on top, newest at the bottom, with the box to write in below. Fills the space it is given. */
+export function Chat({ title, note, mine, path, button, ask, placeholder, onBack, send }: {
+  title: string; note?: string; mine: 'school' | 'parent'; path: string; button: string; ask?: string; placeholder: string; onBack?: () => void; send: (body: string) => Promise<unknown>
+}) {
   const { data, error, reload } = useLoad(path)
-  const [older, setOlder] = useState<Message[]>([])
-  const [more, setMore] = useState(true)
+  const [all, setAll] = useState<Record<string, Message>>({})
+  const [more, setMore] = useState<boolean>()
   const [body, setBody] = useState('')
   const [asking, setAsking] = useState(false)
   const s = useSave()
-  const first: Message[] | undefined = data?.messages ?? data
-  const list = [...(first ?? []), ...older]
-  const post = async () => { await send!(body); setBody(''); setAsking(false); setOlder([]); setMore(true); await reload() }
-  return <>
-    {send && (
-      <form className="write" onSubmit={(e: FormEvent) => { e.preventDefault(); if (ask) setAsking(true); else void s.run(post) }}>
-        <textarea aria-label={placeholder} placeholder={placeholder} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
+  const box = useRef<HTMLOListElement>(null)
+  // How far the reader is from the newest message. New ones pull the list down only when they are already there.
+  const below = useRef(0)
+  const older = useRef(false)
+  const add = (list: Message[]) => setAll((old) => ({ ...old, ...Object.fromEntries(list.map((m) => [m.id, m])) }))
+  useEvery(reload)
+  useEffect(() => {
+    const first: Message[] | undefined = data?.messages ?? data
+    if (!first) return
+    add(first)
+    setMore((old) => old ?? first.length === 50)
+  }, [data])
+  const list = Object.values(all).sort((a, b) => Number(a.id) - Number(b.id))
+  useLayoutEffect(() => { const b = box.current; if (b && (older.current || below.current < 60)) b.scrollTop = b.scrollHeight - b.clientHeight - (older.current ? below.current : 0); older.current = false }, [list.length])
+  const post = async () => { await send(body); setBody(''); setAsking(false); below.current = 0; await reload() }
+  return (
+    <div className="chat">
+      <header>{onBack && <button className="icon" aria-label="Back" onClick={onBack}><ArrowLeft /></button>}<h2>{title}{note && <small>{note}</small>}</h2></header>
+      <Problem error={error} />
+      <ol ref={box} tabIndex={0} aria-label={`Messages, ${title}`} onScroll={(e) => { const b = e.currentTarget; below.current = b.scrollHeight - b.clientHeight - b.scrollTop }}>
+        {more && <li className="older"><button disabled={s.busy} onClick={() => s.run(async () => { const r = await api('GET', `${path}${path.includes('?') ? '&' : '?'}before=${list[0]!.id}`); const next: Message[] = r.messages ?? r; const b = box.current!; below.current = b.scrollHeight - b.clientHeight - b.scrollTop; older.current = true; add(next); setMore(next.length === 50) })}>Show older messages</button></li>}
+        {!data && !error && <li className="older">Loading…</li>}
+        {data && !list.length && <li className="older">No messages yet. Write the first one below.</li>}
+        {list.map((m, i) => (
+          <Fragment key={m.id}>
+            {(!i || dayOf(list[i - 1]!.created_at) !== dayOf(m.created_at)) && <li className="date">{dayOf(m.created_at) === today() ? 'Today' : day(dayOf(m.created_at))}</li>}
+            <li className={m.from_parent === (mine === 'parent') ? 'mine' : ''}><b>{[m.sender, m.audience !== 'student' && AUDIENCE[m.audience]].filter(Boolean).join(', ')}</b><p>{m.body}</p><small>{clock(m.created_at)}</small></li>
+          </Fragment>
+        ))}
+      </ol>
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (ask) setAsking(true); else void s.run(post) }}>
         <Problem error={s.error} />
-        <footer><small>Messages cannot be changed or deleted after sending.</small><button className="main" disabled={s.busy || !body.trim()}>{s.busy ? 'Sending…' : button}</button></footer>
+        <textarea aria-label={placeholder} placeholder={placeholder} rows={2} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
+        <button className="main" aria-label={button} disabled={s.busy || !body.trim()}><SendHorizontal /><span>{s.busy ? 'Sending…' : button}</span></button>
+        <small>Messages cannot be changed or deleted after sending.</small>
       </form>
-    )}
-    <Problem error={error} />
-    {!first && !error && <p className="wait">Loading…</p>}
-    {first && !list.length && <div className="empty"><p>No messages yet.</p></div>}
-    <ol className="messages">{list.map((m) => (
-      <li key={m.id} className={m.from_parent ? 'parent' : ''}><p>{m.body}</p><small>{m.sender}{m.audience !== 'student' && `, to ${m.audience === 'school' ? 'the whole school' : 'the section'}`}, {moment(m.created_at)}</small></li>
-    ))}</ol>
-    {more && list.length > 0 && list.length % 50 === 0 && <button onClick={() => s.run(async () => { const r = await api('GET', `${path}${join}before=${list.at(-1)!.id}`); const next: Message[] = r.messages ?? r; setOlder([...older, ...next]); setMore(next.length === 50) })}>Show older messages</button>}
-    {asking && <Confirm title={`${button}?`} action={button} danger={false} onClose={() => setAsking(false)} onYes={post}>{ask}</Confirm>}
-  </>
+      {asking && <Confirm title={`${button}?`} action={button} danger={false} onClose={() => setAsking(false)} onYes={post}>{ask}</Confirm>}
+    </div>
+  )
 }
 
-/** The messages with one parent, one section or the whole school, and a box to write to them. */
-export function Conversation({ student, batch, title, onSent }: { student?: string | null; batch?: string | null; title: string; onSent?: () => void }) {
+/** The school's side of a conversation with one parent, one section or the whole school. */
+export function Conversation({ student, batch, title, note, onBack, onSent }: { student?: string | null; batch?: string | null; title: string; note?: string; onBack?: () => void; onSent?: () => void }) {
   const toast = useToast()
   const target = student ? `student=${student}` : batch ? `batch=${batch}` : ''
   return (
-    <Thread key={target} path={`/diary/thread?${target}`} placeholder="Write a message" button={student ? 'Send to parent' : batch ? 'Send to section' : 'Send to whole school'}
+    <Chat key={target} title={title} note={note} mine="school" onBack={onBack} path={`/diary/thread?${target}`} placeholder="Write a message" button={student ? 'Send to parent' : batch ? 'Send to section' : 'Send to whole school'}
       ask={student ? undefined : `Every parent in ${batch ? title : 'the school'} gets this message.`}
-      send={async (body) => { const r = await api('POST', '/diary', { studentId: student ?? null, batchId: batch ?? null, body }); toast(r.sentTo ? 'Message sent' : 'Saved, but no parent has a login here yet'); onSent?.() }} />
+      send={async (body) => { const r = await api('POST', '/diary', { studentId: student ?? null, batchId: batch ?? null, body }); if (!r.sentTo) toast('Saved, but no parent has a login here yet'); onSent?.() }} />
   )
 }
+
+/** Opens the diary in place of the page's own parts. The address remembers it, so Back works on a phone too. */
+export function useDiary() {
+  const [params, setParams] = useSearchParams()
+  const set = (on: boolean) => setParams((p) => { if (on) p.set('diary', '1'); else p.delete('diary'); return p })
+  return [params.has('diary'), set] as const
+}
+export const DiaryRow = ({ note, onOpen }: { note: string; onOpen: () => void }) => <button className="panel-row" onClick={onOpen}><MessageSquare /><b>Diary</b><span>{note}</span><ChevronRight /></button>
 
 export function Diary() {
   const [params] = useSearchParams()
@@ -57,6 +89,8 @@ export function Diary() {
   const target = student ? `student=${student}` : batch ? `batch=${batch}` : ''
   const thread = useLoad(chosen ? `/diary/thread?${target}` : null)
   const title = thread.data?.title
+  const [talk, section] = [data?.conversations[0], data?.sections[0]]
+  useFirst(!chosen && (talk ? `/diary?student=${talk.id}` : section && `/diary?batch=${section.id}`))
   useEffect(() => { if (chosen) document.title = `Diary: ${title ?? ''}` }, [title, chosen])
   const link = (to: string, on: boolean, words: React.ReactNode) => <NavLink key={to} to={`/diary?${to}`} className={on ? 'on' : ''} aria-current={on ? 'page' : false}>{words}</NavLink>
   return (
@@ -75,8 +109,7 @@ export function Diary() {
           <div>
             {chosen ? <>
               <NavLink className="back" to="/diary">All conversations</NavLink>
-              <h2>{title}</h2>
-              <Conversation student={student} batch={batch} title={title} onSent={() => void reload()} />
+              {title && <Conversation student={student} batch={batch} title={title} note={student ? 'Parent' : batch ? 'Every parent in this section reads it' : 'Every parent reads it'} onSent={() => void reload()} />}
             </> : <p className="empty">Choose who to write to.</p>}
           </div>
         </div>

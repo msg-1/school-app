@@ -1,5 +1,6 @@
 import { ChevronDown, X } from 'lucide-react'
 import { type ComponentType, createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { api, ApiError, type Me } from './api'
 
 export type MenuGroup = { label: string; items: { to: string; label: string; icon: ComponentType; does: string }[] }
@@ -58,6 +59,12 @@ export function useEvery(reload: () => Promise<void>) {
   }, [reload])
 }
 
+/** Beside a list there is room for one record, so a computer opens the first. A phone shows only the list. */
+export function useFirst(to: string | undefined | false) {
+  const go = useNavigate()
+  useEffect(() => { if (to && matchMedia('(min-width: 52.01rem)').matches) go(to, { replace: true }) }, [to, go])
+}
+
 export function Problem({ error }: { error?: ApiError | null }) {
   if (!error) return null
   return (
@@ -82,13 +89,16 @@ export function Page({ title, note, action, children }: { title: string; note?: 
 }
 
 /** Shows a list like a school register: numbered in the margin, one ruled line each. */
-export function Register<T extends { id: string }>({ rows, error, empty, children, onOpen, after = 0 }: {
+export function Register<T extends { id: string }>({ rows, heads, error, empty, children, onOpen, after = 0 }: {
+  /** Names of the columns, shown where there is room for columns. */
+  heads?: string[]
   rows?: T[]; error?: ApiError; empty: ReactNode; children: (row: T) => ReactNode; onOpen?: (row: T) => void; after?: number
 }) {
   if (error) return <Problem error={error} />
   if (!rows) return <p className="wait">Loading…</p>
   if (!rows.length) return <div className="empty">{empty}</div>
-  return (
+  return <>
+    {heads && <div className={onOpen ? 'heads opens' : 'heads'} aria-hidden>{heads.map((h) => <span key={h}>{h}</span>)}</div>}
     <ol className="register">
       {rows.map((r, i) => (
         <li key={r.id}>
@@ -97,7 +107,7 @@ export function Register<T extends { id: string }>({ rows, error, empty, childre
         </li>
       ))}
     </ol>
-  )
+  </>
 }
 
 export function Field({ label, error, help, children }: { label: string; error?: string; help?: string; children: (p: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string }) => ReactNode }) {

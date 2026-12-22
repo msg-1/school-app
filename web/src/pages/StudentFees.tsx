@@ -6,15 +6,23 @@ import { Dialog, Form, Page, Problem, Select, Tabs, Text, useCan, useLoad, useSa
 
 type Charge = { id: string; name: string; due_on: string; year: string; amount_paise: number; reduced_paise: number; paid_paise: number; due_paise: number; late_paise: number }
 
+/** The whole account in five boxes. Parents see the same ones. */
+export function Sums({ charges, due, overdue }: { charges: Charge[]; due: number; overdue: number }) {
+  const sum = (k: 'amount_paise' | 'reduced_paise' | 'paid_paise') => charges.reduce((n, c) => n + c[k], 0)
+  const [total, off, paid] = [sum('amount_paise'), sum('reduced_paise'), sum('paid_paise')]
+  const box = (kind: string, label: string, amount: number, more?: string) => <li className={kind}><span>{label}</span><b>{rupees(amount)}</b>{more && <small>{more}</small>}</li>
+  return <ul className="sums">{box('gross', 'Gross total', total)}{box('discount', 'Discount', off)}{box('net', 'Net payable', total - off)}{box('paid', 'Paid', paid)}{box(due ? 'left' : 'paid', 'Still to pay', due, overdue > 0 ? `${rupees(overdue)} is past its date` : due ? undefined : 'All settled')}</ul>
+}
+
 /** Every fee, with what was taken off, paid and left. Parents see the same list. */
 export function ChargeList({ charges, now }: { charges: Charge[]; now: string }) {
   if (!charges.length) return <p className="faint">No fees yet.</p>
   return (
     <div className="scroll" tabIndex={0} role="region" aria-label="Fees"><table className="money wide-money">
-      <thead><tr><th>Fee</th><th>Due on</th><th>Amount</th><th>Taken off</th><th>Paid</th><th>Left</th></tr></thead>
+      <thead><tr><th>Fee</th><th>Due on</th><th>Amount</th><th>Discount</th><th>Paid</th><th>Left</th></tr></thead>
       <tbody>{charges.map((c) => (
         <tr key={c.id}><th scope="row">{c.name}</th><td>{day(c.due_on)}</td><td>{rupees(c.amount_paise)}</td><td>{c.reduced_paise > 0 && rupees(c.reduced_paise)}</td><td>{c.paid_paise > 0 && rupees(c.paid_paise)}</td>
-          <td>{c.due_paise === 0 ? 'Paid' : c.due_on < now ? <em className="mark">{rupees(c.due_paise)}</em> : rupees(c.due_paise)}</td></tr>
+          <td>{c.due_paise === 0 ? <span className="yes">Paid</span> : c.due_on < now ? <em className="mark">{rupees(c.due_paise)}</em> : rupees(c.due_paise)}</td></tr>
       ))}</tbody></table></div>
   )
 }
@@ -33,11 +41,10 @@ export function FeeAccount({ id }: { id: string }) {
   const can = useCan('fees')
   const s = useSave()
   if (!a) return <><Problem error={error} />{!error && <p className="wait">Loading…</p>}</>
-  const sum = (k: 'amount_paise' | 'reduced_paise' | 'paid_paise') => a.charges.reduce((n: number, c: Charge) => n + c[k], 0)
   const open: Charge[] = a.charges.filter((c: Charge) => c.due_paise > 0)
   return (
     <>
-      <ul className="counts"><li>Total <b>{rupees(sum('amount_paise'))}</b></li><li>Taken off <b>{rupees(sum('reduced_paise'))}</b></li><li>Paid <b>{rupees(sum('paid_paise'))}</b></li><li>Still to pay <b>{rupees(a.due)}</b></li>{a.overdue > 0 && <li>Past due <b><em className="mark">{rupees(a.overdue)}</em></b></li>}</ul>
+      <Sums charges={a.charges} due={a.due} overdue={a.overdue} />
       {a.canApprove && open.length > 0 && <p className="actions after"><button onClick={() => setReducing(true)}>Discount or waive</button></p>}
       {can && open.length > 0 && <Receive key={a.payments.length + a.reductions.length} student={a.id} charges={open} late={a.late} />}
       <section><h2>Fees</h2><ChargeList charges={a.charges} now={a.today} /></section>

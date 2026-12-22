@@ -21,10 +21,10 @@ export function Fees() {
   return (
     <Page title="Fee structures" note="What each section pays, and when." action={can && !!rows?.length && <button className="main" onClick={() => setAdding(true)}><Plus />Add fee</button>}>
       {years.length > 1 && <div className="filters"><select aria-label="Academic year" value={year} onChange={(e) => setPicked(e.target.value)}>{years.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>}
-      <Register rows={rows} error={error} empty={<p>Create sections for this year first. Fees are set for each section.</p>} onOpen={(s) => go(`/fees/${s.id}`)}>
+      <Register heads={['Section', 'Students', 'Fees', 'Past due']} rows={rows} error={error} empty={<p>Create sections for this year first. Fees are set for each section.</p>} onOpen={(s) => go(`/fees/${s.id}`)}>
         {(s) => <><b>{s.section}</b><span>{s.students} {s.students === 1 ? 'student' : 'students'}</span>
           <span>{s.items ? `${s.items} ${s.items === 1 ? 'fee' : 'fees'}, ${rupees(s.charged_paise)}` : <em className="mark">No fees yet</em>}</span>
-          <span>{s.overdue_paise > 0 && <em className="mark">{rupees(s.overdue_paise)} past due</em>}</span></>}
+          <span>{s.overdue_paise > 0 && <em className="mark">{rupees(s.overdue_paise)}</em>}</span></>}
       </Register>
       {adding && <EditItem sections={rows!} usual={data!.plan} onClose={() => setAdding(false)} onDone={() => { setAdding(false); void reload() }} />}
     </Page>
