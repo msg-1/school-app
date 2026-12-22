@@ -41,13 +41,13 @@ async function prepare() {
   await ask('80000 10001', 'post', `/my/${parent.children[0].id}/leave`, { from: indiaToday(), to: indiaToday(), reason: 'Fever' }).catch(() => {})
   // A discount and a waiver, so that the list of concessions has something to show.
   const students = await ask('admin@demo.test', 'get', '/students')
-  for (const [i, kind, percent, reason] of [[8, 'discount', 10, 'Brother in Class 4'], [11, 'waiver', 100, 'Approved by the management']]) {
+  for (const [i, kind, percent, reason] of [[8, 'discount', 10, 'Sibling concession'], [11, 'waiver', 100, 'Approved by management']]) {
     const s = students.rows[i]
     const { charges } = await ask('admin@demo.test', 'get', `/fees/students/${s.id}`)
     await ask('admin@demo.test', 'post', `/fees/students/${s.id}/reductions`, { kind, percent, reason, chargeIds: [charges.findLast((c) => c.due_paise > 0).id] }).catch(() => {})
   }
   // A chapter and a test of the teacher's own.
-  const [teacher, admin] = ['farida@demo.test', 'admin@demo.test']
+  const [teacher, admin] = ['teacher@demo.test', 'admin@demo.test']
   const batch = (await ask(teacher, 'get', '/batches'))[0]
   const subject = (await ask(admin, 'get', '/structure')).courses[0].classes[0].subjects[0]
   if ((await ask(teacher, 'get', `/syllabus/${subject.id}`)).chapters.some((c) => c.title === 'Rhymes and sounds')) return
@@ -74,6 +74,12 @@ async function shoot(id, n, view, phone) {
   const take = async (page, name, steps) => {
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(500)
+    // No picture shows a phone number that could be someone's, or the address of this computer.
+    await page.evaluate(() => {
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) n.data = n.data.replace(/\b[6-9]\d{4} ?\d{5}\b/g, '98XXX XXXXX').replace(/https?:\/\/localhost:\d+/, 'https://yourschool.example')
+      for (const i of document.querySelectorAll('input')) if (/^[6-9]\d{4} ?\d{5}$/.test(i.value)) i.value = '98XXX XXXXX'
+    })
     // On a phone, what the step is about may be further down.
     const spots = []
     for (const [step, find] of steps) {

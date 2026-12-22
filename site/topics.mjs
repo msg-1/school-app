@@ -11,7 +11,7 @@ export const GUIDES = {
   parent: { icon: 'UsersRound', first: ['login', 'child', 'child-details', 'child-bus'], topics: ['login', 'child', 'child-bus', 'child-attendance', 'child-leave', 'child-diary', 'child-timetable', 'child-tests', 'child-reports', 'child-fees', 'child-details', 'holidays-list', 'password'] },
 }
 
-const [HEAD, TEACHER, CLASS_TEACHER, ACCOUNTANT, TRANSPORT, DRIVER, PARENT] = ['admin@demo.test', 'farida@demo.test', 'kavya@demo.test', 'harpreet@demo.test', 'naveen@demo.test', 'ismail@demo.test', '80000 10001']
+const [HEAD, TEACHER, CLASS_TEACHER, ACCOUNTANT, TRANSPORT, DRIVER, PARENT] = ['admin@demo.test', 'teacher@demo.test', 'teacher3@demo.test', 'accountant@demo.test', 'transport@demo.test', 'driver@demo.test', '80000 10001']
 // What a step points at. Each takes the page and gives the element.
 const b = (name) => (p) => p.locator('main, dialog, .top').getByRole('button', { name, exact: typeof name === 'string' }).first()
 const l = (label) => (p) => p.getByLabel(label, { exact: typeof label === 'string' }).first()
@@ -70,7 +70,7 @@ export const TOPICS = {
     { as: HEAD, do: [first('/students', 4), open('Exit student'), async (p) => { await b('Record exit')(p).click(); await p.locator('.side').waitFor() }], w: 1440, at: { 2: (p) => p.locator('.side form'), 3: (p) => p.locator('.side').getByRole('button', { name: 'Record exit' }) } },
   ] },
   promote: { page: '/sections', last: true, views: [{ as: HEAD, go: '/promote', do: [async (p) => { await p.getByLabel('Section', { exact: true }).selectOption({ index: 3 }); await p.waitForTimeout(600) }], h: 1040, at: { 1: l('Section'), 2: (p) => p.locator('main select').nth(1), 3: (p) => p.locator('main .main').last() } }] },
-  'school-details': { page: '/school', views: [{ as: HEAD, go: '/school/details', list: '/school', do: [async (p) => { await p.getByLabel('Address').fill('12 Lake Road, Hyderabad 500032') }], at: { 1: box('School name'), 2: box('School phone'), 3: b('Save details') } }] },
+  'school-details': { page: '/school', views: [{ as: HEAD, go: '/school/details', list: '/school', do: [async (p) => { await p.getByLabel('Address').fill('School Road, Your City 500001') }], at: { 1: box('School name'), 2: box('School phone'), 3: b('Save details') } }] },
   rules: { page: '/school', views: [{ as: HEAD, go: '/school/fees', list: '/school', do: [async (p) => { await p.locator('.setting select').first().selectOption({ index: 0 }) }], h: 900, at: { 1: (p) => p.locator('.people a[href="/school/fees"]'), 2: c('.setting select'), 3: c('.apply .main'), 4: (p) => p.getByRole('button', { name: 'See past changes' }).first() } }] },
   access: { page: '/school', views: [{ as: HEAD, go: '/school/access', at: { 1: c('.tabs'), 2: c('.roles select') } }] },
   style: { page: '/school', views: [{ as: HEAD, go: '/school/colours-and-style', h: 1000, do: [async (p) => { await p.locator('.colours input').nth(3).check() }], at: { 1: c('.colours'), 2: c('.apply .main'), 3: c('.looks') } }] },
@@ -111,9 +111,9 @@ export const TOPICS = {
   'one-day': { page: '/transport', views: [{ as: TRANSPORT, go: '/transport/changes', at: { 1: box('Route'), 2: box('What changes'), 3: box(/^Reason/), 4: b('Save and tell parents') } }] },
 
   'trip-start': { page: '/bus', views: [{ as: DRIVER, go: '/bus', at: { 1: part('Morning'), 2: b('Start morning trip'), 3: (p) => p.getByRole('link', { name: 'Call school' }) } }] },
-  'trip-first': { page: '/bus', views: [{ as: DRIVER, trip: true, at: { 1: b('Reached Lake Road') } }, { as: DRIVER, trip: true, do: [async (p) => { if (!(await b('Undo Lake Road')(p).isVisible())) await b('Reached Lake Road')(p).click(); await b('Undo Lake Road')(p).waitFor() }], at: { 2: b('Undo Lake Road'), 3: b('Reached Garden Street') } }] },
+  'trip-first': { page: '/bus', views: [{ as: DRIVER, trip: true, at: { 1: b('Reached Stop A') } }, { as: DRIVER, trip: true, do: [async (p) => { if (!(await b('Undo Stop A')(p).isVisible())) await b('Reached Stop A')(p).click(); await b('Undo Stop A')(p).waitFor() }], at: { 2: b('Undo Stop A'), 3: b('Reached Stop B') } }] },
   'trip-daily': { page: '/bus', views: [{ as: DRIVER, trip: true, at: { 1: c('.run .done'), 2: c('.run .next') } }] },
-  'trip-missed': { page: '/bus', views: [{ as: DRIVER, trip: true, at: { 1: (p) => p.getByRole('link', { name: 'Call Bilal Khan’s parent' }), 2: b('Bilal Khan missed the bus') } }] },
+  'trip-missed': { page: '/bus', views: [{ as: DRIVER, trip: true, at: { 1: (p) => p.getByRole('link', { name: 'Call Student 002’s parent' }), 2: b('Student 002 missed the bus') } }] },
   'trip-end': { page: '/bus', views: [{ as: DRIVER, trip: true, h: 1000, at: { 1: b('End trip') } }] },
 
   child: { page: '/my', views: [{ as: PARENT, go: '/my', at: { 1: c('main .child .actions'), 2: part('Latest from school'), 3: c('.bell') } }] },

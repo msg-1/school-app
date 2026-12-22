@@ -77,7 +77,7 @@ function Many({ options }: { options: { value: string; label: string }[] }) {
       </div>
       <div className="field">
         <label htmlFor="paste">Copy the rows from Excel and paste them here</label>
-        <textarea id="paste" rows={7} value={v.text} onChange={(e) => set({ ...v, text: e.target.value })} placeholder={'101\tAarav\tShah\t98765 43210'} spellCheck={false} />
+        <textarea id="paste" rows={7} value={v.text} onChange={(e) => set({ ...v, text: e.target.value })} placeholder={'101\tFirst name\tLast name\tPhone'} spellCheck={false} />
         <small>Four columns in this order: admission number, first name, last name, parent’s phone. Phone can be empty and added later.</small>
       </div>
       {rows.length > 0 && (

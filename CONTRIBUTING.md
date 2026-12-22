@@ -25,7 +25,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - Parents never get the right answers of a test before its last day is over (`childTest` in `learning/tests.ts`).
 - A published report card is a fixed copy in `report_cards.data`. Marks are locked until an admin takes it back.
 - Dates are `'YYYY-MM-DD'` text. "Today" is India's date: use `TODAY` from `common/db.ts`.
-- Test and demo data is made up. Never commit real student data, passwords or keys.
+- Test and demo data is made up. In the demo everyone is named after their work (Principal, Teacher One, Student 001), because its pictures are on the public website. Never commit real student data, passwords or keys.
 
 ## Where to look when something is wrong
 | Problem | File |

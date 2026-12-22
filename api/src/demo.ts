@@ -57,17 +57,18 @@ async function demo() {
   await app.listen(0)
   const base = await app.getUrl().then((u) => u.replace('[::1]', 'localhost'))
   const owner = await login(base, 'owner@demo.test', DEMO_PASSWORD)
-  const s = await must(owner('POST', '/platform/schools', { name: 'Neem Tree Public School', pack: 'medium', firstName: 'Lalitha', lastName: 'Menon', email: 'admin@demo.test' }))
+  const s = await must(owner('POST', '/platform/schools', { name: 'Your School Name', pack: 'medium', firstName: 'Principal', lastName: '', email: 'admin@demo.test' }))
   const admin = await firstLogin(base, 'admin@demo.test', s.temporaryPassword)
-  await must(admin('PUT', '/school', { name: 'Neem Tree Public School', registrationNo: 'DEMO-001', phone: '040 5550 0100', email: 'office@demo.test', address: '12 Lake Road, Hyderabad' }))
+  await must(admin('PUT', '/school', { name: 'Your School Name', registrationNo: 'DEMO-001', phone: '040 5550 0100', email: 'office@demo.test', address: 'School Road, Your City' }))
   await must(admin('PUT', '/structure/courses', { add: ['pre-primary', 'primary', 'middle', 'secondary'] }))
-  const people: [string, string, string, string[]][] = [
-    ['Farida', 'Sheikh', 'M.A., B.Ed.', ['teacher']], ['Joseph', 'Pinto', 'M.Sc., B.Ed.', ['teacher']], ['Kavya', 'Iyer', 'B.A., B.Ed.', ['teacher']],
-    ['Harpreet', 'Gill', 'M.Com.', ['accountant']], ['Naveen', 'Das', '', ['transport_manager']], ['Ismail', 'Baig', '', ['driver']], ['Sunita', 'Pal', '', ['attendant']],
+  // Everyone is named after their work, so that no picture of the demo shows a person's name.
+  const people: [string, string, string, string[], string][] = [
+    ['Teacher', 'One', 'M.A., B.Ed.', ['teacher'], 'teacher'], ['Teacher', 'Two', 'M.Sc., B.Ed.', ['teacher'], 'teacher2'], ['Teacher', 'Three', 'B.A., B.Ed.', ['teacher'], 'teacher3'],
+    ['School', 'Accountant', 'M.Com.', ['accountant'], 'accountant'], ['Transport', 'Manager', '', ['transport_manager'], 'transport'], ['Bus', 'Driver', '', ['driver'], 'driver'], ['Bus', 'Attendant', '', ['attendant'], 'attendant'],
   ]
   const ids: string[] = []
-  for (const [i, [firstName, lastName, qualification, roles]] of people.entries()) {
-    const email = `${firstName.toLowerCase()}@demo.test`
+  for (const [i, [firstName, lastName, qualification, roles, login]] of people.entries()) {
+    const email = `${login}@demo.test`
     const r = await must(admin('POST', '/staff', { firstName, lastName, qualification, roles, email, phone: `90000 0000${i}` }))
     ids.push(r.id)
     await firstLogin(base, email, r.temporaryPassword)
@@ -88,13 +89,11 @@ async function demo() {
   // Shifted by section, so teachers are not in two places at once.
   await must(admin('PUT', '/timetable/days', { weekdays: tt.weekdays, slots: tt.batches.filter((b: any) => b.subjects.some((s: any) => s.teacher)).slice(0, 3).flatMap((b: any, i: number) => teaching.map((p: any, j: number) => ({ batchId: b.id, periodId: p.id, subjectId: b.subjects[(i + j) % Math.min(b.subjects.length, 3)].id }))) }))
 
-  const first = ['Aarushi', 'Bilal', 'Chitra', 'Daniel', 'Esha', 'Faizan', 'Gauri', 'Harsh', 'Inaya', 'Jeevan', 'Keerthi', 'Lokesh']
-  const last = ['Rao', 'Khan', 'Nair', 'Fernandes', 'Patel', 'Sheikh', 'Das', 'Reddy']
   const now = new Date(Date.now() + 5.5 * 3_600_000)
   const day = (back: number) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10)
   let count = 0
   for (const [i, b] of tt.batches.entries()) {
-    const rows = first.slice(0, 6 + (i % 7)).map((firstName, j) => ({ firstName, lastName: last[(i + j) % last.length]!, admissionNo: `NT-${String(++count).padStart(4, '0')}`, phone: `80000 ${String(10000 + count)}` }))
+    const rows = Array.from({ length: 6 + (i % 7) }, () => ({ firstName: 'Student', lastName: String(++count).padStart(3, '0'), admissionNo: `ADM-${String(count).padStart(4, '0')}`, phone: `80000 ${String(10000 + count)}` }))
     const made = await must(admin('POST', '/students/bulk', { batchId: b.id, joinedOn: year.starts_on, rows }))
     if (i === 0) await firstLogin(base, made.passwords[0].phone, made.passwords[0].password)
     const { rows: students } = await must(admin('GET', `/students?batch=${b.id}`))
@@ -122,7 +121,7 @@ async function demo() {
     await must(admin('POST', '/payments', { studentId, amountPaise: parts.reduce((n: number, p: any) => n + p.amountPaise, 0), mode: modes[i % 4], paidOn: day(i % 40), requestKey: randomUUID(), parts }))
   }
   const out = (amount: number, back: number, more: object) => ({ amountPaise: amount * 100, mode: 'bank', paidOn: day(back), requestKey: randomUUID(), ...more })
-  for (const [category, paidTo, amount, back] of [['Electricity', 'State Power', 18450.5, 12], ['Repairs', 'Anwar Electricals', 3200, 6], ['Stationery', 'Modern Book Depot', 7860, 3]] as const) await must(admin('POST', '/accounts/expenses', out(amount, back, { category, paidTo })))
+  for (const [category, paidTo, amount, back] of [['Electricity', 'Electricity Board', 18450.5, 12], ['Repairs', 'Repair Workshop', 3200, 6], ['Stationery', 'Stationery Shop', 7860, 3]] as const) await must(admin('POST', '/accounts/expenses', out(amount, back, { category, paidTo })))
   const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
   for (const p of (await must(admin('GET', `/accounts/salaries?month=${lastMonth}`))).slice(0, 4)) await must(admin('POST', '/accounts/salaries', out(28000, 2, { staffId: p.id, month: lastMonth })))
   // A question bank and one test for the first section, whose parent has a login.
@@ -145,13 +144,13 @@ async function demo() {
     if (i % 9 !== 8 || p.batch_id === one.id) await must(admin('PUT', `/exams/papers/${p.id}/marks`, { marks: list.map((x: any, j: number) => ({ studentId: x.id, status: (i + j) % 29 === 28 ? 'absent' : 'present', theory: 30 + ((i * 7 + j * 11) % 50), internal: 10 + ((i + j * 3) % 10) })) }))
   }
   const { rows: pupils } = await must(admin('GET', `/reports?batch=${one.id}&exam=${exam.id}`))
-  await must(admin('PUT', '/reports/remark', { batchId: one.id, examId: exam.id, studentId: pupils[0].id, remark: 'Cheerful and curious. Reads well aloud.' }))
+  await must(admin('PUT', '/reports/remark', { batchId: one.id, examId: exam.id, studentId: pupils[0].id, remark: 'Good progress this term. Reads with confidence.' }))
   await must(admin('POST', '/reports/publish', { batchId: one.id, examId: exam.id }))
   // Two buses. The first section rides on the first route.
   const bus = async (name: string, plate: string, capacity: number, driverId: string | null, attendantId: string | null) => (await must(admin('POST', '/transport/vehicles', { name, plate, capacity, driverId, attendantId }))).id
   const routes: [string, string, [string, number, number][]][] = [
-    ['Lake side', await bus('Bus 1', 'TS09 DM 0001', 24, ids[5]!, ids[6]!), [['Lake Road', 1400, 850], ['Garden Street', 1300, 800], ['Old Market', 1100, 700], ['Clock Tower', 900, 600]]],
-    ['Hill side', await bus('Bus 2', 'TS09 DM 0002', 12, null, null), [['Hill Top', 1600, 950], ['Water Tank', 1400, 850], ['Temple Corner', 1000, 650]]],
+    ['Route 1', await bus('Bus 1', 'DEMO 0001', 24, ids[5]!, ids[6]!), [['Stop A', 1400, 850], ['Stop B', 1300, 800], ['Stop C', 1100, 700], ['Stop D', 900, 600]]],
+    ['Route 2', await bus('Bus 2', 'DEMO 0002', 12, null, null), [['Stop E', 1600, 950], ['Stop F', 1400, 850], ['Stop G', 1000, 650]]],
   ]
   for (const [i, [name, vehicleId, stops]] of routes.entries()) {
     const r = await must(admin('POST', '/transport/routes', { name, vehicleId }))
@@ -164,11 +163,11 @@ async function demo() {
   await must(admin('POST', '/diary', { batchId: tt.batches[0].id, body: 'Please send a water bottle and a cap every day this week.' }))
   const parent = await login(base, '8000010001', DEMO_PASSWORD)
   const me = await must(parent('GET', '/auth/me'))
-  await must(parent('POST', `/my/${me.children[0].id}/diary`, { body: 'Thank you. She will bring both.' }))
+  await must(parent('POST', `/my/${me.children[0].id}/diary`, { body: 'Thank you for the information.' }))
   await must(parent('POST', `/my/${me.children[0].id}/leave`, { from: day(-1), to: day(-2), reason: 'Family function' }))
-  await must(parent('POST', `/my/${me.children[0].id}/details`, { values: { motherName: 'Leena Rao', address: '4 Garden Street, Hyderabad' } }))
+  await must(parent('POST', `/my/${me.children[0].id}/details`, { values: { motherName: 'Mother’s name', address: 'Home address, Your City' } }))
   await app.close()
-  console.log(`Demo school is ready. Every login uses the password ${DEMO_PASSWORD}:\n  owner@demo.test (platform owner), admin@demo.test, farida@demo.test (teacher), harpreet@demo.test (accountant), naveen@demo.test (transport manager), ismail@demo.test (driver), 80000 10001 (parent)`)
+  console.log(`Demo school is ready. Every login uses the password ${DEMO_PASSWORD}:\n  owner@demo.test (platform owner), admin@demo.test, teacher@demo.test, accountant@demo.test, transport@demo.test (transport manager), driver@demo.test, 80000 10001 (parent)`)
 }
 
 if (process.argv[1]?.endsWith('demo.js')) await demo()

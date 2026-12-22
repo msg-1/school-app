@@ -16,6 +16,65 @@ for (const a of all('[data-lang]')) a.addEventListener('click', () => { store.se
 const button = document.querySelector('.menu')
 button.addEventListener('click', () => { const open = button.getAttribute('aria-expanded') !== 'true'; button.setAttribute('aria-expanded', open); document.body.classList.toggle('open', open) })
 
+// Buttons that show one of several panels.
+for (const box of all('[data-tabs]')) {
+  const [bar, ...panels] = box.children
+  const pick = (n) => { [...bar.children].forEach((b, i) => b.setAttribute('aria-pressed', i === n)); panels.forEach((p, i) => { p.hidden = i !== n }) }
+  pick(0);
+  [...bar.children].forEach((b, i) => b.addEventListener('click', () => pick(i)))
+}
+
+// The demonstration on the home page. Nothing here is real or sent anywhere.
+const news = (list, text) => { const li = document.createElement('li'); li.textContent = text; list.append(li); return li }
+const mark = document.querySelector('[data-mark]')
+if (mark) for (const b of mark.querySelectorAll('button')) {
+  let told
+  b.addEventListener('click', () => {
+    const on = b.getAttribute('aria-pressed') !== 'true'
+    b.setAttribute('aria-pressed', on)
+    if (on) told = news(mark.querySelector('.news'), mark.dataset.alert.replace('{n}', b.querySelector('span').textContent)); else told.remove()
+  })
+}
+const fee = document.querySelector('[data-fee]')
+if (fee) {
+  const start = { due: +fee.dataset.due, balance: +fee.dataset.balance, receipt: +fee.dataset.receipt }
+  let now = { ...start, paid: 0 }
+  const show = () => {
+    for (const d of fee.querySelectorAll('[data-of]')) {
+      const text = d.dataset.of !== 'receipt' ? `₹${now[d.dataset.of].toLocaleString('en-IN')}` : now.paid ? String(now.receipt - 1).padStart(5, '0') : d.dataset.none
+      if (d.textContent !== text) { d.textContent = text; d.classList.remove('changed'); void d.offsetWidth; d.classList.add('changed') }
+    }
+    for (const b of fee.querySelectorAll('[data-pay]')) b.disabled = +b.dataset.pay > now.due
+    fee.querySelector('[data-again]').hidden = !now.paid
+  }
+  for (const b of fee.querySelectorAll('[data-pay]')) b.addEventListener('click', () => { const n = +b.dataset.pay; now = { due: now.due - n, balance: now.balance + n, receipt: now.receipt + 1, paid: now.paid + n }; show() })
+  fee.querySelector('[data-again]').addEventListener('click', () => { now = { ...start, paid: 0 }; show() })
+}
+const leave = document.querySelector('[data-leave]')
+if (leave) for (const b of leave.querySelectorAll('button')) b.addEventListener('click', () => { leave.classList.toggle('sent'); [...leave.querySelectorAll('button')].find((x) => x !== b).focus() })
+
+const ride = document.querySelector('[data-ride]')
+if (ride) {
+  const [go, stops, list, status, eta] = [ride.querySelector('button'), [...ride.querySelectorAll('ol li')], ride.querySelector('.news'), ride.querySelector('.live'), ride.querySelector('.eta')]
+  const { dataset: say } = ride
+  const minutes = (n) => { eta.textContent = say.eta.replace('{n}', n) }
+  // The bus leaves the first stop, passes the second, and reaches the parent's own stop and the school.
+  const steps = [
+    () => { ride.classList.add('running'); status.textContent = say.live; stops[0].className = 'done left'; minutes(8); news(list, say.first) },
+    () => { stops[1].className = 'done left'; minutes(4); news(list, say.next) },
+    () => { stops[2].className = 'mine done left'; eta.textContent = say.here },
+    () => { stops[3].className = 'done'; ride.classList.replace('running', 'ended'); status.textContent = say.done; eta.textContent = ''; go.disabled = false; go.querySelector('span').textContent = say.again },
+  ]
+  go.hidden = false
+  go.addEventListener('click', () => {
+    go.disabled = true
+    ride.classList.remove('ended')
+    stops.forEach((s, i) => { s.className = i === 2 ? 'mine' : '' })
+    for (const li of list.querySelectorAll('li:not(.none)')) li.remove()
+    steps.forEach((step, i) => setTimeout(step, i * 1700))
+  })
+}
+
 const views = all('[data-view]')
 const show = (v) => { document.body.dataset.pictures = v; for (const b of views) b.setAttribute('aria-pressed', b.dataset.view === v) }
 if (views.length) show(store.get('pictures') ?? 'auto')

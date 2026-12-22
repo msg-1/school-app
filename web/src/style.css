@@ -545,8 +545,9 @@ span.yes { color: var(--ink); font-weight: 500; padding: .1rem .5rem; background
 .summary { min-width: 44rem; max-width: 75rem; }
 .summary tfoot > tr > * { font-weight: var(--bold); border-top: 2px solid var(--edge); }
 /* Each amount has its own colour, border and name. */
-.sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .7rem; }
-.sums li { padding: .6rem .9rem; border-width: 1px; border-style: solid; border-radius: var(--r); }
+/* Each box grows with its number, so that a large amount never runs out of it. */
+.sums { display: flex; flex-wrap: wrap; gap: .7rem; }
+.sums li { flex: 1 1 9rem; padding: .6rem .9rem; border-width: 1px; border-style: solid; border-radius: var(--r); }
 .sums span, .sums b, .sums small { display: block; }
 .sums span { font-size: var(--t-s); font-weight: 500; color: var(--soft); }
 .sums b { font-size: var(--t-xl); line-height: 1.25; font-variant-numeric: tabular-nums; }
@@ -690,7 +691,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .electives li { grid-template-columns: minmax(0, 1fr); }
   .electives label { flex: 1 1 8rem; }
   .electives select { width: 100%; min-width: 0; }
-  .sums { grid-template-columns: repeat(auto-fit, minmax(9.6rem, 1fr)); gap: .5rem; }
+  .sums { gap: .5rem; }
   .sums b { font-size: var(--t-l); }
   .every > * { flex: 1 1 auto; }
   /* On a phone the number of students and the absent share give way, since the rest already tells them. */

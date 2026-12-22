@@ -49,7 +49,7 @@ ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${t
 ${body({ x, up, own, pic: (f) => `${up}assets/pictures/${f}` })}
 </main>
 <footer><div class="in">
-<div><b>${safe(NAME)}</b><p>${x.ui.tagline}. ${x.ui.footer}</p></div>
+<div><b>${safe(NAME)}</b><p>${x.ui.tagline}. ${x.ui.footer}</p><p>© ${new Date().getFullYear()} ${safe(NAME)}</p></div>
 <div><b>${x.ui.pages}</b>${nav.map(([f, t]) => `<a href="${own}${f}">${t}</a>`).join('')}<a href="${safe(APP_URL)}">${x.ui.app}</a></div>
 <div><b>${x.ui.guides}</b>${Object.keys(GUIDES).map((g) => `<a href="${own}guides/${g}.html">${x.roles[g].name}</a>`).join('')}</div>
 </div></footer>
@@ -65,32 +65,52 @@ const shot = (list, pic, alt) => { const s = list[0]; return `<img src="${pic(s.
 const cards = (list, names) => `<ul class="cards">${list.map(([h, p], i) => `<li>${tile(names[i], i % 6)}<h3>${h}</h3><p>${rich(p)}</p></li>`).join('')}</ul>`
 const roles = (x, own) => `<ul class="cards roles">${Object.entries(GUIDES).map(([g, { icon: i, topics }], n) => `<li><a href="${own}guides/${g}.html">${tile(i, n)}<h3>${x.roles[g].name}</h3><p>${x.roles[g].does}</p><small><span>${topics.length} ${x.ui.topics}</span><b>${x.ui.open} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul>`
 
+const buttons = (x, own, more = '') => `<p class="buttons"><a class="button main" href="${safe(APP_URL)}">${x.ui.app}</a><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a>${more}</p>`
+const head = (d, cls = '') => `<header class="head ${cls}">${d.pill ? `<span class="pill">${d.pill}</span>` : ''}<h2>${d.h}</h2>${d.p ? `<p class="lead">${d.p}</p>` : ''}</header>`
+/** Buttons that show one of several panels. Without JavaScript every panel is shown. */
+const tabs = (names, panels, label) => `<div class="tabs" data-tabs><div role="group" aria-label="${safe(label)}">${names.map((n, i) => `<button aria-pressed="${i === 0}">${n}</button>`).join('')}</div>${panels.map((p) => `<div class="panel">${p}</div>`).join('')}</div>`
+const rupees = (n) => `₹${n.toLocaleString('en-IN')}`
+
 const home = ({ x, own, pic }) => {
   const h = x.home
-  const buttons = `<p class="buttons"><a class="button main" href="${safe(APP_URL)}">${x.ui.app}</a><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a><a class="button" href="${own}about.html">${x.ui.about}</a></p>`
-  return `<section class="hero"><div><span class="pill">${h.pill}</span><h1>${h.h1}</h1><p>${h.p}</p>${buttons}</div>
+  const { demo: ride } = h.bus
+  const { mark, fee, leave } = h.demo
+  const side = (title, body) => `<section><h3>${title}</h3>${body}</section>`
+  const status = (name, a, b) => `<p class="state"><span>${name}</span><b class="off">${a}</b><b class="on">${b}</b></p>`
+  const demos = [
+    `<p>${mark.p}</p><div class="sides" data-mark data-alert="${safe(mark.alert)}">${side(mark.left, `<ul class="roll">${[1, 2, 3, 4, 5].map((n) => `<li><button aria-pressed="false"><span>${mark.student} ${n}</span><b class="off">${mark.present}</b><b class="on">${mark.absent}</b></button></li>`).join('')}</ul>`)}${side(mark.right, `<ul class="news" aria-live="polite"><li class="none">${mark.none}</li></ul>`)}</div>`,
+    `<p>${fee.p}</p><div class="sides" data-fee data-due="9500" data-balance="125000" data-receipt="82">${side(fee.left, `<p class="pays">${[2000, 5000, 9500].map((n) => `<button data-pay="${n}">${fee.pay.replace('{n}', rupees(n))}</button>`).join('')}<button data-again hidden>${fee.again}</button></p>`)}${side(fee.right, `<dl aria-live="polite"><div><dt>${fee.receipt}</dt><dd data-of="receipt" data-none="${safe(fee.none)}">${fee.none}</dd></div><div><dt>${fee.due}</dt><dd data-of="due">${rupees(9500)}</dd></div><div><dt>${fee.balance}</dt><dd data-of="balance">${rupees(125000)}</dd></div></dl>`)}</div>`,
+    `<p>${leave.p}</p><div class="sides" data-leave>${side(leave.left, `<p class="pays"><button class="off">${leave.send}</button><button class="on">${leave.cancel}</button></p>`)}${side(leave.right, `<div aria-live="polite">${status(leave.teacher, leave.none, leave.on)}${status(leave.driver, leave.none, leave.on)}</div>`)}</div>`,
+  ]
+  const first = (id, kind) => pictures[id][0][kind][0]
+  const pages = [['home', 'computer'], ['my-sections', 'computer'], ['accounts', 'computer'], ['trip-daily', 'phone'], ['child', 'phone']]
+  return `<section class="hero"><div><span class="pill">${h.pill}</span><h1>${h.h1}</h1><p>${h.p}</p>${buttons(x, own)}</div>
 <figure class="pair"><div class="screen">${shot(pictures.home[0].computer, pic, x.ui.alt).replace(' loading="lazy"', '')}</div><div class="screen phone">${shot(pictures.child[0].phone, pic, x.ui.alt).replace(' loading="lazy"', '')}</div><figcaption>${h.caption}</figcaption></figure></section>
 <ul class="facts">${h.facts.map(([n, t]) => `<li><b>${n}</b><span>${t}</span></li>`).join('')}</ul>
-<section class="box"><span class="pill">${h.start.pill}</span><h2>${h.start.h}</h2><p class="lead">${h.start.p}</p>
-<div class="screen">${shot(pictures['admit-many'][0].computer, pic, x.ui.alt)}</div>${cards(h.start.cards, ['Table', 'QrCode', 'UsersRound'])}</section>
-<section class="box"><span class="pill">${h.bus.pill}</span><h2>${h.bus.h}</h2><p class="lead">${h.bus.p}</p>
-<p class="needs"><span>${h.bus.needs}</span>${h.bus.chips.map((c) => `<b>${c}</b>`).join('')}</p>
-<div class="ride" role="img" aria-label="${safe(`${h.bus.demo.route}. ${h.bus.demo.eta}`)}"><header><b>${icon('Bus')}${h.bus.demo.route}</b><span class="live">${h.bus.demo.live}</span><span>${h.bus.demo.eta}</span></header><ol>${h.bus.demo.stops.map((s, i) => `<li class="${i < 1 ? 'done' : i === 1 ? 'mine' : ''}"><i></i><b>${s}</b>${i === 1 ? `<small>${h.bus.demo.mine}</small>` : ''}</li>`).join('')}</ol></div>
-${cards(h.bus.cards, ['Smartphone', 'MapPin', 'TriangleAlert'])}</section>
-<section id="does"><span class="pill">${h.does.pill}</span><h2>${h.does.h}</h2><p class="lead">${h.does.p}</p>${cards(h.does.cards, ['CalendarCheck', 'ReceiptIndianRupee', 'MessageSquare', 'CalendarRange', 'FilePenLine', 'Award', 'Network', 'ArrowUpRight'])}</section>
-<section><h2>${h.who.h}</h2><p class="lead">${h.who.p}</p>${roles(x, own)}</section>
-<section><h2>${h.compare.h}</h2><div class="scroll"><table><thead><tr>${h.compare.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${h.compare.rows.map((r) => `<tr><th scope="row">${r[0]}</th><td>${r[1]}</td><td>${icon('Check')}${r[2]}</td></tr>`).join('')}</tbody></table></div></section>
-<section class="box end"><h2>${h.end.h}</h2><p class="lead">${h.end.p}</p>${buttons}</section>`
+<section class="box">${head(h.demo, 'middle')}${tabs(h.demo.tabs, demos, h.demo.h)}</section>
+<section class="box">${head(h.start, 'middle')}
+<div class="needs"><p><span>${h.start.needs}:</span>${h.start.chips.map((c, i) => `<b>${i + 1}. ${c}</b>`).join('')}</p><small>${h.start.note}</small></div>
+${cards(h.start.cards, ['Table', 'QrCode', 'UsersRound'])}</section>
+<section class="box">${head(h.bus, 'middle')}
+<ol class="how">${h.bus.steps.map((t) => `<li>${t}</li>`).join('')}</ol>
+<div class="ride" data-ride data-eta="${safe(ride.eta)}" data-here="${safe(ride.here)}" data-live="${safe(ride.live)}" data-done="${safe(ride.done)}" data-again="${safe(ride.again)}" data-first="${safe(ride.first)}" data-next="${safe(ride.next)}"><header><b>${icon('Bus')}${ride.route}</b><span class="live">${ride.wait}</span><span class="eta"></span><button class="main button" hidden>${icon('Play')}<span>${ride.start}</span></button></header>
+<ol>${ride.stops.map((s, i) => `<li${i === 2 ? ' class="mine"' : ''}><i></i><b>${s}</b>${i === 2 ? `<small>${ride.mine}</small>` : ''}</li>`).join('')}</ol><div class="told"><h3>${icon('Bell')}${ride.alerts}</h3><ul class="news" aria-live="polite"><li class="none">${ride.none}</li></ul></div></div>
+${cards(h.bus.cards, ['Smartphone', 'MapPin', 'Building2'])}<p class="tip important">${icon('Info')}<span><b>${x.ui.note}:</b> ${h.bus.note}</span></p></section>
+<section id="does">${head(h.does, 'middle')}${cards(h.does.cards, ['CalendarCheck', 'ReceiptIndianRupee', 'MessageSquare', 'CalendarRange', 'FilePenLine', 'Award', 'Network', 'ArrowUpRight'])}</section>
+<section class="box">${head(h.access, 'middle')}${tabs(h.access.roles.map(([n]) => n), h.access.roles.map(([n, t], i) => `<p>${t}</p><div class="screen ${pages[i][1]}">${shot([first(...pages[i])], pic, `${x.ui.alt}: ${n}`)}</div>`), h.access.h)}</section>
+<section>${head(h.compare, 'middle')}<div class="scroll"><table><thead><tr>${h.compare.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${h.compare.rows.map((r) => `<tr><th scope="row">${r[0]}</th><td data-label="${h.compare.cols[1]}">${r[1]}</td><td data-label="${h.compare.cols[2]}">${icon('Check')}<span>${r[2]}</span></td></tr>`).join('')}</tbody></table></div></section>
+<section>${head(h.learn, 'middle')}<ul class="cards roles">${h.learn.cards.map(([t, p, a], i) => `<li><a href="${[`${own}about.html`, `${own}guide.html`, safe(APP_URL)][i]}">${tile(['Info', 'BookOpen', 'LogIn'][i], i)}<h3>${t}</h3><p>${p}</p><small><b>${a} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul></section>`
 }
 
 const about = ({ x, own, pic }) => {
   const a = x.about
-  return `<section class="intro"><span class="pill">${a.pill}</span><h1>${a.h1}</h1><p class="lead">${a.p}</p><div class="screen">${shot(pictures.accounts[0].computer, pic, x.ui.alt)}</div></section>
-<section class="text"><h2>${a.whyH}</h2>${a.why.map((p) => `<p>${p}</p>`).join('')}</section>
-<section><h2>${a.rolesH}</h2><p class="lead">${a.rolesP}</p>${roles(x, own)}</section>
-<section><h2>${a.yearH}</h2><ol class="year">${a.year.map(([h, p]) => `<li><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol></section>
+  return `<section class="intro middle"><span class="pill">${a.pill}</span><h1>${a.h1}</h1><p class="lead">${a.p}</p><ol class="flow">${a.flow.map((f) => `<li>${f}</li>`).join(`<li aria-hidden="true">${icon('ArrowRight')}</li>`)}</ol><div class="screen">${shot(pictures.boards[0].computer, pic, x.ui.alt)}</div></section>
+<section class="purpose"><h2>${a.whyH}</h2><div>${a.why.map((p) => `<p>${p}</p>`).join('')}</div></section>
+<section id="areas">${head({ h: a.areasH, p: a.areasP })}${cards(a.areas, ['UserPlus', 'CalendarCheck', 'ReceiptIndianRupee', 'FilePenLine', 'Award', 'MessageSquare', 'CalendarRange', 'Bus', 'GraduationCap', 'ShieldCheck'])}</section>
+<section class="box"><h2>${a.yearH}</h2><ol class="year">${a.year.map(([h, p]) => `<li><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol></section>
 <section id="safe"><h2>${a.safeH}</h2>${cards(a.safe, ['School', 'Eye', 'Lock', 'ReceiptText', 'History', 'KeyRound'])}</section>
-<section class="box text"><h2>${a.notH}</h2><ul class="dots">${a.not.map((p) => `<li>${p}</li>`).join('')}</ul></section>`
+<section class="note">${tile('Info', 4)}<div><h2>${a.notH}</h2><ul class="dots">${a.not.map((p) => `<li>${p}</li>`).join('')}</ul></div></section>
+<section class="box end"><h2>${a.endH}</h2><p class="lead">${a.endP}</p>${buttons(x, own)}</section>`
 }
 
 const guide = ({ x, own }) => {
@@ -132,8 +152,8 @@ for (const f of ['style.css', 'site.js']) cpSync(here(`./${f}`), new URL(`assets
 cpSync(here('../web/public/icon.svg'), new URL('assets/icon.svg', DIST))
 cpSync(here('./pictures/'), new URL('assets/pictures/', DIST), { recursive: true })
 const font = (name) => cpSync(new URL(import.meta.resolve(name)), new URL(`assets/fonts/${name.split('/').at(-1)}`, DIST))
-for (const part of ['latin', 'latin-ext']) font(`@fontsource-variable/lexend/files/lexend-${part}-wght-normal.woff2`)
-for (const w of [400, 700]) { font(`@fontsource/mukta/files/mukta-devanagari-${w}-normal.woff2`); font(`@fontsource/noto-sans-telugu/files/noto-sans-telugu-telugu-${w}-normal.woff2`) }
+for (const part of ['latin', 'latin-ext']) font(`@fontsource-variable/inter/files/inter-${part}-wght-normal.woff2`)
+for (const w of [400, 700]) { font(`@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-${w}-normal.woff2`); font(`@fontsource/noto-sans-telugu/files/noto-sans-telugu-telugu-${w}-normal.woff2`) }
 for (const lang of Object.keys(texts)) {
   page(lang, 'index.html', { title: texts[lang].home.title, active: 'index.html', body: home })
   page(lang, 'about.html', { title: texts[lang].about.title, active: 'about.html', body: about })

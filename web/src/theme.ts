@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter'
 import '@fontsource-variable/lexend'
 import '@fontsource-variable/nunito'
 import '@fontsource/mukta/400.css'
@@ -94,6 +95,7 @@ export const hasIcon = (path: string) => path in ICONS
 
 /** Wide letters are set a little smaller, so that every font needs about the same room. */
 export const FONTS: Record<string, { family: string; size: number; bold: string }> = {
+  inter: { family: "'Inter Variable'", size: 1, bold: '600' },
   lexend: { family: "'Lexend Variable'", size: 0.97, bold: '600' },
   nunito: { family: "'Nunito Variable'", size: 1.03, bold: '700' },
   poppins: { family: 'Poppins', size: 0.94, bold: '700' },
@@ -106,7 +108,7 @@ export const TEXT_SIZES: Record<string, number> = { small: .92, normal: 1, large
 /** Puts the choices from School settings on the page. Before anyone logs in, these are the usual ones. */
 export function applyTheme(school?: Me['school']) {
   const { style, dataset } = document.documentElement
-  const font = FONTS[school?.font ?? 'lexend'] ?? FONTS.lexend!
+  const font = FONTS[school?.font ?? 'inter'] ?? FONTS.inter!
   style.setProperty('--school', school?.colour ?? '#4a6d9e')
   style.setProperty('--font', font.family)
   style.setProperty('--size', `${font.size * (TEXT_SIZES[school?.textSize ?? 'normal'] ?? 1)}rem`)
