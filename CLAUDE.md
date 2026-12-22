@@ -6,11 +6,13 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 ## Layout
 - `api/`: NestJS server. One folder per module in `api/src/`, plus `common/` for shared code.
 - `api/migrations/`: numbered SQL files. Never edit one that has been released; add the next number.
-- `web/`: React screens. One file per screen in `web/src/pages/`.
+- `web/`: React screens. One file per screen in `web/src/pages/`. The menu and its groups are in `web/src/App.tsx`. When a screen changes, update its steps in `Guide.tsx`.
 
 ## Rules that must hold
-- **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@Public`). A route with none is refused.
+- **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@ParentOnly`, `@Public`). A route with none is refused.
 - **`"own"` access must be filtered** by `ctx.staffId` in the service.
+- **Parent routes (`/my/...`) check the child** through `forChild` in `parents/parents.ts`.
+- **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins and the student's own parents.
 - **All queries go through `db.tx(ctx, ...)`**, which limits them to one school. Never open another connection.
 - **New tables with a `school_id`** get row security, and foreign keys that include `school_id`. The isolation test must cover them.
 - **Every change writes an audit row in the same transaction.** Never put passwords or tokens in it.

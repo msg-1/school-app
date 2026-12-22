@@ -4,6 +4,8 @@ import type { Ctx } from './context.js'
 
 // Keep dates as 'YYYY-MM-DD' text: a JavaScript Date would shift them by time zone.
 pg.types.setTypeParser(1082, (v) => v)
+// Times as '09:00', without seconds.
+pg.types.setTypeParser(1083, (v) => v.slice(0, 5))
 
 export type Row = Record<string, any>
 export type Tx = {

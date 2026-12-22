@@ -24,6 +24,7 @@ const DUPLICATES: Record<string, string> = {
   courses_name: 'You already have a board or stream with this name.',
   standards_name: 'This board already has a class with this name.',
   subjects_name: 'This class already has a subject with this name.',
+  students_admission_no: 'This admission number is already used by another student.',
   batches_name: 'This class already has a section with this name in the same year.',
 }
 

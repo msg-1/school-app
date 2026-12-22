@@ -46,10 +46,26 @@ export class AuthRepository {
     await q.rows('update users set password_hash = $2, must_change_password = $3 where id = $1', [userId, hash, temporary])
     await q.rows('delete from sessions where user_id = $1 and token_hash <> $2', [userId, keepSession])
   }
+  /** The parent's children, and how many alerts they have not opened. Needs a school. */
+  children(q: Tx, guardianId: string) {
+    return q.rows(
+      `select c.id, trim(c.first_name || ' ' || c.last_name) as name, t.name || ' ' || b.name as section
+       from guardian_students l join students c on c.id = l.student_id left join enrolments e on e.student_id = c.id and e.to_date is null
+       left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
+       where l.guardian_id = $1 and c.exited_on is null order by c.first_name`,
+      [guardianId],
+    )
+  }
+  async unread(q: Tx, userId: string) {
+    return (await q.one<{ n: number }>('select count(*)::int as n from notifications where user_id = $1 and read_at is null', [userId]))!.n
+  }
+  schoolName(q: Tx) {
+    return q.one<{ name: string; phone: string }>('select name, phone from schools where id = current_school()')
+  }
   person(q: Tx, userId: string) {
     return q.one(
-      `select u.email, u.phone, s.first_name, s.last_name, c.name as school_name
-       from users u left join staff s on s.user_id = u.id left join schools c on c.id = s.school_id where u.id = $1`,
+      `select u.email, u.phone, s.first_name, s.last_name
+       from users u left join staff s on s.user_id = u.id where u.id = $1`,
       [userId],
     )
   }

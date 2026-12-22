@@ -6,12 +6,19 @@ export type Role = (typeof ROLES)[number]
 export const LEVELS = ['none', 'own', 'view', 'edit'] as const
 export type Level = (typeof LEVELS)[number]
 
-type AreaRule = { label: string; allowed: readonly Level[]; defaults: Partial<Record<Role, Level>> }
+/** `module` ties an area to a part of the app that a school can turn off. */
+type AreaRule = { label: string; module?: string; allowed: readonly Level[]; defaults: Partial<Record<Role, Level>> }
 
 export const AREAS = {
   school: { label: 'School details, classes and subjects', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit' } },
   staff: { label: 'Staff', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit' } },
   batches: { label: 'Sections', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own', accountant: 'view' } },
+  // Class teachers with "own" can also admit students to their own section.
+  students: { label: 'Students', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own', accountant: 'view' } },
+  attendance: { label: 'Student attendance', module: 'attendance', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
+  staff_attendance: { label: 'Staff attendance', module: 'attendance', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit', accountant: 'view' } },
+  timetable: { label: 'Timetable', module: 'timetable', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
+  diary: { label: 'Diary', module: 'diary', allowed: ['none', 'own', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
   holidays: {
     label: 'Holidays',
     allowed: ['none', 'view', 'edit'],
@@ -34,8 +41,12 @@ export function roleAccess(role: Role, area: Area, overrides: Override[]): Level
 }
 
 /** A person with several roles gets the widest access any of them gives. */
-export function accessFor(roles: Role[], overrides: Override[]): Access {
+export function accessFor(roles: Role[], overrides: Override[], modules: string[] | null): Access {
+  const isOff = (area: Area) => {
+    const m = (AREAS[area] as AreaRule).module
+    return !!m && !!modules && !modules.includes(m)
+  }
   const widest = (area: Area) =>
-    roles.map((r) => roleAccess(r, area, overrides)).reduce<Level>((a, b) => (LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a), 'none')
+    isOff(area) ? 'none' : roles.map((r) => roleAccess(r, area, overrides)).reduce<Level>((a, b) => (LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a), 'none')
   return Object.fromEntries(AREA_KEYS.map((a) => [a, widest(a)])) as Access
 }

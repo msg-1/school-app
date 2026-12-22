@@ -22,6 +22,9 @@ export class AcademicsRepository {
   async addYear(q: Tx, schoolId: string, name: string, from: string, to: string, status: string) {
     return (await q.one<{ id: string }>('insert into academic_years (school_id, name, starts_on, ends_on, status) values ($1, $2, $3, $4, $5) returning id', [schoolId, name, from, to, status]))!.id
   }
+  studyingNow(q: Tx) {
+    return q.one(`select 1 from enrolments e join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id where e.to_date is null and y.status = 'current' limit 1`)
+  }
   async makeCurrent(q: Tx, id: string) {
     await q.rows(`update academic_years set status = 'passed' where status = 'current'`)
     await q.rows(`update academic_years set status = 'current' where id = $1`, [id])
@@ -82,6 +85,7 @@ export class AcademicsRepository {
     return q.rows(
       `select b.id, b.name, b.standard_id, t.name as standard, c.name as course, b.year_id, y.name as year, y.status, b.class_teacher_id,
               trim(s.first_name || ' ' || s.last_name) as class_teacher,
+              (select count(*)::int from enrolments e where e.batch_id = b.id and e.to_date is null) as students,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id) as subjects,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id and x.teacher_id is null) as without_teacher
        from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id

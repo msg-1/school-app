@@ -1,0 +1,160 @@
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { api, day, monthName, moment, phoneText, today, WEEKDAYS } from '../api'
+import { Facts, Form, Page, Problem, Register, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
+import { MARKS, MonthPicker } from './Attendance'
+import { Thread } from './Diary'
+import { Details } from './StudentForm'
+import { Week } from './Timetable'
+
+function useChild() {
+  const { me } = useMe()
+  const [params, setParams] = useSearchParams()
+  const child = me.children.find((c) => c.id === params.get('child')) ?? me.children[0]!
+  const picker = me.children.length > 1 && <Tabs label="Child" value={child.id} onChange={(id) => setParams({ child: id })} options={me.children.map((c) => ({ value: c.id, label: c.name }))} />
+  return { child, picker }
+}
+
+export function ParentHome() {
+  const { me } = useMe()
+  const alerts = useLoad<any[]>('/notifications')
+  const uses = (m: string) => me.school!.modules.includes(m)
+  return (
+    <Page title={me.children.length > 1 ? 'My children' : 'My child'} note={me.school!.name}>
+      {me.children.map((c) => (
+        <section key={c.id} className="child">
+          <h2>{c.name}</h2><p>{c.section ?? 'No section yet'}</p>
+          <p className="actions">
+            {uses('attendance') && <Link className="button" to={`/my/attendance?child=${c.id}`}>Attendance and leave</Link>}
+            {uses('diary') && <Link className="button" to={`/my/diary?child=${c.id}`}>Diary</Link>}
+            {uses('timetable') && <Link className="button" to={`/my/timetable?child=${c.id}`}>Timetable</Link>}
+          </p>
+        </section>
+      ))}
+      <section><h2>Latest from school</h2>
+        <ul className="history">{alerts.data?.slice(0, 5).map((n) => <li key={n.id}><Link to={n.link}>{n.body}</Link><small>{moment(n.created_at)}</small></li>)}</ul>
+        {alerts.data && !alerts.data.length && <p className="faint">Nothing new.</p>}
+        <Problem error={alerts.error} />
+      </section>
+      {me.school!.phone && <p className="hint after">School office: <a href={`tel:${me.school!.phone}`}>{phoneText(me.school!.phone)}</a></p>}
+    </Page>
+  )
+}
+
+export function ChildAttendance() {
+  const { child, picker } = useChild()
+  const [month, setMonth] = useState(today().slice(0, 7))
+  const { data, error, reload } = useLoad(`/my/${child.id}/attendance?month=${month}`)
+  const count = (m: string) => Object.values(data?.marks ?? {}).filter((x) => x === m).length
+  return (
+    <Page title="Attendance and leave" note={child.name}>
+      {picker}
+      <MonthPicker month={month} onChange={setMonth} />
+      <Problem error={error} />
+      {data && <>
+        <ul className="counts"><li><b>{count('present')}</b> present</li><li><b>{count('half')}</b> half days</li><li><b>{count('absent')}</b> absent</li></ul>
+        <ol className="calendar" aria-label={monthName(month)}>
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <li key={i} className="head" aria-hidden>{d}</li>)}
+          {data.days.map((d: string, i: number) => {
+            const m = MARKS[data.marks[d]]
+            return <li key={d} style={i ? undefined : { gridColumnStart: ((new Date(d).getUTCDay() + 6) % 7) + 1 }} className={`${data.marks[d] ?? (data.off[d] ? 'off' : '')}${d === data.today ? ' now' : ''}`} title={m?.[1] ?? data.off[d]}>
+              <span>{Number(d.slice(8))}</span><small>{m?.[1] ?? (data.off[d] === 'Weekly off' ? '' : data.off[d])}</small></li>
+          })}
+        </ol>
+        <Leave key={child.id} child={child.id} list={data.leave} reload={reload} />
+      </>}
+    </Page>
+  )
+}
+
+function Leave({ child, list, reload }: { child: string; list: any[]; reload: () => Promise<void> }) {
+  const [v, set] = useState({ from: today(), to: '', reason: '' })
+  const s = useSave()
+  const c = useSave()
+  const toast = useToast()
+  return (
+    <section className="narrow"><h2>Tell the school about leave</h2>
+      <Form busy={s.busy} error={s.error} save="Send leave notice" onSubmit={() => s.run(async () => { await api('POST', `/my/${child}/leave`, { ...v, to: v.to || v.from }); toast('The class teacher has been told'); set({ from: today(), to: '', reason: '' }); await reload() })}>
+        <div className="pair">
+          <Text label="First day" type="date" min={today()} value={v.from} error={s.fields.from} onChange={(from) => set({ ...v, from })} />
+          <Text label="Last day" type="date" min={v.from} value={v.to} error={s.fields.to} help="Leave empty for one day." onChange={(to) => set({ ...v, to })} />
+        </div>
+        <Text label="Reason" value={v.reason} error={s.fields.reason} onChange={(reason) => set({ ...v, reason })} />
+      </Form>
+      {list.length > 0 && <h3>Leave you sent</h3>}
+      <Problem error={c.error} />
+      <ul className="history">{list.map((l) => (
+        <li key={l.id}><b>{day(l.from_date)}{l.to_date !== l.from_date && ` to ${day(l.to_date)}`}</b><small>{l.reason}</small>
+          {l.open && <button className="quiet" disabled={c.busy} onClick={() => c.run(async () => { await api('POST', `/my/${child}/leave/${l.id}/cancel`); toast('Leave cancelled'); await reload() })}>Cancel this leave</button>}</li>
+      ))}</ul>
+    </section>
+  )
+}
+
+export function ChildDiary() {
+  const { child, picker } = useChild()
+  return <Page title="Diary" note={child.name}>{picker}<div className="narrow"><Thread key={child.id} path={`/my/${child.id}/diary`} placeholder="Write to the class teacher" button="Send to school" send={(body) => api('POST', `/my/${child.id}/diary`, { body })} /></div></Page>
+}
+
+export function ChildTimetable() {
+  const { child, picker } = useChild()
+  const { data, error } = useLoad(`/my/${child.id}/timetable`)
+  const now = new Date(today()).getUTCDay()
+  const [picked, setPicked] = useState<number>()
+  const d = picked ?? (data?.weekdays.includes(now) ? now : data?.weekdays[0])
+  return (
+    <Page title="Timetable" note={data?.section ?? child.name}>
+      {picker}<Problem error={error} />
+      {data && !data.slots.length && <div className="empty"><p>The school has not made this timetable yet.</p></div>}
+      {data && data.slots.length > 0 && <>
+        <div className="wide-only"><Week {...data} show="teacher" /></div>
+        <div className="phone-only">
+          <Tabs label="Day" value={d!} onChange={setPicked} options={data.weekdays.map((x: number) => ({ value: x, label: WEEKDAYS[x]!.slice(0, 3) }))} />
+          <ul className="history">{data.periods.map((p: any) => { const s = data.slots.find((x: any) => x.weekday === d && x.period_id === p.id); return <li key={p.id} className="lesson"><small>{p.starts_at}</small><span><b>{s?.subject ?? (p.is_break ? p.name : 'Free')}</b>{s?.teacher && <small>{s.teacher}</small>}</span></li> })}</ul>
+        </div>
+      </>}
+    </Page>
+  )
+}
+
+export function ChildHolidays() {
+  const { data, error } = useLoad<any[]>('/my/holidays')
+  const now = today()
+  return (
+    <Page title="Holidays">
+      <Register rows={data?.filter((h) => h.to_date >= now).toReversed()} error={error} empty={<p>No holidays are coming up yet.</p>}>
+        {(h) => <><b>{h.reason}</b><span>{day(h.from_date)}{h.days > 1 && ` to ${day(h.to_date)}`}</span></>}
+      </Register>
+    </Page>
+  )
+}
+
+export function ChildDetails() {
+  const { child, picker } = useChild()
+  const { data, error, reload } = useLoad(`/my/${child.id}/details`)
+  return (
+    <Page title="Admission details" note={child.name}>
+      {picker}<Problem error={error} />
+      {data && <>
+        <section><h2>What the school has</h2>
+          <Facts rows={[['Name', data.name], ['Section', data.section], ['Admission number', data.admissionNo], ['Joined', day(data.joinedOn)], ['Phone', phoneText(data.phone)], ...(data.email ? [['Email', data.email] as [string, string]] : []), ...(data.address ? [['Address', data.address] as [string, string]] : []), ...data.known.map((f: any) => [f.label, f.value])]} />
+          <p className="hint after">To correct any of these, ask the school office.</p></section>
+        {data.missing.length > 0 && <Missing key={child.id} child={child.id} data={data} reload={reload} />}
+      </>}
+    </Page>
+  )
+}
+
+function Missing({ child, data, reload }: { child: string; data: any; reload: () => Promise<void> }) {
+  const [v, set] = useState<Record<string, string>>(data.pending ?? {})
+  const s = useSave()
+  const toast = useToast()
+  return (
+    <section className="narrow wide"><h2>Fill in what is missing</h2>
+      <p>{data.pending ? 'You sent these, and the school is checking them. You can still change them.' : 'The school checks what you send before saving it.'}</p>
+      <Form busy={s.busy} error={s.error} save={data.pending ? 'Send again' : 'Send to school'} onSubmit={() => s.run(async () => { await api('POST', `/my/${child}/details`, { values: v }); toast('Sent to the school'); await reload() })}>
+        <Details fields={data.missing} values={v} errors={s.fields} onChange={(k, x) => set((old) => ({ ...old, [k]: x }))} />
+      </Form>
+    </section>
+  )
+}
