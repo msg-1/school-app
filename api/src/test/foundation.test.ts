@@ -326,6 +326,19 @@ describe('classes and years', () => {
     assert.deepEqual(await code(w.a.admin('DELETE', `/structure/courses/${science.id}`)), [409, 'IN_USE'])
     assert.equal((await w.a.admin('PUT', '/structure/courses', { stop: [(await ok(w.b.admin('GET', '/structure'))).courses[0].id] })).status, 404)
   })
+  test('two boards in one school never share a class name', async () => {
+    await ok(w.a.admin('PUT', '/structure/courses', { add: ['icse-primary', 'commerce', 'state-mpc'] }))
+    const { courses, boards, templates } = await ok(w.a.admin('GET', '/structure'))
+    const of = (key: string) => courses.find((c: any) => c.template_key === key)
+    assert.deepEqual(boards, ['CBSE', 'ICSE', 'State Board'])
+    assert.deepEqual([of('icse-primary').board, of('icse-primary').classes[0].name], ['ICSE', 'Class 1 (ICSE)'])
+    assert.deepEqual([of('commerce').classes[0].name, of('state-mpc').classes[0].name], ['Class 11 (Commerce)', 'Class 11 (MPC)'])
+    const all = courses.flatMap((c: any) => c.classes.map((k: any) => k.name))
+    assert.equal(new Set(all).size, all.length)
+    // Every ready-made set can be added together.
+    await ok(w.a.admin('PUT', '/structure/courses', { add: templates.map((t: any) => t.key) }))
+    assert.equal((await ok(w.a.admin('GET', '/structure'))).templates.length, 0)
+  })
   test('a finished year is locked, and keeps its subjects', async () => {
     const c = w.b.classes[3]
     const b = await ok(w.b.admin('POST', '/batches', { name: 'Old', standardId: c.id, yearId: w.b.year.id }))

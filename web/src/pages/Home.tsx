@@ -1,9 +1,10 @@
 import { X } from 'lucide-react'
-import { useContext, useState } from 'react'
+import { type CSSProperties, type ReactNode, useContext, useState } from 'react'
 import { Link } from 'react-router'
 import { type Me, today } from '../api'
 import { rupees } from '../money'
-import { MenuContext, Page, useLoad, useMe } from '../ui'
+import { iconOf } from '../theme'
+import { MenuContext, Page, PageIcon, useLoad, useMe } from '../ui'
 import { topicsFor } from './Guide'
 
 type Step = { done: boolean; to: string; label: string; why: string }
@@ -44,29 +45,31 @@ export function Home() {
     ...(timetable.data ? [{ done: timetable.data.slots.length > 0, to: '/timetable', label: 'Build your weekly timetable', why: 'Teachers and parents see it as soon as you save.' }] : []),
     { done: holidays.data!.length > 0, to: '/holidays', label: 'Add this year’s holidays', why: 'Attendance will skip these days.' },
   ] : undefined
-  const count = (n: number, one: string, many: string) => <li><b>{n}</b> {n === 1 ? one : many}</li>
+  const working = staff.data?.filter((s) => s.is_active).length
+  const stat = (path: string, n: ReactNode, what: string, note: string, to = path) => <li style={{ '--strong': iconOf(path).strong, '--pale': iconOf(path).pale } as CSSProperties}><Link to={to}><PageIcon path={path} /><span><b>{n}</b> {what}<small>{note}</small></span></Link></li>
   const close = (on: boolean) => { setClosed(on); keep(on ? me.staffId : null) }
 
   return (
     <Page title={`Hello, ${me.name.split(' ')[0]}`} note={new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
       action={closed && <button onClick={() => close(false)}>Show quick guide</button>}>
-      <ul className="counts">
-        {batches.data && count(running.length, me.access.batches === 'own' ? 'section you teach' : 'section this year', me.access.batches === 'own' ? 'sections you teach' : 'sections this year')}
-        {batches.data && count(students, 'student', 'students')}
-        {staff.data && count(staff.data.filter((s) => s.is_active).length, 'staff member', 'staff members')}
-        {reviews.data?.total > 0 && <li><Link to="/students?state=review"><b>{reviews.data.total}</b> {reviews.data.total === 1 ? 'parent sent details' : 'parents sent details'} to review</Link></li>}
-        {late > 0 && <li><Link to="/fees-due"><b>{rupees(late)}</b> in fees past due</Link></li>}
-        {next && <li>Next holiday: <b>{next.reason}</b>, {new Date(`${next.from_date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' })}</li>}
+      <ul className="stats">
+        {batches.data && stat('/sections', running.length, running.length === 1 ? 'section' : 'sections', me.access.batches === 'own' ? 'You teach here' : 'This year')}
+        {batches.data && me.access.students !== 'none' && stat('/students', students, students === 1 ? 'student' : 'students', 'In these sections')}
+        {staff.data && stat('/staff', working, working === 1 ? 'staff member' : 'staff members', 'Working now')}
+        {reviews.data?.total > 0 && stat('/admissions', reviews.data.total, 'to review', reviews.data.total === 1 ? 'A parent sent details' : 'Parents sent details', '/students?state=review')}
+        {late > 0 && stat('/fees-due', rupees(late), 'past due', 'Fees not paid in time')}
+        {next && stat('/holidays', new Date(`${next.from_date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }), next.reason, 'Next holiday')}
       </ul>
       {!closed && (!setup || steps) && <QuickGuide steps={steps} onClose={() => close(true)} />}
       {open.length > 0 && (
         <section><h2>Attendance not taken today</h2>
-          <ul className="chips">{open.map((x: any) => <li key={x.id}><Link className="button" to={`/attendance?batch=${x.id}`}>{x.section}</Link></li>)}</ul>
+          <p className="hint">Choose a section to take it now.</p>
+          <ul className="todo">{open.map((x: any) => <li key={x.id}><Link to={`/attendance?batch=${x.id}`}>{x.section}</Link></li>)}</ul>
         </section>
       )}
       <section><h2>Quick actions</h2>
         <ul className="tiles">{menu.filter((g) => g.label !== 'As a parent').flatMap((g) => g.items).filter((i) => i.to !== '/').map((i) => (
-          <li key={i.to}><Link to={i.to}><i.icon /><span><b>{i.label}</b><small>{i.does}</small></span></Link></li>
+          <li key={i.to}><Link to={i.to}><PageIcon path={i.to} /><span><b>{i.label}</b><small>{i.does}</small></span></Link></li>
         ))}</ul>
       </section>
     </Page>

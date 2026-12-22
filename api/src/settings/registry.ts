@@ -10,7 +10,7 @@ export type SettingDef = {
   label: string
   help: string
   /** How the screen shows it. */
-  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] } | { kind: 'number'; options: []; unit: string } | { kind: 'bands'; options: [] }
+  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour' | 'look'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] } | { kind: 'number'; options: []; unit: string } | { kind: 'bands'; options: [] }
   check: z.ZodType
   start: unknown
 }
@@ -35,8 +35,17 @@ const COLOURS = [
   { value: '#14532d', label: 'Bottle green' },
   { value: '#4a2a6b', label: 'Purple' },
   { value: '#0f4c5c', label: 'Teal' },
+  { value: '#1d4ed8', label: 'Royal blue' },
+  { value: '#4338ca', label: 'Indigo' },
+  { value: '#9d174d', label: 'Berry' },
+  { value: '#0b6b4f', label: 'Emerald' },
+  { value: '#9a3412', label: 'Rust' },
   { value: '#2f3640', label: 'Slate' },
 ]
+// What each of these looks like is in `web/src/theme.ts`, under the same names.
+const FONTS = [{ value: 'lexend', label: 'Lexend, clear and open' }, { value: 'nunito', label: 'Nunito, soft and round' }, { value: 'poppins', label: 'Poppins, modern and bold' }, { value: 'mukta', label: 'Mukta, simple and narrow' }]
+const ICONS = [{ value: 'solid', label: 'Bright' }, { value: 'soft', label: 'Light' }, { value: 'plain', label: 'One colour' }]
+const MENUS = [{ value: 'light', label: 'White' }, { value: 'dark', label: 'School colour' }]
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((label, i) => ({ value: String(i), label }))
 const fieldOptions = FIELDS.map((f) => ({ value: f.key, label: f.label }))
@@ -260,13 +269,16 @@ export const SETTINGS = {
     start: 0,
   },
   colour: {
-    group: 'School colour',
+    group: 'Colours and style',
     label: 'School colour',
-    help: 'Used for the menu and buttons.',
+    help: 'Used for the top bar, headings and buttons.',
     input: { kind: 'colour', options: COLOURS },
     check: z.enum(COLOURS.map((c) => c.value) as [string, ...string[]]),
     start: COLOURS[0]!.value,
   },
+  icons: { group: 'Colours and style', label: 'Icons', help: 'In the menu and on every page.', input: { kind: 'look', options: ICONS }, check: textOf(ICONS), start: 'solid' },
+  menu: { group: 'Colours and style', label: 'Side menu', help: 'The colour behind the menu.', input: { kind: 'look', options: MENUS }, check: textOf(MENUS), start: 'light' },
+  font: { group: 'Colours and style', label: 'Letters', help: 'The style of all text in the app.', input: { kind: 'look', options: FONTS }, check: textOf(FONTS), start: 'lexend' },
 } as const satisfies Record<string, SettingDef>
 export type SettingKey = keyof typeof SETTINGS
 

@@ -1,10 +1,11 @@
 import { Plus, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
 import { api, day, type Level, moment, ROLE_NAMES } from '../api'
-import { Dialog, Problem, Tabs, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
+import { Dialog, PageIcon, Problem, Tabs, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
+import { FONTS } from '../theme'
 
 type Option = { value: string | number; label: string }
-export type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number' | 'bands'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
+export type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number' | 'bands' | 'look'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
 
 export const words = (s: Setting, value: any) => (s.input.kind === 'bands' ? value.map((b: any) => `${b.name} from ${b.from}%`).join(', ') : s.input.kind === 'number' ? (s.input.unit === '₹' ? `₹${value.toLocaleString('en-IN')}` : `${value} ${s.input.unit}`) : s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
 
@@ -18,6 +19,13 @@ export function Rules({ title, list, reload }: { title: string; list: Setting[];
       {list.map((s) => <One key={s.key + JSON.stringify([s.value, s.scheduled])} s={s} reload={reload} />)}
     </section>
   )
+}
+
+/** Shows what a choice looks like, before anyone saves it. */
+function Sample({ of, value }: { of: string; value: string }) {
+  if (of === 'icons') return <span className="sample">{['/students', '/attendance', '/fees', '/diary'].map((p) => <PageIcon key={p} path={p} look={value} />)}</span>
+  if (of === 'menu') return <span className={`sample menu ${value}`}>{['/students', '/attendance'].map((p) => <PageIcon key={p} path={p} />)}</span>
+  return <span className="sample" style={{ fontFamily: FONTS[value]?.family }}>Class 5 A, ₹1,250</span>
 }
 
 function One({ s, reload }: { s: Setting; reload: () => Promise<void> }) {
@@ -38,6 +46,7 @@ function One({ s, reload }: { s: Setting; reload: () => Promise<void> }) {
         {kind === 'choice' && <select aria-labelledby={`s-${s.key}`} disabled={!can} value={value} onChange={(e) => setValue(options.find((o) => String(o.value) === e.target.value)!.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
         {kind === 'many' && <fieldset className="checks" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="checkbox" checked={value.includes(o.value)} onChange={(e) => setValue(options.map((x) => x.value).filter((x) => (x === o.value ? e.target.checked : value.includes(x))))} />{o.label}</label>)}</fieldset>}
         {kind === 'colour' && <fieldset className="colours" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="radio" name={s.key} checked={value === o.value} onChange={() => setValue(o.value)} /><i style={{ background: String(o.value) }} />{o.label}</label>)}</fieldset>}
+        {kind === 'look' && <fieldset className="looks" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="radio" name={s.key} checked={value === o.value} onChange={() => setValue(o.value)} /><Sample of={s.key} value={String(o.value)} /><span>{o.label}</span></label>)}</fieldset>}
         {kind === 'number' && <span className="unit">{s.input.unit === '₹' && '₹'}<input type="number" min={0} step={1} aria-labelledby={`s-${s.key}`} disabled={!can} value={value ?? ''} onChange={(e) => setValue(e.target.value === '' ? null : Number(e.target.value))} />{s.input.unit !== '₹' && s.input.unit}</span>}
         {kind === 'bands' && (
           <fieldset className="names" aria-labelledby={`s-${s.key}`} disabled={!can}>

@@ -1,14 +1,22 @@
 import { ArrowDownAZ, ArrowDownZA, ArrowUpDown, ChevronDown, CirclePlus, Pencil, Trash2, X } from 'lucide-react'
-import { type ComponentType, createContext, type FormEvent, Fragment, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { createContext, type CSSProperties, type FormEvent, Fragment, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router'
 import { api, ApiError, type Me } from './api'
+import { hasIcon, iconOf } from './theme'
 
-export type MenuGroup = { label: string; items: { to: string; label: string; icon: ComponentType; does: string }[] }
+export type MenuGroup = { label: string; items: { to: string; label: string; does: string }[] }
 /** The side menu of the person logged in. The dashboard and the guide are made from it. */
 export const MenuContext = createContext<MenuGroup[]>([])
 export const MeContext = createContext<{ me: Me; reload: () => Promise<void> }>(null!)
 export const useMe = () => useContext(MeContext)
 export const useCan = (area: keyof Me['access']) => useMe().me.access[area] === 'edit'
+
+/** The icon of a page in its own colour. `look` is the school's choice, unless one is given to show what it looks like. */
+export function PageIcon({ path, look }: { path: string; look?: string }) {
+  const me = useMe()?.me
+  const { icon: Icon, strong, pale } = iconOf(path)
+  return <span className={`page-icon ${look ?? me?.school?.icons ?? 'solid'}`} style={{ '--strong': strong, '--pale': pale } as CSSProperties} aria-hidden><Icon /></span>
+}
 
 const ToastContext = createContext<(message: string) => void>(() => {})
 export const useToast = () => useContext(ToastContext)
@@ -74,12 +82,13 @@ export const Beside = createContext(false)
 
 export function Page({ title, note, action, children }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode }) {
   const beside = useContext(Beside)
+  const path = useLocation().pathname.match(/^\/(my\/)?[^/]*/)![0]
   useEffect(() => { document.title = title }, [title])
   if (beside) return <><header className="who"><div><h2>{title}</h2>{note && <p>{note}</p>}</div>{action}</header>{children}</>
   return (
     <>
       <header className="page-head">
-        <div><h1>{title}</h1>{note && <p>{note}</p>}</div>
+        <div className="page-title">{hasIcon(path) && <PageIcon path={path} />}<div><h1>{title}</h1>{note && <p>{note}</p>}</div></div>
         {action}
       </header>
       {children}
@@ -109,7 +118,7 @@ export function sorted<T>(rows: T[] | undefined, sort: Sort, name: (row: T) => s
 /** The layout of every page with records: the list on the left, the chosen one on the right. A phone shows one at a time. */
 export function Split<T extends { id: string }>({ id, base, query = '', all, add, form, filters, above, rows, error, empty, item, more, reload, children }: {
   id?: string; base: string; query?: string; all: string; /** The first row, which opens an empty form. */ add?: string | false; /** Adds and changes records above the list. */ form?: ReactNode; filters?: ReactNode; above?: ReactNode; rows?: T[]; error?: ApiError; empty: ReactNode; more?: ReactNode; reload?: () => unknown; children: ReactNode
-  item: (row: T) => { title: string; /** Rows with the same one stand together under it. */ group?: string | false; note?: ReactNode; mark?: ReactNode; /** Buttons beside the row. */ tools?: ReactNode }
+  item: (row: T) => { title: string; icon?: ReactNode; /** Rows with the same one stand together under it. */ group?: string | false; note?: ReactNode; mark?: ReactNode; /** Buttons beside the row. */ tools?: ReactNode }
 }) {
   const latest = useRef(reload)
   latest.current = reload
@@ -131,7 +140,7 @@ export function Split<T extends { id: string }>({ id, base, query = '', all, add
         {rows?.map((r, i) => {
           const x = item(r)
           const heading = x.group && (!i || item(rows[i - 1]!).group !== x.group) && <h2 className="group-row">{x.group}</h2>
-          const link = <Link to={`${base}/${r.id}${query}`} className={r.id === id ? 'on' : ''} aria-current={r.id === id ? 'page' : undefined}><b>{x.title}</b>{x.mark && <em className="mark">{x.mark}</em>}{x.note && <small>{x.note}</small>}</Link>
+          const link = <Link to={`${base}/${r.id}${query}`} className={r.id === id ? 'on' : ''} aria-current={r.id === id ? 'page' : undefined}>{x.icon}<b>{x.title}</b>{x.mark && <em className="mark">{x.mark}</em>}{x.note && <small>{x.note}</small>}</Link>
           return <Fragment key={r.id}>{heading}{x.tools ? <div className="row">{link}<span>{x.tools}</span></div> : link}</Fragment>
         })}
         {more}

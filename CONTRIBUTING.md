@@ -7,6 +7,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - `api/`: NestJS server. One folder per module in `api/src/`, plus `common/` for shared code.
 - `api/migrations/`: numbered SQL files. Never edit one that has been released; add the next number.
 - `web/`: React screens. One file per screen in `web/src/pages/`. The menu and its groups are in `web/src/App.tsx`. When a screen changes, update its steps in `Guide.tsx`.
+- `web/src/theme.ts`: every page icon (Lucide), its colour, and the fonts. Pages show one with `<PageIcon path="/students" />`. The shades of the school colour are at the top of `web/src/style.css`.
 
 ## Rules that must hold
 - **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@ParentOnly`, `@Public`). A route with none is refused.
@@ -36,6 +37,9 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | A stop is marked wrongly, or an arrival time is off | `transport/run.ts` |
 | Data is missing or slow | the module's `*.repository.ts` |
 Every error shows a request ID. Search the server log and the `audit_log` table for it.
+
+## A new ready-made board
+Add its name to `BOARDS` and its classes to `TEMPLATES` in `api/src/academics/templates.ts`. School settings shows it.
 
 ## A new school rule
 Add one entry to `api/src/settings/registry.ts`. School settings, history and undo pick it up.

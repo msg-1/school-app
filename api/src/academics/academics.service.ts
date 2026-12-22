@@ -5,7 +5,7 @@ import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { AcademicsRepository } from './academics.repository.js'
-import { OTHER_NAMES, TEMPLATES } from './templates.js'
+import { BOARDS, OTHER_NAMES, TEMPLATES } from './templates.js'
 
 export type ClassInput = { name: string; otherNames: string; subjects: { id: string | null; name: string; elective: boolean }[]; removed: string[] }
 
@@ -66,18 +66,20 @@ export class AcademicsService {
     return this.db.tx(ctx, async (q) => {
       const subjects = await this.repo.subjects(q)
       const standards = (await this.repo.standards(q)).map((s) => ({ ...s, subjects: subjects.filter((x) => x.standard_id === s.id) }))
-      const courses = (await this.repo.courses(q)).map((c) => ({ ...c, classes: standards.filter((s: Row) => s.course_id === c.id) }))
+      const courses = (await this.repo.courses(q)).map((c) => ({ ...c, board: TEMPLATES.find((t) => t.key === c.template_key)?.board ?? null, classes: standards.filter((s: Row) => s.course_id === c.id) }))
       const added = new Set(courses.map((c: Row) => c.template_key))
-      return { courses, templates: TEMPLATES.filter((t) => !added.has(t.key)).map((t) => ({ key: t.key, name: t.name, other_names: t.other, classes: t.classes.length, subjects: t.classes.reduce((n, c) => n + c.subjects.length, 0) })) }
+      return { courses, boards: BOARDS, templates: TEMPLATES.filter((t) => !added.has(t.key)).map((t) => ({ key: t.key, board: t.board, name: t.name, other_names: t.other, classes: t.classes.length, subjects: t.classes.reduce((n, c) => n + c.subjects.length, 0) })) }
     })
   }
   /** The boards a school runs: adds ready-made ones with their classes and subjects, stops some after this year, and runs some again. */
   setBoards(ctx: SchoolCtx, b: { add: string[]; stop: string[]; resume: string[] }) {
     return this.db.tx(ctx, async (q) => {
+      const taken = new Set((await this.repo.standards(q)).map((s) => s.name))
       for (const t of TEMPLATES.filter((t) => b.add.includes(t.key))) {
         const courseId = await this.repo.addCourse(q, ctx.schoolId, t.name, t.other, t.key)
         for (const c of t.classes) {
-          const standardId = await this.repo.addStandard(q, ctx.schoolId, courseId, c.name, OTHER_NAMES[c.name] ?? '')
+          const standardId = await this.repo.addStandard(q, ctx.schoolId, courseId, taken.has(c.name) ? `${c.name} (${t.tag})` : c.name, OTHER_NAMES[c.name] ?? '')
+          taken.add(c.name)
           for (const s of c.subjects) await this.repo.addSubject(q, ctx.schoolId, standardId, s.replace('?', ''), s.endsWith('?'))
         }
         await audit(q, ctx, 'added', 'board', courseId, null, { name: t.name, classes: t.classes.length })

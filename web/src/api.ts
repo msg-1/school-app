@@ -41,7 +41,7 @@ export type Me = {
   staffId: string | null
   roles: string[]
   access: Record<Area, Level>
-  school: { id: string; name: string; phone: string; colour: string; modules: string[] } | null
+  school: { id: string; name: string; phone: string; colour: string; icons: string; menu: string; font: string; modules: string[] } | null
   children: Child[]
   unread: number
   schools: { id: string; name: string }[]

@@ -1,7 +1,8 @@
+import { CirclePlus, SquareCheckBig } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, count, day, names } from '../api'
-import { Confirm, Form, Page, Problem, Register, SaveBar, Select, Split, Text, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
+import { Confirm, Form, Page, PageIcon, Problem, Register, SaveBar, Select, Split, Tabs, Text, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
 import { History, Permissions, PREFERENCES, Rules, type Setting, words } from './Settings'
 
 /** Every heading is on the left, and only the chosen one opens on the right. A new group of rules gets its own heading by itself. */
@@ -23,7 +24,7 @@ export function SchoolDetails() {
   const chosen = rows.find((x) => x.id === id)
   return (
     <Page title="School settings" note="Your school’s details and rules. Choose a heading to open it.">
-      <Split id={chosen?.id} base="/school" all="All settings" error={error} rows={settings && !data && !error ? undefined : rows} empty="Nothing here is open to you." item={(x) => ({ title: x.title, group: x.group })}>{chosen?.show}</Split>
+      <Split id={chosen?.id} base="/school" all="All settings" error={error} rows={settings && !data && !error ? undefined : rows} empty="Nothing here is open to you." item={(x) => ({ title: x.title, group: x.group, icon: <PageIcon path={`/school/${x.id}`} /> })}>{chosen?.show}</Split>
     </Page>
   )
 }
@@ -99,6 +100,7 @@ function Boards() {
   const years = useLoad<any[]>('/years')
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const [own, setOwn] = useState({ name: '', otherNames: '' })
+  const [picked, setPicked] = useState<string>()
   const s = useSave()
   const add = useSave()
   const toast = useToast()
@@ -109,9 +111,15 @@ function Boards() {
   const changed = (list?: any[]) => list?.filter((x) => is(x) !== was(x)) ?? []
   const [courses, ready] = [changed(data?.courses), changed(data?.templates)]
   const size = (x: any) => `${count(x.classes.length ?? x.classes, 'class', 'classes')}, ${count(x.subjects ?? x.classes.reduce((n: number, k: any) => n + k.subjects.length, 0), 'subject')}`
+  // A school's own boards have no board name, so they stand under a heading of their own.
+  const OWN = 'Your own'
+  const all: any[] = data ? [...data.courses, ...data.templates] : []
+  const under = (board: string) => all.filter((x) => (x.board ?? OWN) === board)
+  const boards: string[] = [...(data?.boards ?? []), ...(under(OWN).length ? [OWN] : [])]
+  const board = picked && boards.includes(picked) ? picked : boards.find((b) => under(b).some(was)) ?? boards[0]
   const row = (x: any) => (
-    <li key={x.id ?? x.key}><label><input type="checkbox" disabled={!can} checked={is(x)} onChange={(e) => setTicks({ ...ticks, [x.id ?? x.key]: e.target.checked })} /><span><b>{names(x)}</b><small>{size(x)}</small></span></label>
-      {x.key ? is(x) && <em className="mark">Added when you save</em> : is(x) ? <span className={x.template_key ? 'yes' : 'tag'}>{x.template_key ? 'Added' : 'Your own'}</span> : <em className="mark">Stops after {x.last_year ?? year ?? 'this year'}</em>}</li>
+    <li key={x.id ?? x.key} className={is(x) ? 'on' : ''}><label><input type="checkbox" disabled={!can} checked={is(x)} onChange={(e) => setTicks({ ...ticks, [x.id ?? x.key]: e.target.checked })} /><span><b>{names(x)}</b> <small>({size(x)})</small></span></label>
+      {x.key ? is(x) && <em className="badge stops">Added when you save</em> : is(x) ? <span className={x.template_key ? 'badge added' : 'badge own'}>{x.template_key ? 'Added' : 'Your own'}</span> : <em className="badge stops">Stops after {x.last_year ?? year ?? 'this year'}</em>}</li>
   )
   return (
     <section className="boards"><h2>Boards and streams</h2>
@@ -123,9 +131,13 @@ function Boards() {
         <li><b>Stopping:</b> untick one and save. Its sections go on until the end of this year. No sections can be made under it for later years.</li>
       </ul>
       <p className="notice"><b>Next step:</b> check the classes and subjects of each board in <Link to="/classes">Classes and subjects</Link>.</p>
-      <h3>Boards you can run (CBSE)</h3>
-      <p className="policy"><span><span className="yes">Added</span> Runs in your school</span><span><em className="mark">Stops</em> No new sections from next year</span><span><span className="tag">Your own</span> You manage its classes and subjects</span></p>
-      <ul>{data?.courses.map(row)}{data?.templates.map(row)}</ul>
+      {board && <>
+        <Tabs label="Board" value={board} onChange={setPicked} options={boards.map((b) => ({ value: b, label: `${b} (${under(b).filter(is).length})` }))} />
+        <h3><SquareCheckBig />{board === OWN ? 'Boards you added yourself' : `Available courses (${board})`}</h3>
+        <ul className="policy"><li><span className="badge added">Added</span> Runs in your school</li><li><em className="badge stops">Stops</em> No new sections from next year. Sections running now go on.</li><li><span className="badge own">Your own</span> You manage its classes and subjects</li></ul>
+        {board === 'State Board' && <p className="hint">These are the subjects of Telangana and Andhra Pradesh. In another state, change the languages after you add one.</p>}
+        <ul className="courses">{under(board).map(row)}</ul>
+      </>}
       <Problem error={s.error} />
       {can && courses.length + ready.length > 0 && <SaveBar changes={courses.length + ready.length} busy={s.busy} onCancel={() => setTicks({})} onSave={() => s.run(async () => {
         await api('PUT', '/structure/courses', { add: ready.map((x) => x.key), stop: courses.filter((x) => !is(x)).map((x) => x.id), resume: courses.filter(is).map((x) => x.id) })
@@ -133,10 +145,11 @@ function Boards() {
         await reload()
         setTicks({})
       })} />}
-      {can && <div className="group own"><h3>Add your own board or stream</h3>
-        <Form busy={add.busy} error={add.error} save="Add" disabled={!own.name.trim()} onSubmit={() => add.run(async () => { await api('POST', '/structure/courses', own); toast(`${own.name} added. Now add its classes.`); setOwn({ name: '', otherNames: '' }); await reload() })}>
+      {can && <div className="add-own"><h3><CirclePlus />Add your own board or stream</h3>
+        <p className="hint">For a board that is not above, such as IB, Cambridge or another state.</p>
+        <Form busy={add.busy} error={add.error} save="Add" disabled={!own.name.trim()} onSubmit={() => add.run(async () => { await api('POST', '/structure/courses', own); toast(`${own.name} added. Now add its classes.`); setOwn({ name: '', otherNames: '' }); await reload(); setPicked(OWN) })}>
           <div className="pair">
-            <Text label="Name" placeholder="State Board" value={own.name} error={add.fields.name} onChange={(name) => setOwn({ ...own, name })} />
+            <Text label="Name" placeholder="Cambridge" value={own.name} error={add.fields.name} onChange={(name) => setOwn({ ...own, name })} />
             <Text label="Other names" value={own.otherNames} error={add.fields.otherNames} help="Put a comma between names." onChange={(otherNames) => setOwn({ ...own, otherNames })} />
           </div>
         </Form></div>}

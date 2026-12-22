@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, day, monthName, moment, phoneText, today, WEEKDAYS } from '../api'
 import { MODES, rupees } from '../money'
-import { Facts, Form, Page, Problem, Register, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
+import { Facts, Form, Page, PageIcon, Problem, Register, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { MARKS, MonthPicker } from './Attendance'
 import { Chat } from './Diary'
 import { ChargeList, Sums } from './StudentFees'
@@ -27,12 +27,12 @@ export function ParentHome() {
         <section key={c.id} className="child">
           <h2>{c.name}</h2><p>{c.section ?? 'No section yet'}</p>
           <p className="actions">
-            {uses('attendance') && <Link className="button" to={`/my/attendance?child=${c.id}`}>Attendance and leave</Link>}
-            {uses('diary') && <Link className="button" to={`/my/diary?child=${c.id}`}>Diary</Link>}
-            {uses('tests') && <Link className="button" to={`/my/tests?child=${c.id}`}>Tests</Link>}
-            {uses('fees') && <Link className="button" to={`/my/fees?child=${c.id}`}>Fees</Link>}
-            {uses('transport') && <Link className="button" to={`/my/bus?child=${c.id}`}>Bus</Link>}
-            {uses('timetable') && <Link className="button" to={`/my/timetable?child=${c.id}`}>Timetable</Link>}
+            {uses('attendance') && <Link className="button" to={`/my/attendance?child=${c.id}`}><PageIcon path="/my/attendance" />Attendance and leave</Link>}
+            {uses('diary') && <Link className="button" to={`/my/diary?child=${c.id}`}><PageIcon path="/my/diary" />Diary</Link>}
+            {uses('tests') && <Link className="button" to={`/my/tests?child=${c.id}`}><PageIcon path="/my/tests" />Tests</Link>}
+            {uses('fees') && <Link className="button" to={`/my/fees?child=${c.id}`}><PageIcon path="/my/fees" />Fees</Link>}
+            {uses('transport') && <Link className="button" to={`/my/bus?child=${c.id}`}><PageIcon path="/my/bus" />Bus</Link>}
+            {uses('timetable') && <Link className="button" to={`/my/timetable?child=${c.id}`}><PageIcon path="/my/timetable" />Timetable</Link>}
           </p>
         </section>
       ))}

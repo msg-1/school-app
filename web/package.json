@@ -15,7 +15,10 @@
     "vite": "^8.4.5"
   },
   "dependencies": {
+    "@fontsource-variable/lexend": "^5.3.1",
+    "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/mukta": "^5.3.1",
+    "@fontsource/poppins": "^5.3.1",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

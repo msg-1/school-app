@@ -21,7 +21,7 @@ const Class = Named.extend({
   subjects: z.array(z.object({ id: optionalId, name: text('the subject', 80), elective: z.boolean().default(false) })).max(40).default([]),
   removed: z.array(id).max(40).default([]),
 })
-const Boards = z.object({ add: z.array(z.string()).max(20).default([]), stop: z.array(id).max(50).default([]), resume: z.array(id).max(50).default([]) })
+const Boards = z.object({ add: z.array(z.string()).max(50).default([]), stop: z.array(id).max(50).default([]), resume: z.array(id).max(50).default([]) })
 const Batch = z.object({ name: text('a section name', 40), standardId: id, yearId: id, classTeacherId: optionalId })
 const BatchChange = z.object({ name: text('a section name', 40), classTeacherId: optionalId })
 const Teacher = z.object({ teacherId: optionalId })

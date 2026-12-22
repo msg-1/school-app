@@ -136,7 +136,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - School settings: details, preferences (months of the year, highest discount, active policy), boards and streams, academic years. The page lists every heading on the left and opens only the chosen one. The rest are the [school rules](#school-rules)
 - Academic structure: every board, class, subject and section in one place, with search, expand and collapse, and links to add each
 - Classes and subjects: a class is saved together with its subjects
-- Boards, classes and subjects, with ready-made CBSE sets and custom ones
+- Boards, classes and subjects, with ready-made sets for CBSE, ICSE and State Board (Telangana and Andhra Pradesh), and custom ones. One school can run several. A class name that is already taken gets its board after it, such as Class 1 (ICSE)
 - Academic structure tree, holidays, staff records and password reset
 - Audit log (New)
 
@@ -215,7 +215,7 @@ A school admin can change any school policy from a settings screen, without a co
 | Modules | Turn transport, tests, exams, diary and others on or off | Set by school level, below |
 | Roles | What each role can view or edit | The permissions table above |
 | Admission form | Show, hide or require each field; add custom fields; number format | Name, phone, admission number and joining date required |
-| Class structure | Boards, streams, classes, sections, subjects, academic year months | CBSE set, June to April |
+| Class structure | Boards, streams, classes, sections, subjects, academic year months | CBSE, ICSE and State Board sets, June to April |
 | Fee items | Names, amounts, one-time or repeating, refundable | Tuition, admission, exam |
 | Instalments | Yearly, term, quarterly, monthly or custom due dates | Set by school level, below |
 | Late fee | None, fixed, per day or per month; grace days; maximum | None |
@@ -226,7 +226,7 @@ A school admin can change any school policy from a settings screen, without a co
 | Grades | Grade names and mark ranges, by class group | A1 to E in bands of 10 marks |
 | Report cards | Sections shown, remarks, signatures, logo | Standard layout |
 | Messages | Wording, timing and who receives each alert | Absence, fee due, bus delay |
-| Look | Logo, school colours, receipt header, receipt number format | Neutral theme |
+| Colours and style | School colour, icons, side menu and letters. The colours, icons and fonts themselves are in `web/src/theme.ts`. Logo and receipt header later | Ink blue, bright icons, white menu, Lexend |
 
 ### Starting packs
 
