@@ -77,7 +77,7 @@ export class AttendanceRepository {
       `with day as (
          select s.batch_id, m.student_id, bool_or(m.is_present) as came from attendance_sessions s join attendance_marks m on m.session_id = s.id where s.date = $1 group by 1, 2)
        select b.id, t.name || ' ' || b.name as section,
-         (select count(*)::int from enrolments e where e.batch_id = b.id and e.from_date <= $1 and (e.to_date is null or e.to_date >= $1)) as students,
+         (select count(distinct e.student_id)::int from enrolments e where e.batch_id = b.id and e.from_date <= $1 and (e.to_date is null or e.to_date >= $1)) as students,
          (select count(*)::int from attendance_sessions s where s.batch_id = b.id and s.date = $1) as taken,
          (select count(*)::int from day d where d.batch_id = b.id and d.came) as present,
          (select count(*)::int from day d where d.batch_id = b.id and not d.came) as absent

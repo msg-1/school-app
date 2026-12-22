@@ -62,6 +62,7 @@ export class AuthService {
         name: p?.first_name ? `${p.first_name} ${p.last_name}`.trim() : ctx.guardianId ? 'Parent' : (p?.email ?? p?.phone),
         mustChangePassword: ctx.mustChangePassword,
         isPlatformOwner: ctx.isPlatformOwner,
+        staffId: ctx.staffId,
         roles: ctx.roles,
         access: ctx.access,
         school: ctx.schoolId ? { id: ctx.schoolId, ...school, ...(await this.settings.look(q)) } : null,
