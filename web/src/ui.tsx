@@ -263,12 +263,16 @@ export const Tools = ({ name, onEdit, onDelete }: { name: string; onEdit: () => 
 </>
 
 /** Asks before a link or a closed tab throws the changes away. */
+/** Several boxes can be waiting at once, but one click asks only once. */
+const asked = new WeakSet<Event>()
 export function useUnsaved(on: boolean) {
   useEffect(() => {
     if (!on) return
     const click = (e: MouseEvent) => {
       const a = (e.target as Element).closest('a[href]')
-      if (a && !a.hasAttribute('target') && !confirm('Your changes are not saved. Leave this page?')) { e.preventDefault(); e.stopPropagation() }
+      if (!a || a.hasAttribute('target') || asked.has(e)) return
+      asked.add(e)
+      if (!confirm('Your changes are not saved. Leave this page?')) { e.preventDefault(); e.stopPropagation() }
     }
     const close = (e: BeforeUnloadEvent) => e.preventDefault()
     document.addEventListener('click', click, true)

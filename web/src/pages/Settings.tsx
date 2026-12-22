@@ -1,25 +1,22 @@
 import { Plus, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
 import { api, day, type Level, moment, ROLE_NAMES } from '../api'
-import { Dialog, Page, Problem, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { Dialog, Problem, Tabs, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
 
 type Option = { value: string | number; label: string }
-type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number' | 'bands'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
+export type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number' | 'bands'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
 
-const words = (s: Setting, value: any) => (s.input.kind === 'bands' ? value.map((b: any) => `${b.name} from ${b.from}%`).join(', ') : s.input.kind === 'number' ? (s.input.unit === '₹' ? `₹${value.toLocaleString('en-IN')}` : `${value} ${s.input.unit}`) : s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
+export const words = (s: Setting, value: any) => (s.input.kind === 'bands' ? value.map((b: any) => `${b.name} from ${b.from}%`).join(', ') : s.input.kind === 'number' ? (s.input.unit === '₹' ? `₹${value.toLocaleString('en-IN')}` : `${value} ${s.input.unit}`) : s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
 
-export function SettingsPage() {
-  const { data, error, reload } = useLoad<Setting[]>('/settings')
-  const { me } = useMe()
-  const groups = [...new Set(data?.map((s) => s.group))]
+/** Shown in School preferences, so the rules leave them out. */
+export const PREFERENCES = ['yearStart', 'yearEnd', 'maxDiscount']
+
+export function Rules({ title, list, reload }: { title: string; list: Setting[]; reload: () => Promise<void> }) {
   return (
-    <Page title="Admin settings" note="Every change is recorded and can be undone.">
-      <Problem error={error} />
-      {groups.map((g) => (
-        <section key={g}><h2>{g}</h2>{data!.filter((s) => s.group === g).map((s) => <One key={s.key + JSON.stringify([s.value, s.scheduled])} s={s} reload={reload} />)}</section>
-      ))}
-      {me.roles.includes('admin') && <Permissions />}
-    </Page>
+    <section><h2>{title}</h2>
+      <p className="hint">Each rule already has a usual value, so change only what is different for you. Every change is recorded and can be undone.</p>
+      {list.map((s) => <One key={s.key + JSON.stringify([s.value, s.scheduled])} s={s} reload={reload} />)}
+    </section>
   )
 }
 
@@ -32,6 +29,7 @@ function One({ s, reload }: { s: Setting; reload: () => Promise<void> }) {
   const can = useCan('settings')
   const { reload: reloadMe } = useMe()
   const changed = JSON.stringify(value) !== JSON.stringify(s.value)
+  useUnsaved(changed)
   const { kind, options } = s.input
   return (
     <div className="setting">
@@ -77,7 +75,7 @@ function One({ s, reload }: { s: Setting; reload: () => Promise<void> }) {
   )
 }
 
-function History({ s, can, onClose, onUndone }: { s: Setting; can: boolean; onClose: () => void; onUndone: () => Promise<void> }) {
+export function History({ s, can, onClose, onUndone }: { s: Setting; can: boolean; onClose: () => void; onUndone: () => Promise<void> }) {
   const { data, error } = useLoad<any[]>(`/settings/${s.key}/history`)
   const save = useSave()
   const toast = useToast()
@@ -93,31 +91,28 @@ function History({ s, can, onClose, onUndone }: { s: Setting; can: boolean; onCl
 
 const LEVELS: Record<Level, string> = { none: 'No access', own: 'Own only', view: 'Can see', edit: 'Can change' }
 
-function Permissions() {
+export function Permissions() {
   const { data, error, reload } = useLoad<{ roles: string[]; areas: { area: string; label: string; allowed: Level[]; access: Record<string, Level> }[] }>('/permissions')
+  const [role, setRole] = useState('teacher')
   const save = useSave()
   const toast = useToast()
   return (
     <section>
-      <h2>What each role can do</h2>
-      <p className="hint">Each choice saves straight away and applies at once. The head always has full access, so nobody can lock the school out. Someone with several roles gets the widest access.</p>
+      <h2>Who can do what</h2>
+      <p className="hint">Choose a role to see what it can open. Each choice saves straight away and applies at once. The head always has full access. Someone with several roles gets the widest access.</p>
       <Problem error={error ?? save.error} />
-      {data && (
-        <div className="scroll" tabIndex={0} role="region" aria-label="Permissions table">
-          <table>
-            <thead><tr><th>Area</th>{data.roles.filter((r) => r !== 'admin').map((r) => <th key={r}>{ROLE_NAMES[r]}</th>)}</tr></thead>
-            <tbody>{data.areas.map((a) => (
-              <tr key={a.area}><th scope="row">{a.label}</th>
-                {data.roles.filter((r) => r !== 'admin').map((r) => (
-                  <td key={r}><select aria-label={`${ROLE_NAMES[r]}: ${a.label}`} className={a.access[r] === 'none' ? 'faint' : ''} value={a.access[r]} disabled={save.busy} onChange={(e) => save.run(async () => { await api('PUT', '/permissions', { role: r, area: a.area, access: e.target.value }); toast('Access changed'); await reload() })}>
-                    {a.allowed.map((l) => <option key={l} value={l}>{LEVELS[l]}</option>)}
-                  </select></td>
-                ))}
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      )}
+      {data && <>
+        <Tabs label="Role" value={role} onChange={setRole} options={data.roles.filter((r) => r !== 'admin').map((r) => ({ value: r, label: ROLE_NAMES[r]! }))} />
+        <table className="roles">
+          <tbody>{data.areas.map((a) => (
+            <tr key={a.area}><th scope="row">{a.label}</th>
+              <td><select aria-label={`${ROLE_NAMES[role]}: ${a.label}`} className={a.access[role] === 'none' ? 'faint' : ''} value={a.access[role]} disabled={save.busy} onChange={(e) => save.run(async () => { await api('PUT', '/permissions', { role, area: a.area, access: e.target.value }); toast('Access changed'); await reload() })}>
+                {a.allowed.map((l) => <option key={l} value={l}>{LEVELS[l]}</option>)}
+              </select></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </>}
     </section>
   )
 }

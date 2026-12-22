@@ -1,24 +1,43 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { type ReactNode, useState } from 'react'
+import { Link, useParams } from 'react-router'
 import { api, count, day, names } from '../api'
-import { Confirm, Form, Page, Problem, Register, SaveBar, Select, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Form, Page, Problem, Register, SaveBar, Select, Split, Text, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
+import { History, Permissions, PREFERENCES, Rules, type Setting, words } from './Settings'
 
+/** Every heading is on the left, and only the chosen one opens on the right. A new group of rules gets its own heading by itself. */
 export function SchoolDetails() {
-  const { data, error } = useLoad('/school')
   const { me } = useMe()
+  const { id } = useParams()
+  const [school, settings] = [me.access.school !== 'none', me.access.settings !== 'none']
+  const { data, error, reload } = useLoad<Setting[]>(settings ? '/settings' : null)
+  const rules = data?.filter((s) => !PREFERENCES.includes(s.key))
+  const part = (id: string, title: string, group: string, show: ReactNode) => ({ id, title, group, show })
+  const rows = [
+    ...(school ? [part('details', 'School details', 'Your school', <Details />)] : []),
+    ...(data ? [part('preferences', 'School preferences', 'Your school', <Preferences data={data} reload={reload} />)] : []),
+    ...(school ? [part('boards', 'Boards and streams', 'Your school', <Boards />)] : []),
+    ...(school && me.access.batches !== 'none' ? [part('years', 'Academic years', 'Your school', <Years />)] : []),
+    ...[...new Set(rules?.map((s) => s.group))].map((g) => part(g.toLowerCase().replaceAll(' ', '-'), g, 'Rules', <Rules title={g} list={rules!.filter((s) => s.group === g)} reload={reload} />)),
+    ...(me.roles.includes('admin') ? [part('access', 'Who can do what', 'Staff', <Permissions />)] : []),
+  ]
+  const chosen = rows.find((x) => x.id === id)
   return (
-    <Page title="School settings" note="Details, preferences, boards and school years.">
-      <Problem error={error} />
-      {data && <Details school={data} />}
-      {me.access.settings !== 'none' && <Preferences />}
-      <Boards />
-      <Years />
+    <Page title="School settings" note="Your school’s details and rules. Choose a heading to open it.">
+      <Split id={chosen?.id} base="/school" all="All settings" error={error} rows={settings && !data && !error ? undefined : rows} empty="Nothing here is open to you." item={(x) => ({ title: x.title, group: x.group })}>{chosen?.show}</Split>
     </Page>
   )
 }
 
-function Details({ school }: { school: any }) {
+function Details() {
+  const { data, error } = useLoad('/school')
+  return data ? <EditDetails school={data} /> : <Problem error={error} />
+}
+
+function EditDetails({ school }: { school: any }) {
   const [v, set] = useState({ name: school.name, registrationNo: school.registration_no, phone: school.phone, email: school.email, address: school.address })
+  const [saved, setSaved] = useState(v)
+  const changed = JSON.stringify(v) !== JSON.stringify(saved)
+  useUnsaved(changed)
   const s = useSave()
   const toast = useToast()
   const can = useCan('school')
@@ -32,44 +51,44 @@ function Details({ school }: { school: any }) {
   return (
     <section><h2>School details</h2>
       <p className="hint">These appear on receipts and report cards.</p>
-      {can ? <Form busy={s.busy} error={s.error} save="Save details" onSubmit={() => s.run(async () => { await api('PUT', '/school', v); toast('Details saved'); await reload() })}>{inside}</Form> : inside}
+      {can ? <Form busy={s.busy} error={s.error} save="Save details" disabled={!changed} onSubmit={() => s.run(async () => { await api('PUT', '/school', v); setSaved(v); toast('Details saved'); await reload() })}>{inside}</Form> : inside}
     </section>
   )
 }
 
-/** The rules most schools set first. They are the same settings as in Admin settings, so past changes and undo are there. */
-function Preferences() {
-  const { data, error, reload } = useLoad<any[]>('/settings')
+/** The rules most schools set first. */
+function Preferences({ data, reload }: { data: Setting[]; reload: () => Promise<void> }) {
   const [changes, setChanges] = useState<Record<string, string>>({})
+  const [history, setHistory] = useState<Setting>()
   const s = useSave()
   const toast = useToast()
   const can = useCan('settings')
-  const of = (key: string) => data!.find((x) => x.key === key)
+  const of = (key: string) => data.find((x) => x.key === key)!
   const now = (key: string) => changes[key] ?? String(of(key).value)
-  const month = (key: string) => of(key).input.options.find((o: any) => o.value === of(key).value).label
+  const month = (key: string) => words(of(key), of(key).value)
   // The discount goes first, since it is the only one that can be refused.
-  const changed = data ? ['maxDiscount', 'yearStart', 'yearEnd'].filter((k) => now(k) !== String(of(k).value)) : []
+  const changed = ['maxDiscount', 'yearStart', 'yearEnd'].filter((k) => now(k) !== String(of(k).value))
+  useUnsaved(changed.length > 0)
   const set = (key: string) => (v: string) => setChanges({ ...changes, [key]: v })
   return (
     <section><h2>School preferences</h2>
-      <Problem error={error} />
-      {data && <>
-        <p className="hint">Rules for the school year and for discounts.</p>
-        <Form busy={s.busy} error={s.error} save="Save preferences" disabled={!can || !changed.length} onSubmit={() => s.run(async () => {
-          for (const k of changed) await api('PUT', `/settings/${k}`, { value: changes[k] === '' ? null : Number(changes[k]) })
-          toast('Preferences saved')
-          await reload()
-          setChanges({})
-        })}>
-          <h3>Academic year</h3>
-          <div className="pair">{[['yearStart', 'Starts from'], ['yearEnd', 'Ends in']].map(([k, label]) => <Select key={k} label={label!} value={now(k!)} disabled={!can} onChange={set(k!)} options={of(k!).input.options.map((o: any) => ({ value: String(o.value), label: o.label }))} />)}</div>
-          <h3>Fees and discounts</h3>
-          <div className="pair"><Text label="Highest discount allowed (%)" type="number" min={0} max={100} step={1} value={now('maxDiscount')} disabled={!can} help="On each fee. Waivers have no limit." onChange={set('maxDiscount')} /></div>
-          <p className="hint">New months are used when you add the next year. The year that is running keeps its dates.</p>
-          <p className="after policy"><b>Active policy:</b><span className="yes">{month('yearStart')} to {month('yearEnd')}</span><span className="yes">Discounts up to {of('maxDiscount').value}%</span></p>
-        </Form>
-        <p className="after">More rules, past changes and undo are in <Link to="/settings">Admin settings</Link>.</p>
-      </>}
+      <p className="hint">Rules for the school year and for discounts.</p>
+      <Form busy={s.busy} error={s.error} save="Save preferences" disabled={!can || !changed.length} onSubmit={() => s.run(async () => {
+        for (const k of changed) await api('PUT', `/settings/${k}`, { value: changes[k] === '' ? null : Number(changes[k]) })
+        toast('Preferences saved')
+        await reload()
+        setChanges({})
+      })}>
+        <h3>Academic year</h3>
+        <div className="pair">{[['yearStart', 'Year starts from'], ['yearEnd', 'Year ends in']].map(([k, label]) => <Select key={k} label={label!} value={now(k!)} disabled={!can} onChange={set(k!)} options={of(k!).input.options.map((o) => ({ value: String(o.value), label: o.label }))} />)}</div>
+        <h3>Fees and discounts</h3>
+        <div className="pair"><Text label="Highest discount allowed (%)" type="number" min={0} max={100} step={1} value={now('maxDiscount')} disabled={!can} help="On each fee. Waivers have no limit." onChange={set('maxDiscount')} /></div>
+        <p className="hint">New months are used when you add the next year. The year that is running keeps its dates.</p>
+        <p className="after policy"><b>Active policy:</b><span className="yes">{month('yearStart')} to {month('yearEnd')}</span><span className="yes">Discounts up to {of('maxDiscount').value}%</span></p>
+      </Form>
+      {PREFERENCES.map(of).flatMap((x) => x.scheduled.map((n) => <p key={x.key + n.from} className="hint">{x.label} from {day(n.from)}: {words(x, n.value)}</p>))}
+      <p className="after policy">See past changes: {PREFERENCES.map(of).map((x) => <button key={x.key} className="quiet" onClick={() => setHistory(x)}>{x.label}</button>)}</p>
+      {history && <History s={history} can={can} onClose={() => setHistory(undefined)} onUndone={async () => { setHistory(undefined); setChanges({}); await reload() }} />}
     </section>
   )
 }
@@ -84,9 +103,6 @@ function Boards() {
   const add = useSave()
   const toast = useToast()
   const can = useCan('school')
-  const { hash } = useLocation()
-  const box = useRef<HTMLElement>(null)
-  useEffect(() => { if (data && hash === '#boards') box.current?.scrollIntoView() }, [!data, hash])
   const year = years.data?.find((y) => y.status === 'current')?.name
   const was = (x: any) => !x.key && !x.last_year
   const is = (x: any) => ticks[x.id ?? x.key] ?? was(x)
@@ -98,7 +114,7 @@ function Boards() {
       {x.key ? is(x) && <em className="mark">Added when you save</em> : is(x) ? <span className={x.template_key ? 'yes' : 'tag'}>{x.template_key ? 'Added' : 'Your own'}</span> : <em className="mark">Stops after {x.last_year ?? year ?? 'this year'}</em>}</li>
   )
   return (
-    <section id="boards" ref={box} className="boards"><h2>Boards and streams</h2>
+    <section className="boards"><h2>Boards and streams</h2>
       <Problem error={error} />
       <p className="hint">The parts of your school, such as Primary, State Board or Science.</p>
       <ul className="explain">
@@ -134,8 +150,6 @@ function Years() {
   const s = useSave()
   const toast = useToast()
   const can = useCan('school')
-  const { me } = useMe()
-  if (me.access.batches === 'none') return null
   const next = data?.[0] ? Number(data[0].starts_on.slice(0, 4)) + 1 : new Date().getFullYear()
   return (
     <section>

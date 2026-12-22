@@ -132,6 +132,8 @@ s { color: var(--soft); }
 .board > .add { margin-top: .4rem; }
 .subjects li { display: grid; grid-template-columns: 1fr minmax(9rem, 14rem); align-items: center; gap: 1rem; padding-block: .35rem; border-bottom: 1px solid var(--rule); }
 
+.hint + .tabs { margin-top: .9rem; }
+.roles td { width: 9rem; padding-right: 0; }
 .setting { display: grid; grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr); gap: .8rem 2.5rem; padding-block: 1.1rem; border-top: 1px solid var(--rule); }
 .setting p { color: var(--soft); }
 .apply { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; padding: .8rem; background: var(--note); }
@@ -299,7 +301,6 @@ ul.explain { display: grid; gap: .3rem; margin-top: .6rem; }
 .boards > ul:not(.explain) li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; padding: .6rem .8rem; margin-top: .5rem; border: 1px solid #8391ab; border-radius: 4px; }
 .boards > ul:not(.explain) label { display: flex; gap: .7rem; cursor: pointer; }
 .boards small { display: block; }
-.boards { scroll-margin-top: calc(var(--bars) + 1.5rem); }
 .boards .own { margin-top: 1.4rem; padding: 1rem 1.2rem; }
 .staff-day { max-width: 70rem; }
 /* One letter in a square for each status. The chosen one is filled with its colour. */

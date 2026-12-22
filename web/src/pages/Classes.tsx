@@ -21,7 +21,7 @@ export function Classes() {
     <Page title="Classes and subjects" note="Sections, the syllabus, tests and the timetable take their subjects from here.">
       <Split id={id} base="/classes" all="All classes" add={can && !!data?.courses.length && 'Add new class'} rows={rows} error={error} reload={reload}
         filters={<Search label="Find a class, board or subject" value={find} onChange={setFind} sorts={['class', 'az', 'za']} sort={sort} onSort={setSort} />}
-        empty={all?.length ? 'No class matches.' : data?.courses.length ? 'No classes yet.' : <>Start with the boards your school runs. <Link to="/school#boards">Choose boards</Link></>}
+        empty={all?.length ? 'No class matches.' : data?.courses.length ? 'No classes yet.' : <>Start with the boards your school runs. <Link to="/school/boards">Choose boards</Link></>}
         item={(x) => ({ title: names(x), group: sort === 'class' && names(x.board), note: `${sort === 'class' ? '' : `${x.board.name}. `}${count(x.subjects.length, 'subject')}` })}>
         {data && (id === 'new' ? can && <EditClass boards={data.courses} board={params.get('board') ?? ''} onDone={(made) => { void reload(); go(`/classes/${made}`) }} />
           : !k ? <p className="faint">This class is not on the list.</p>

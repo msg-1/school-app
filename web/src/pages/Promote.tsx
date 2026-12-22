@@ -25,7 +25,7 @@ export function Promote() {
     <Page title="Move to next year" note="Do this at the end of the year, one section at a time. Then start the new year in School settings.">
       <div className="filters"><select aria-label="Section" value={batch} onChange={(e) => setPicked(e.target.value)}>{sections.map((b) => <option key={b.id} value={b.id}>{b.standard} {b.name}: {b.students} students</option>)}</select></div>
       <Problem error={error} />
-      {data && !data.targets.length && <div className="empty"><p>There are no sections for next year yet. <Link to="/school">Add the next year</Link>, then <Link to="/sections">create its sections</Link>.</p></div>}
+      {data && !data.targets.length && <div className="empty"><p>There are no sections for next year yet. <Link to="/school/years">Add the next year</Link>, then <Link to="/sections">create its sections</Link>.</p></div>}
       {data && data.targets.length > 0 && !data.students.length && <div className="empty"><p>Nobody is left in {data.section}.</p></div>}
       {data && data.targets.length > 0 && data.students.length > 0 && <>
         <p className="hint">Choose the same class for a student who repeats the year. Record an exit for those who are leaving.</p>

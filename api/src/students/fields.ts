@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * Optional admission fields. A school can hide any of them, make them required, or add its own in Admin settings.
+ * Optional admission fields. A school can hide any of them, make them required, or add its own in School settings.
  * `private` fields are shown only to admins and the student's own parents.
  */
 export type FieldDef = { key: string; label: string; group: string; options?: string[]; digits?: number; date?: boolean; private?: boolean }

@@ -28,7 +28,6 @@ import { Receipt } from './pages/Receipt'
 import { PrintReports, Reports, StudentReports } from './pages/Reports'
 import { SchoolDetails } from './pages/SchoolDetails'
 import { Sections } from './pages/Sections'
-import { SettingsPage } from './pages/Settings'
 import { Staff } from './pages/Staff'
 import { StaffAttendance } from './pages/StaffAttendance'
 import { Structure } from './pages/Structure'
@@ -83,8 +82,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     { to: '/syllabus', label: 'Syllabus', does: 'Chapters and the question bank', icon: BookMarked, show: can('tests'), page: Syllabus, at: '/syllabus/:id?' },
     { to: '/structure', label: 'Academic structure', does: 'Boards, classes, subjects and sections in one place', icon: Network, show: can('school'), page: Structure },
     { to: '/classes', label: 'Classes and subjects', does: 'Each class and the subjects it studies', icon: BookOpen, show: can('school'), page: Classes, at: '/classes/:id?' },
-    { to: '/school', label: 'School settings', does: 'Name, address, boards and school years', icon: School, show: can('school'), page: SchoolDetails },
-    { to: '/settings', label: 'Admin settings', does: 'Rules, roles, grades and colours', icon: Settings, show: can('settings'), page: SettingsPage },
+    { to: '/school', label: 'School settings', does: 'Details, boards, rules and who can do what', icon: Settings, show: (me) => me.access.school !== 'none' || me.access.settings !== 'none', page: SchoolDetails, at: '/school/:id?' },
     { to: '/audit', label: 'Audit log', does: 'Who changed what, and when', icon: ScrollText, show: can('audit'), page: Audit },
   ] },
 ]

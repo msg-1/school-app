@@ -37,8 +37,8 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | Data is missing or slow | the module's `*.repository.ts` |
 Every error shows a request ID. Search the server log and the `audit_log` table for it.
 
-## A new admin setting
-Add one entry to `api/src/settings/registry.ts`. The settings screen, history and undo pick it up.
+## A new school rule
+Add one entry to `api/src/settings/registry.ts`. School settings, history and undo pick it up.
 
 ## Commands
 `npm run build`, `npm test` (needs PostgreSQL, see `README.md`), `npm run migrate`, `npm run demo`

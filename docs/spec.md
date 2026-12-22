@@ -16,7 +16,7 @@ Version 1 covers the screens below, seven additions, and a small platform panel 
 - **Audit log:** who changed fees, marks, attendance or roles, and when
 - **Alerts:** absence, fee due and bus delay, inside the app first
 
-* **Admin settings:** school policies changed on screen, with no code
+* **School settings:** school policies changed on screen, with no code
 * **Government student IDs:** PEN and APAAR fields, and an export for UDISE+ entry. Schools [register each student in UDISE+ to get a PEN, which the APAAR ID needs](https://school.careers360.com/articles/udise-plus-student-module-2026-27)
 
 **After launch:** online UPI payment, SMS or WhatsApp alerts, TC, bonafide and ID card PDFs, homework attachments, admission enquiries, Telugu and Hindi.
@@ -133,7 +133,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ### School setup
 
-- School settings: details, preferences (months of the year, highest discount, active policy), boards and streams, academic years. Preferences are the same settings as in Admin settings
+- School settings: details, preferences (months of the year, highest discount, active policy), boards and streams, academic years. The page lists every heading on the left and opens only the chosen one. The rest are the [school rules](#school-rules)
 - Academic structure: every board, class, subject and section in one place, with search, expand and collapse, and links to add each
 - Classes and subjects: a class is saved together with its subjects
 - Boards, classes and subjects, with ready-made CBSE sets and custom ones
@@ -202,7 +202,9 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - The transport manager sets up routes and watches trips. Only the bus’s own crew, or an admin, can run one.
 - A driver or attendant cannot be switched off while they are on a bus.
 
-## Admin settings
+## School rules
+
+These are in School settings, under Rules and Who can do what. The head opens them, and can let another role see or change the rules. Only the head changes what each role can do. The year months and the highest discount are in School preferences.
 
 A school admin can change any school policy from a settings screen, without a code change. Boards and governments change their rules too: Telangana announced a new Class 10 marks scheme, then [put it on hold two months into the year](https://telanganatoday.com/telangana-government-takes-u-turn-on-ssc-exams-scheme).
 
@@ -380,7 +382,7 @@ Fees, permissions and attendance get automated tests, and every change must pass
 
 ## Open questions
 
-Every policy question now has a default that the school can change in Admin settings. Nothing here blocks stage 2.
+Every policy question now has a default that the school can change in School settings. Nothing here blocks stage 2.
 
 | Question | Decision |
 | --- | --- |

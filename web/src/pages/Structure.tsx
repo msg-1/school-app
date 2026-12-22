@@ -22,7 +22,7 @@ export function Structure() {
   const opener = (id: string, label: React.ReactNode) => <button className="opener" aria-expanded={isOpen(id)} onClick={() => toggle(id)}>{isOpen(id) ? <ChevronDown /> : <ChevronRight />}{label}</button>
   return (
     <Page title="Academic structure" note="Your whole school in one place." action={(can || makes) && <div className="actions">
-      {can && <Link className="button" to="/school#boards"><CirclePlus />Add board or stream</Link>}
+      {can && <Link className="button" to="/school/boards"><CirclePlus />Add board or stream</Link>}
       {can && <Link className="button" to="/classes/new"><BookOpen />Add class</Link>}
       {makes && <Link className="button main" to="/sections/new"><Plus />Add section</Link>}
     </div>}>
@@ -42,7 +42,7 @@ export function Structure() {
         <button onClick={() => setClosed(new Set())}><ChevronDown />Expand all</button>
         <button onClick={() => setClosed(new Set(s.data?.courses.flatMap((c: any) => [c.id, ...c.classes.map((k: any) => k.id)])))}><ChevronRight />Collapse all</button>
       </div>
-      {s.data && !s.data.courses.length && <div className="empty"><p>Nothing here yet. {can && <Link to="/school#boards">Choose the boards your school runs</Link>}</p></div>}
+      {s.data && !s.data.courses.length && <div className="empty"><p>Nothing here yet. {can && <Link to="/school/boards">Choose the boards your school runs</Link>}</p></div>}
       {s.data?.courses.length > 0 && !boards.length && <p className="faint">Nothing matches.</p>}
       <ul className="structure">{batches.data && boards?.map((c: any) => (
         <li key={c.id}>

@@ -61,7 +61,7 @@ const LOW = [{ value: 0, label: 'Do not warn' }, ...[60, 65, 70, 75, 80, 85, 90]
 
 export const SETTINGS = {
   modules: {
-    group: 'Modules',
+    group: 'Parts of the app',
     label: 'Parts of the app this school uses',
     help: 'Turning one off hides it from everyone. Its records are kept. Parts still being built appear when they are ready.',
     input: { kind: 'many', options: MODULES },
@@ -70,7 +70,7 @@ export const SETTINGS = {
   },
   yearStart: {
     group: 'Academic year',
-    label: 'First month',
+    label: 'Year starts from',
     help: 'Used when you add the next academic year.',
     input: { kind: 'choice', options: monthOptions },
     check: month,
@@ -78,14 +78,14 @@ export const SETTINGS = {
   },
   yearEnd: {
     group: 'Academic year',
-    label: 'Last month',
+    label: 'Year ends in',
     help: 'The year ends on the last day of this month.',
     input: { kind: 'choice', options: monthOptions },
     check: month,
     start: 4,
   },
   weeklyOff: {
-    group: 'Academic year',
+    group: 'Attendance',
     label: 'Weekly days off',
     help: 'Attendance and the timetable skip these days.',
     input: { kind: 'many', options: WEEKDAYS },
@@ -260,7 +260,7 @@ export const SETTINGS = {
     start: 0,
   },
   colour: {
-    group: 'Look',
+    group: 'School colour',
     label: 'School colour',
     help: 'Used for the menu and buttons.',
     input: { kind: 'colour', options: COLOURS },
