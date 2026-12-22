@@ -4,8 +4,10 @@ import { AuthRepository } from '../auth/auth.repository.js'
 import type { SchoolCtx } from '../common/context.js'
 import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
+import { csv, rupees } from '../common/money.js'
 import { hashPassword, temporaryPassword } from '../common/passwords.js'
 import { hashToken, newToken } from '../common/session.js'
+import { FeesRepository } from '../fees/fees.repository.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { StaffRepository } from '../staff/staff.repository.js'
 import { StaffService } from '../staff/staff.service.js'
@@ -44,7 +46,13 @@ export class StudentsService {
     private staff: StaffRepository,
     private staffService: StaffService,
     private auth: AuthRepository,
+    private fees: FeesRepository,
   ) {}
+
+  /** Charges the fees of the section the students are now in. */
+  private async charge(q: Tx, ids: string[]) {
+    await this.fees.sync(q, ids, (await this.settings.values(q)).joinMidYear === 'all')
+  }
 
   private ownOnly = (ctx: SchoolCtx) => (ctx.access.students === 'own' ? ctx.staffId : null)
 
@@ -124,6 +132,7 @@ export class StudentsService {
         await audit(q, ctx, 'admitted', 'student', id, null, { ...forLog({ ...b, details: d.values }), section: batch?.section })
         ids.push(id)
       }
+      if (batch) await this.charge(q, ids)
       return { ids, passwords }
     })
   }
@@ -173,6 +182,7 @@ export class StudentsService {
         if (s.enrolment_id) await this.repo.closeEnrolment(q, id, dayBefore(start))
         await this.repo.enrol(q, ctx.schoolId, id, batchId, start)
       }
+      await this.charge(q, [id])
       await audit(q, ctx, 'changed', 'student section', id, { name: s.name, section: s.section }, { section: batch.section, from: start })
     })
   }
@@ -180,9 +190,17 @@ export class StudentsService {
   exit(ctx: SchoolCtx, id: string, on: string, tcNo: string, reason: string) {
     return this.db.tx(ctx, async (q) => {
       const s = await this.present(q, id)
-      if (on > (await this.repo.today(q))) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { on: 'This day has not come yet.' })
-      if (on < (s.section_from ?? s.joined_on)) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { on: `Choose ${s.section_from ?? s.joined_on} or later.` })
-      await this.repo.closeEnrolment(q, id, on)
+      const today = await this.repo.today(q)
+      if (on > today) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { on: 'This day has not come yet.' })
+      // Someone already moved to next year may still leave before it begins.
+      const since = s.section_from && s.section_from <= today ? s.section_from : s.joined_on
+      if (on < since) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { on: `Choose ${since} or later.` })
+      await this.fees.lock(q, [id])
+      await this.fees.dropAfter(q, id, on)
+      const due = await this.fees.dueOf(q, id)
+      if (due > 0 && ctx.modules?.includes('fees') !== false && (await this.settings.values(q)).exitNeedsFees === 'yes')
+        throw new AppError(409, 'DUES_LEFT', `${rupees(due)} is still to be paid. Collect or waive it first.`)
+      await this.repo.endEnrolments(q, id, on)
       await this.repo.setExit(q, id, on, tcNo, reason)
       await this.repo.removeLinks(q, id)
       await audit(q, ctx, 'recorded the exit of', 'student', id, { name: s.name, section: s.section }, { left: on, tcNo, reason })
@@ -296,12 +314,10 @@ export class StudentsService {
     return this.db.tx(ctx, async (q) => {
       const fields = await this.form(q, isAdmin(ctx))
       const rows = await this.repo.export(q, this.ownOnly(ctx))
-      // A leading = + - or @ would run as a formula in Excel. Phone numbers start with +, so they are written without it.
-      const cell = (v: unknown) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`
       const head = ['Admission number', 'First name', 'Last name', 'Class', 'Section', 'Year', 'Phone', 'Email', 'Address', 'Joining date', ...fields.map((f) => f.label)]
       const lines = rows.map((r) => [r.admission_no, r.first_name, r.last_name, r.class, r.section, r.year, r.phone?.slice(3), r.email, r.address, r.joined_on, ...fields.map((f) => r.details[f.key])])
       await audit(q, ctx, 'exported', 'student list', ctx.schoolId, null, { students: rows.length })
-      return '\ufeff' + [head, ...lines].map((l) => l.map(cell).join(',')).join('\r\n')
+      return csv([head, ...lines])
     })
   }
 

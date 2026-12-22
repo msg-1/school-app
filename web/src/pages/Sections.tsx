@@ -18,7 +18,7 @@ export function Sections() {
   const year = picked || years.data?.find((y) => y.status === 'current')?.id
   const reload = () => { void batches.reload(); void years.reload() }
   return (
-    <Page title="Sections" note="One section is one classroom for one year." action={can && <button className="main" onClick={() => setAdding(true)}><Plus />Add section</button>}>
+    <Page title="Sections" note="One section is one classroom for one year." action={can && <div className="actions"><Link className="button" to="/promote">Move to next year</Link><button className="main" onClick={() => setAdding(true)}><Plus />Add section</button></div>}>
       {years.data && years.data.length > 1 && (
         <div className="filters"><select aria-label="Academic year" value={year} onChange={(e) => setPicked(e.target.value)}>{years.data.map((y) => <option key={y.id} value={y.id}>{y.name}{y.status === 'current' ? ' (this year)' : ''}</option>)}</select></div>
       )}

@@ -9,6 +9,8 @@ import { ParentOnly } from '../common/guard.js'
 import { date, text, Valid } from '../common/validate.js'
 import { DiaryRepository, Message } from '../diary/diary.js'
 import { notify, unnotify } from '../diary/notifications.js'
+import { FeesRepository } from '../fees/fees.repository.js'
+import { FeesService } from '../fees/fees.service.js'
 import { HolidaysRepository } from '../holidays/holidays.js'
 import { StudentsRepository } from '../students/students.repository.js'
 import { StudentsService } from '../students/students.service.js'
@@ -32,6 +34,8 @@ export class ParentsService {
     private timetableService: TimetableService,
     private diary: DiaryRepository,
     private holidays: HolidaysRepository,
+    private fees: FeesService,
+    private feesRepo: FeesRepository,
   ) {}
 
   private forChild<T>(ctx: ParentCtx, id: string, module: string | null, work: (q: Tx, child: Row) => Promise<T>) {
@@ -100,6 +104,19 @@ export class ParentsService {
   submitDetails(ctx: ParentCtx, id: string, values: Record<string, string>) {
     return this.forChild(ctx, id, null, (q, child) => this.studentsService.submit(q, child, values, ctx.userId))
   }
+  feeAccount(ctx: ParentCtx, id: string) {
+    return this.forChild(ctx, id, 'fees', async (q) => {
+      const a = await this.fees.account(q, id)
+      return { ...a, today: await this.attendance.today(q), reductions: a.reductions.filter((r) => !r.reversed_on).map(({ given_by: _, ...r }) => r) }
+    })
+  }
+  receipt(ctx: ParentCtx, id: string, paymentId: string) {
+    return this.forChild(ctx, id, 'fees', async (q) => {
+      const p = await this.feesRepo.payment(q, paymentId)
+      if (p?.student_id !== id) throw notFound('receipt')
+      return p
+    })
+  }
   holidayList(ctx: ParentCtx) {
     return this.db.tx(ctx, async (q) => (await this.holidays.list(q)).map(({ added_by: _, ...h }) => h))
   }
@@ -135,6 +152,14 @@ export class ParentsController {
   @Post(':child/diary') @ParentOnly()
   reply(@Who() ctx: ParentCtx, @Param('child') child: string, @Body(new Valid(Message)) m: z.infer<typeof Message>) {
     return this.service.reply(ctx, child, m.body)
+  }
+  @Get(':child/fees') @ParentOnly()
+  fees(@Who() ctx: ParentCtx, @Param('child') child: string) {
+    return this.service.feeAccount(ctx, child)
+  }
+  @Get(':child/receipts/:id') @ParentOnly()
+  receipt(@Who() ctx: ParentCtx, @Param('child') child: string, @Param('id') paymentId: string) {
+    return this.service.receipt(ctx, child, paymentId)
   }
   @Get(':child/details') @ParentOnly()
   details(@Who() ctx: ParentCtx, @Param('child') child: string) {

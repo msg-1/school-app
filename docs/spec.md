@@ -228,7 +228,7 @@ Every table except schools, users and sessions carries a school ID, and the data
 | Students | students, admission\_details, enrolments (student, batch, from, to), student\_electives, profile\_updates, exits |
 | Attendance | attendance\_sessions, attendance\_marks, leave\_notices, staff\_attendance |
 | Timetable and diary | periods, timetable\_slots, diary\_messages, notifications |
-| Money | fee\_items, fee\_instalments, student\_fees, payments, payment\_allocations, discounts, waivers, reversals, expenses, salary\_payments, receipts |
+| Money | fee\_items, fee\_instalments, fee\_item\_students, student\_fees, payments, payment\_allocations, fee\_reductions (discounts and waivers), expenses (and salaries). Reversals are marked on the entry itself |
 | Learning | chapters, questions, tests, test\_questions, submissions, exams, exam\_marks, report\_cards |
 | Transport | vehicles, routes, stops, student\_stops, overrides, trips, trip\_stop\_events, missed\_students |
 | Records | audit\_log, files, import\_jobs, settings, role\_permissions, custom\_fields, custom\_field\_values, message\_templates |

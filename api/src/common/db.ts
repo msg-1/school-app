@@ -7,6 +7,9 @@ pg.types.setTypeParser(1082, (v) => v)
 // Times as '09:00', without seconds.
 pg.types.setTypeParser(1083, (v) => v.slice(0, 5))
 
+// Money and counts as numbers. Paise stay exact up to ₹90 lakh crore.
+pg.types.setTypeParser(20, Number)
+
 export type Row = Record<string, any>
 export type Tx = {
   rows<T = Row>(sql: string, params?: unknown[]): Promise<T[]>
@@ -17,6 +20,11 @@ type Scope = Pick<Ctx, 'schoolId' | 'isPlatformOwner'>
 @Injectable()
 export class Db implements OnModuleDestroy {
   private pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+
+  constructor() {
+    // When the database restarts, idle connections fail. Without this the whole server would stop; the pool simply opens new ones.
+    this.pool.on('error', (e) => console.error(JSON.stringify({ error: `Database connection lost: ${e.message}` })))
+  }
 
   /** Runs `work` in one transaction that can only see the given school's rows. No scope means no school's rows. */
   async tx<T>(scope: Scope | null, work: (q: Tx) => Promise<T>): Promise<T> {

@@ -4,9 +4,9 @@ import { api, day, type Level, moment, ROLE_NAMES } from '../api'
 import { Dialog, Page, Problem, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Option = { value: string | number; label: string }
-type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names'; options: Option[] }; value: any; scheduled: { value: any; from: string }[] }
+type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
 
-const words = (s: Setting, value: any) => (s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
+const words = (s: Setting, value: any) => (s.input.kind === 'number' ? (s.input.unit === '₹' ? `₹${value.toLocaleString('en-IN')}` : `${value} ${s.input.unit}`) : s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
 
 export function SettingsPage() {
   const { data, error, reload } = useLoad<Setting[]>('/settings')
@@ -40,6 +40,7 @@ function One({ s, reload }: { s: Setting; reload: () => Promise<void> }) {
         {kind === 'choice' && <select aria-labelledby={`s-${s.key}`} disabled={!can} value={value} onChange={(e) => setValue(options.find((o) => String(o.value) === e.target.value)!.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
         {kind === 'many' && <fieldset className="checks" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="checkbox" checked={value.includes(o.value)} onChange={(e) => setValue(options.map((x) => x.value).filter((x) => (x === o.value ? e.target.checked : value.includes(x))))} />{o.label}</label>)}</fieldset>}
         {kind === 'colour' && <fieldset className="colours" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="radio" name={s.key} checked={value === o.value} onChange={() => setValue(o.value)} /><i style={{ background: String(o.value) }} />{o.label}</label>)}</fieldset>}
+        {kind === 'number' && <span className="unit">{s.input.unit === '₹' && '₹'}<input type="number" min={0} step={1} aria-labelledby={`s-${s.key}`} disabled={!can} value={value ?? ''} onChange={(e) => setValue(e.target.value === '' ? null : Number(e.target.value))} />{s.input.unit !== '₹' && s.input.unit}</span>}
         {kind === 'names' && (
           <fieldset className="names" aria-labelledby={`s-${s.key}`} disabled={!can}>
             {value.map((x: { id: string; label: string }, i: number) => (
