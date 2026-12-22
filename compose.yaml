@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: school
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set it in .env}
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "school"]
+      interval: 3s
+      retries: 20
+  migrate:
+    build: .
+    command: ["node", "api/dist/migrate.js"]
+    environment: &owner
+      OWNER_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/school
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set it in .env}
+    depends_on:
+      db: { condition: service_healthy }
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://school_app:${APP_DB_PASSWORD}@db:5432/school
+    # Only this computer can reach it. Put an HTTPS proxy in front: login cookies need HTTPS.
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+  # Run once: docker compose run --rm create-owner you@example.com
+  create-owner:
+    build: .
+    profiles: [tools]
+    entrypoint: ["node", "api/dist/create-owner.js"]
+    environment: *owner
+volumes:
+  data:

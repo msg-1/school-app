@@ -1,0 +1,47 @@
+import { Link } from 'react-router'
+import { Page, useLoad, useMe } from '../ui'
+
+export function Home() {
+  const { me } = useMe()
+  const setup = me.access.school === 'edit' && me.access.staff === 'edit' && me.access.batches === 'edit'
+  const structure = useLoad(setup ? '/structure' : null)
+  const staff = useLoad<any[]>(setup ? '/staff' : null)
+  const batches = useLoad<any[]>(me.access.batches !== 'none' ? '/batches' : null)
+  const holidays = useLoad<any[]>(me.access.holidays !== 'none' ? '/holidays' : null)
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  const next = holidays.data?.filter((h) => h.to_date >= today).at(-1)
+  const running = batches.data?.filter((b) => b.status === 'current') ?? []
+  const uncovered = running.reduce((n, b) => n + b.without_teacher, 0)
+
+  const steps = setup && structure.data && staff.data && batches.data ? [
+    { done: structure.data.courses.length > 0, to: '/classes', label: 'Add your classes and subjects', why: 'Everything else is built on these.' },
+    { done: staff.data.some((s) => s.roles.includes('teacher')), to: '/staff', label: 'Add your teachers', why: 'Each gets their own login.' },
+    { done: running.length > 0, to: '/sections', label: 'Create sections for this year', why: 'For example, Class 5 A.' },
+    { done: running.length > 0 && uncovered === 0, to: '/sections', label: 'Give every subject a teacher', why: uncovered ? `${uncovered} ${uncovered === 1 ? 'subject has' : 'subjects have'} no teacher yet.` : 'Needed before you make the timetable.' },
+    { done: !!holidays.data?.length, to: '/holidays', label: 'Add this year’s holidays', why: 'Attendance will skip these days.' },
+  ] : []
+  const left = steps.filter((s) => !s.done)
+  const count = (n: number, one: string, many: string) => <li><b>{n}</b> {n === 1 ? one : many}</li>
+
+  return (
+    <Page title={`Hello, ${me.name.split(' ')[0]}`} note={new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}>
+      <ul className="counts">
+        {batches.data && count(running.length, me.access.batches === 'own' ? 'section you teach' : 'section this year', me.access.batches === 'own' ? 'sections you teach' : 'sections this year')}
+        {staff.data && count(staff.data.filter((s) => s.is_active).length, 'staff member', 'staff members')}
+        {next && <li>Next holiday: <b>{next.reason}</b>, {new Date(`${next.from_date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' })}</li>}
+      </ul>
+      {left.length > 0 && (
+        <section>
+          <h2>{left.length === 1 ? 'One thing left to set up' : `${left.length} things left to set up`}</h2>
+          <ol className="steps">
+            {steps.map((s) => (
+              <li key={s.label} className={s.done ? 'done' : ''}>
+                {s.done ? <span>✓ {s.label}</span> : <Link to={s.to}><b>{s.label}</b><small>{s.why}</small></Link>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </Page>
+  )
+}

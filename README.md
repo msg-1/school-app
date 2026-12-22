@@ -1,1 +1,38 @@
-# school-app
+# School app
+
+Runs a school's admissions, attendance, fees, teaching and buses. One install serves many schools, each with its data kept apart. The name is temporary.
+
+**Built so far (stage 2):** login, roles and permissions, adding schools, school details, academic years, classes and subjects, sections with their teachers, staff, holidays, admin settings with history and undo, and the audit log.
+
+**Next (stage 3):** students, admissions, attendance, timetable, diary and the parent portal. The full plan is in [docs/spec.md](docs/spec.md).
+
+## Try it on your computer
+You need Node 22 and Docker.
+
+```sh
+docker run -d --name school-db -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
+docker exec school-db sh -c 'until pg_isready -q; do sleep 1; done; createdb -U postgres school'
+
+export OWNER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/school
+export APP_DB_PASSWORD=dev
+export DATABASE_URL=postgres://school_app:dev@localhost:5432/school
+
+npm ci && npm run build
+npm run migrate
+npm run demo      # a made-up school; prints the logins
+npm start         # http://localhost:3000
+```
+
+While changing screens, keep `npm start` running and use `npm run dev -w web` in a second terminal.
+
+`npm test` creates its own database and removes it afterwards. Set `TEST_DATABASE_URL` if yours is not `postgres://postgres:postgres@localhost:5432/postgres`.
+
+## Run it on a server
+```sh
+cp .env.example .env      # fill in both passwords
+docker compose up -d --build
+docker compose run --rm create-owner you@example.com
+```
+The app listens on `127.0.0.1:3000`. Login works only over HTTPS, so put a proxy such as Caddy in front.
+
+Before real student data goes in, set up daily backups and test restoring one, and limit login requests per address at the proxy.

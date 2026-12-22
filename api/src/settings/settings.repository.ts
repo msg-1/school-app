@@ -1,0 +1,57 @@
+import { Injectable } from '@nestjs/common'
+import { TODAY, type Tx } from '../common/db.js'
+import type { SchoolCtx } from '../common/context.js'
+
+export type SettingRow = { id: string; key: string; value: unknown; effective_from: string }
+
+@Injectable()
+export class SettingsRepository {
+  /** The value in force today for every key the school has ever changed. */
+  current(q: Tx) {
+    return q.rows<SettingRow>(
+      `select distinct on (key) id, key, value, effective_from from settings where effective_from <= ${TODAY}
+       order by key, effective_from desc, id desc`,
+    )
+  }
+  scheduled(q: Tx) {
+    return q.rows<SettingRow>(
+      `select distinct on (key, effective_from) id, key, value, effective_from from settings where effective_from > ${TODAY}
+       order by key, effective_from, id desc`,
+    )
+  }
+  history(q: Tx, key: string) {
+    return q.rows(
+      `select v.id, v.value, v.effective_from, v.created_at, coalesce(trim(s.first_name || ' ' || s.last_name), 'Platform owner') as who
+       from settings v left join staff s on s.user_id = v.changed_by and s.school_id = v.school_id
+       where v.key = $1 order by v.id desc limit 50`,
+      [key],
+    )
+  }
+  latest(q: Tx, key: string) {
+    return q.one<SettingRow>('select id, key, value, effective_from from settings where key = $1 order by id desc limit 1', [key])
+  }
+  /** What applied on that date before the given change was made. */
+  before(q: Tx, key: string, id: string, on: string) {
+    return q.one<SettingRow>(
+      `select id, key, value, effective_from from settings where key = $1 and id < $2 and effective_from <= $3
+       order by effective_from desc, id desc limit 1`,
+      [key, id, on],
+    )
+  }
+  add(q: Tx, ctx: Pick<SchoolCtx, 'schoolId' | 'userId'>, key: string, value: unknown, from: string | null) {
+    return q.one<{ effective_from: string }>(
+      `insert into settings (school_id, key, value, effective_from, changed_by)
+       values ($1, $2, $3, greatest(coalesce($4::date, ${TODAY}), ${TODAY}), $5) returning effective_from`,
+      [ctx.schoolId, key, JSON.stringify(value), from, ctx.userId],
+    )
+  }
+  overrides(q: Tx) {
+    return q.rows('select role, area, access from role_permissions')
+  }
+  async setPermission(q: Tx, schoolId: string, role: string, area: string, access: string) {
+    await q.rows(
+      `insert into role_permissions values ($1, $2, $3, $4) on conflict (school_id, role, area) do update set access = excluded.access`,
+      [schoolId, role, area, access],
+    )
+  }
+}

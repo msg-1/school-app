@@ -1,0 +1,129 @@
+import { Injectable } from '@nestjs/common'
+import type { Row, Tx } from '../common/db.js'
+
+/** The parts of the structure that share the same rename and delete steps. Names are fixed here, never taken from a request. */
+export type Part = 'courses' | 'standards' | 'subjects'
+
+@Injectable()
+export class AcademicsRepository {
+  school(q: Tx) {
+    return q.one('select id, name, registration_no, phone, email, address, pack from schools')
+  }
+  updateSchool(q: Tx, b: Row) {
+    return q.rows('update schools set name = $1, registration_no = $2, phone = $3, email = $4, address = $5', [b.name, b.registrationNo, b.phone, b.email, b.address])
+  }
+
+  years(q: Tx) {
+    return q.rows(`select y.id, y.name, y.starts_on, y.ends_on, y.status, (select count(*)::int from batches b where b.year_id = y.id) as sections from academic_years y order by y.starts_on desc`)
+  }
+  year(q: Tx, id: string) {
+    return q.one('select id, name, starts_on, ends_on, status from academic_years where id = $1', [id])
+  }
+  async addYear(q: Tx, schoolId: string, name: string, from: string, to: string, status: string) {
+    return (await q.one<{ id: string }>('insert into academic_years (school_id, name, starts_on, ends_on, status) values ($1, $2, $3, $4, $5) returning id', [schoolId, name, from, to, status]))!.id
+  }
+  async makeCurrent(q: Tx, id: string) {
+    await q.rows(`update academic_years set status = 'passed' where status = 'current'`)
+    await q.rows(`update academic_years set status = 'current' where id = $1`, [id])
+  }
+
+  courses(q: Tx) {
+    return q.rows('select id, name from courses order by position, name')
+  }
+  standards(q: Tx) {
+    return q.rows('select id, course_id, name from standards order by position, name')
+  }
+  subjects(q: Tx) {
+    return q.rows('select id, standard_id, name, is_elective from subjects order by position, name')
+  }
+  part(q: Tx, part: Part, id: string) {
+    return q.one(`select * from ${part} where id = $1`, [id])
+  }
+  rename(q: Tx, part: Part, id: string, name: string) {
+    return q.rows(`update ${part} set name = $2 where id = $1`, [id, name])
+  }
+  /** Running sections drop the subject. A past year still using it blocks the delete, so old records stay whole. */
+  async remove(q: Tx, part: Part, id: string) {
+    if (part === 'subjects')
+      await q.rows(
+        `delete from batch_subjects x using batches b, academic_years y where x.subject_id = $1 and b.id = x.batch_id and y.id = b.year_id and y.status <> 'passed'`,
+        [id],
+      )
+    return q.rows(`delete from ${part} where id = $1`, [id])
+  }
+  setElective(q: Tx, id: string, on: boolean) {
+    return q.rows('update subjects set is_elective = $2 where id = $1', [id, on])
+  }
+  async addCourse(q: Tx, schoolId: string, name: string) {
+    return (await q.one<{ id: string }>('insert into courses (school_id, name, position) select $1, $2, coalesce(max(position) + 1, 0) from courses returning id', [schoolId, name]))!.id
+  }
+  async addStandard(q: Tx, schoolId: string, courseId: string, name: string) {
+    return (await q.one<{ id: string }>(
+      'insert into standards (school_id, course_id, name, position) select $1, $2, $3, coalesce(max(position) + 1, 0) from standards where course_id = $2 returning id',
+      [schoolId, courseId, name],
+    ))!.id
+  }
+  /** Sections that are still running get the new subject too. */
+  async addSubject(q: Tx, schoolId: string, standardId: string, name: string, elective: boolean) {
+    const { id } = (await q.one<{ id: string }>(
+      'insert into subjects (school_id, standard_id, name, is_elective, position) select $1, $2, $3, $4, coalesce(max(position) + 1, 0) from subjects where standard_id = $2 returning id',
+      [schoolId, standardId, name, elective],
+    ))!
+    await q.rows(
+      `insert into batch_subjects (school_id, batch_id, subject_id) select b.school_id, b.id, $2 from batches b
+       join academic_years y on y.id = b.year_id where b.standard_id = $1 and y.status <> 'passed'`,
+      [standardId, id],
+    )
+    return id
+  }
+
+  /** With `staffId`, only the sections that person teaches. */
+  batches(q: Tx, staffId: string | null) {
+    return q.rows(
+      `select b.id, b.name, b.standard_id, t.name as standard, c.name as course, b.year_id, y.name as year, y.status, b.class_teacher_id,
+              trim(s.first_name || ' ' || s.last_name) as class_teacher,
+              (select count(*)::int from batch_subjects x where x.batch_id = b.id) as subjects,
+              (select count(*)::int from batch_subjects x where x.batch_id = b.id and x.teacher_id is null) as without_teacher
+       from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id
+       join academic_years y on y.id = b.year_id left join staff s on s.id = b.class_teacher_id
+       where $1::uuid is null or b.class_teacher_id = $1 or exists (select 1 from batch_subjects x where x.batch_id = b.id and x.teacher_id = $1)
+       order by y.starts_on desc, c.position, t.position, b.name`,
+      [staffId],
+    )
+  }
+  batchSubjects(q: Tx, batchId: string) {
+    return q.rows(
+      `select x.subject_id as id, j.name, j.is_elective, x.teacher_id, trim(s.first_name || ' ' || s.last_name) as teacher
+       from batch_subjects x join subjects j on j.id = x.subject_id left join staff s on s.id = x.teacher_id
+       where x.batch_id = $1 order by j.position, j.name`,
+      [batchId],
+    )
+  }
+  async addBatch(q: Tx, schoolId: string, b: Row) {
+    const { id } = (await q.one<{ id: string }>(
+      'insert into batches (school_id, standard_id, year_id, name, class_teacher_id) values ($1, $2, $3, $4, $5) returning id',
+      [schoolId, b.standardId, b.yearId, b.name, b.classTeacherId],
+    ))!
+    await q.rows('insert into batch_subjects (school_id, batch_id, subject_id) select school_id, $1, id from subjects where standard_id = $2', [id, b.standardId])
+    return id
+  }
+  updateBatch(q: Tx, id: string, name: string, classTeacherId: string | null) {
+    return q.rows('update batches set name = $2, class_teacher_id = $3 where id = $1', [id, name, classTeacherId])
+  }
+  removeBatch(q: Tx, id: string) {
+    return q.rows('delete from batches where id = $1', [id])
+  }
+  setSubjectTeacher(q: Tx, batchId: string, subjectId: string, teacherId: string | null) {
+    return q.rows('update batch_subjects set teacher_id = $3 where batch_id = $1 and subject_id = $2 returning subject_id', [batchId, subjectId, teacherId])
+  }
+  teachers(q: Tx) {
+    return q.rows<{ id: string; name: string }>(
+      `select s.id, trim(s.first_name || ' ' || s.last_name) as name from staff s join staff_roles r on r.staff_id = s.id and r.role = 'teacher' where s.is_active order by 2`,
+    )
+  }
+  /** Waits for any staff change in progress, so a teacher cannot be switched off at the same moment. */
+  async isTeacher(q: Tx, id: string) {
+    await q.rows('select id from schools for share')
+    return q.one(`select s.id from staff s join staff_roles r on r.staff_id = s.id and r.role = 'teacher' where s.id = $1 and s.is_active`, [id])
+  }
+}

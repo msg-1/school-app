@@ -1,0 +1,354 @@
+# School app build spec
+
+Dec 22, 2026 · @K Mahesh Shiva Goud
+
+One web app runs a school’s admissions, attendance, fees, teaching and buses, with a separate view for each of six roles. Seven features go beyond the usual school software at launch.
+
+## Scope
+
+Version 1 covers the screens below, seven additions, and a small platform panel for adding schools. The name, logo, visual design and code are our own.
+
+**Added for launch**
+
+- **Exams and report cards:** offline exam marks, grades and printable PDFs
+- **Fee receipts:** numbered PDFs, corrected by reversal and never deleted
+- **Excel import and export:** students, staff and fee reports
+- **Audit log:** who changed fees, marks, attendance or roles, and when
+- **Alerts:** absence, fee due and bus delay, inside the app first
+
+* **Admin settings:** school policies changed on screen, with no code
+* **Government student IDs:** PEN and APAAR fields, and an export for UDISE+ entry. Schools [register each student in UDISE+ to get a PEN, which the APAAR ID needs](https://school.careers360.com/articles/udise-plus-student-module-2026-27)
+
+**After launch:** online UPI payment, SMS or WhatsApp alerts, TC, bonafide and ID card PDFs, homework attachments, admission enquiries, Telugu and Hindi.
+
+## Roles and permissions
+
+The server checks every permission; hiding a menu item is never the only protection. A staff member can hold several roles and gets the combined access.
+
+| Area | Admin / Head | Teacher | Accountant | Transport manager | Driver / attendant | Parent / student |
+| --- | --- | --- | --- | --- | --- | --- |
+| School setup, staff, roles | Edit | No | No | No | No | No |
+| Batches | Edit | Own batches | View | No | No | No |
+| Students, admissions | Edit | Own batches | View | Names and stops | Riders on own bus | Own child; submits missing details |
+| Student attendance | Any date | Own batches, today only | No | No | On-leave badge | View own child; sends leave notice |
+| Staff attendance | Edit | No | View | No | No | No |
+| Timetable | Edit | Own schedule | No | No | No | View own child |
+| Diary | All | Own batches | No | No | No | Own child; can reply |
+| Syllabus, tests, marks | Edit | Own subjects | No | No | No | Takes tests; sees results |
+| Fee structures, payments, accounts | Edit | No | Edit | No | No | View own fees and receipts |
+| Transport setup | Edit | No | No | Edit | No | No |
+| Running a bus trip | Yes | No | No | View | Own bus | View own child’s bus |
+| Holidays | Edit | View | View | View | View | View |
+| Audit log | View | No | Fee entries | No | No | No |
+
+A separate platform owner adds schools and their first admin. That role does not open student records.
+
+## Screens
+
+Items marked **(G)** still need their exact behaviour confirmed with a real school. Items marked **(New)** are the additions.
+
+### Account and dashboard
+
+- Log in with email or phone; change password; log out
+- Temporary passwords must be changed at first login (G)
+- Dashboard with setup progress, next-step suggestions, quick actions and school counts (counts: G)
+- Help guide that opens at the current screen
+
+### Batches
+
+- Name, class teacher, grade, and current or future year
+- Fee items, a teacher per subject, electives, student list, change batch, batch diary
+- Bulk admit with name and admission number (G)
+- Year-end promotion and closing (G)
+
+### Students, admissions and alumni
+
+- Search, sort, pages and a filter for pending reviews
+- Admission form: name, phone, admission number and joining date required; parent, personal and previous-school details optional
+- Fill the form by voice
+- Profile, admission details, batch, login reset, fees and diary for each student
+- Parent login created on admission (G)
+- QR code or link, valid 48 hours, for parents to update details; the school accepts or rejects
+- Exit with date, TC number and reason (G); alumni archive
+- Excel import and export (New)
+
+### Attendance
+
+- Roll call with everyone present by default, and more than one session a day
+- Monthly grid with holidays, Sundays, joining and leaving dates, and substitute teacher
+- Daily summary for all batches, linking to each register
+- Parent leave notices pre-fill the roll call (G)
+- Staff attendance: present, half day, absent or leave, with remarks and mark-all buttons
+
+### Timetable and diary
+
+- Grid for all batches with editable periods, times and breaks; drag to reorder (G); copy day
+- Views by batch and by teacher; double-booking warning (G)
+- Whole-school, batch and single-student messages with parent replies
+- Alerts for absence, fees due and bus delay (New)
+
+### Fees and accounts
+
+- Current balance; monthly opening, received, paid out and closing
+- Receive payment, add expense, pay salary with last month’s attendance shown
+- Tabs for all, received, expenses, salaries and waived
+- Fee structure per batch; student discounts
+- Numbered PDF receipts (New)
+
+### Syllabus, tests and report cards
+
+- Chapters and multiple-choice questions with marks
+- Tests built from the question bank with a last date (G); automatic scoring
+- Submitted and not-submitted lists, class average, each student’s answers
+- Exam marks, grades and report card PDFs (New)
+
+### Transport
+
+- Routes, ordered stops, monthly and one-way fees, vehicles, capacity, driver and attendant
+- Student stop assignment: both ways, pickup only or drop only, from a start month
+- One-day overrides: substitute bus or crew, delay, cancellation
+- Driver screen: choose morning or evening, start trip, call school
+- First run saves each stop’s GPS and time; later runs mark stops automatically (G)
+- On-leave badge, missed student, call parent, end trip (G)
+
+### Parent portal (G)
+
+- Switch between children under one login
+- Live bus progress and arrival estimate without a map; call driver or school
+- Attendance calendar and leave notices that can be cancelled
+- Timetable, tests, fees, receipts, diary, holidays and missing admission details
+
+### School setup
+
+- School details, academic year months, maximum discount
+- Boards, classes and subjects, with ready-made CBSE sets and custom ones
+- Academic structure tree, holidays, staff records and password reset
+- Audit log (New)
+
+## Business rules
+
+### Fees
+
+- Every payment is allocated to named fee items. The default is oldest due first, and the accountant can change it before saving.
+- An item never receives more than its due amount, so tuition money cannot settle an exam fee.
+- Payments, waivers and expenses are never edited or deleted. A mistake is corrected with a linked reversal.
+- Discounts cannot exceed the maximum percentage in the school’s settings.
+- Bus fee = the stop’s fee × the months from the start month to the end of the academic year. Pickup-only and drop-only use the one-way fee.
+- A waiver reduces the due amount but does not change the cash balance.
+- Saving the same payment twice, such as after a slow connection, records it once.
+
+### Attendance
+
+- A day shows as a holiday only if it is in the holiday list. An unmarked school day shows “Not taken”.
+- A student present in any session counts as present for that day.
+- Teachers mark today only. Admins can correct past dates, and each correction is logged.
+- Days before joining or after leaving show “Not enrolled”.
+
+### Batches and year end
+
+- Two batches cannot share the same name, class and academic year.
+- Each due must be collected, waived or carried forward before a student is promoted.
+- A closed batch is read-only.
+- A student with dues cannot exit.
+
+### Transport
+
+- The app warns when a bus reaches capacity.
+- Adding, moving or deleting a stop clears that route’s timings but keeps saved GPS points.
+- Evening order is the morning order reversed.
+- An override ends by itself after its date.
+- Tracking works while the driver keeps the page open and the phone unlocked.
+
+## Admin settings
+
+A school admin can change any school policy from a settings screen, without a code change. Boards and governments change their rules too: Telangana announced a new Class 10 marks scheme, then [put it on hold two months into the year](https://telanganatoday.com/telangana-government-takes-u-turn-on-ssc-exams-scheme).
+
+### What an admin can change
+
+| Area | Settings | Starting value |
+| --- | --- | --- |
+| Modules | Turn transport, tests, exams, diary and others on or off | Set by school level, below |
+| Roles | What each role can view or edit | The permissions table above |
+| Admission form | Show, hide or require each field; add custom fields; number format | Name, phone, admission number and joining date required |
+| Class structure | Boards, streams, classes, sections, subjects, academic year months | CBSE set, June to April |
+| Fee items | Names, amounts, one-time or repeating, refundable | Tuition, admission, exam |
+| Instalments | Yearly, term, quarterly, monthly or custom due dates | Set by school level, below |
+| Late fee | None, fixed, per day or per month; grace days; maximum | None |
+| Discounts | Sibling, staff child, early payment, scholarship, RTE seat; maximum; who approves | 20% maximum, admin approves |
+| Bus fee | Full month, half month or by day when joining mid-month | Full month |
+| Attendance | Sessions per day, half-day rule, how late a teacher can correct, low-attendance warning | One session; same day only; warn below 75% |
+| Exams | Exam names, weightage, theory and internal marks, pass marks | 80 theory, 20 internal; pass mark follows the chosen board |
+| Grades | Grade names and mark ranges, by class group | A1 to E in bands of 10 marks |
+| Report cards | Sections shown, remarks, signatures, logo | Standard layout |
+| Messages | Wording, timing and who receives each alert | Absence, fee due, bus delay |
+| Look | Logo, school colours, receipt header, receipt number format | Neutral theme |
+
+### Starting packs
+
+The platform owner picks a pack when adding a school, and the admin can change anything in it afterwards. The packs are a working judgement, to be adjusted with the trial school.
+
+| Setting | Small school | Mid-size school | Large school |
+| --- | --- | --- | --- |
+| Modules on | Students, attendance, fees, diary | Adds timetable, exams, transport | All |
+| Instalments | Monthly | Term | Quarterly |
+| Staff roles | Admin and teacher | Adds accountant and transport manager | All, with custom permissions |
+| Approvals | Admin alone | Admin approves discounts and waivers | Two people for waivers and refunds |
+| Admission form | Four required fields | Adds parent and government IDs | Full form with custom fields |
+
+Small schools need flexible instalments most. Budget schools in Bengaluru have offered [three, five and monthly instalments](https://www.educationworld.in/bengaluru-budget-private-schools-to-offer-flexible-fee-payment-models), plus discounts for siblings and early payment.
+
+### How settings stay safe
+
+- Every change records who made it, when, and the old value, and can be undone.
+- Fee, grade and attendance rules take effect from a chosen date. Past receipts and report cards never change.
+- Before saving, the screen shows what will be affected, such as “42 students, new total ₹11,20,000”.
+- Values are checked, so exam weightages must add up to 100% and grade ranges cannot overlap.
+- Every setting has a working default, so a school can start without opening the screen.
+
+### What stays fixed
+
+These are not settings, because changing them could lose money or expose children’s data:
+
+- Keeping each school’s data separate
+- The audit log, and the rule that payments are reversed and never deleted
+- Password and login security
+- Who can see caste, religion and government IDs
+- Limiting bus tracking to school trips
+
+A new kind of feature, such as a hostel or library module, still needs code. Settings change how existing features behave.
+
+## Data model
+
+Every table except schools, users and sessions carries a school ID, and the database itself blocks one school from reading another’s rows.
+
+| Group | Main tables |
+| --- | --- |
+| Access | schools, users, sessions, staff, staff\_roles, guardians, guardian\_students |
+| Academics | academic\_years, courses, standards, subjects, batches, batch\_subjects (with teacher), holidays |
+| Students | students, admission\_details, enrolments (student, batch, from, to), student\_electives, profile\_updates, exits |
+| Attendance | attendance\_sessions, attendance\_marks, leave\_notices, staff\_attendance |
+| Timetable and diary | periods, timetable\_slots, diary\_messages, notifications |
+| Money | fee\_items, fee\_instalments, student\_fees, payments, payment\_allocations, discounts, waivers, reversals, expenses, salary\_payments, receipts |
+| Learning | chapters, questions, tests, test\_questions, submissions, exams, exam\_marks, report\_cards |
+| Transport | vehicles, routes, stops, student\_stops, overrides, trips, trip\_stop\_events, missed\_students |
+| Records | audit\_log, files, import\_jobs, settings, role\_permissions, custom\_fields, custom\_field\_values, message\_templates |
+
+- Money is stored as whole paise, never as decimals.
+- An enrolment has a start and end date, so changing batch keeps the old history.
+- Parents are separate from students, so one login can cover several children.
+- Only the last four Aadhaar digits are stored.
+
+**Login and dues**
+
+- A login belongs to a person, not a school. A parent with children in two schools signs in once and picks the school; platform owners are marked on their login.
+- `student_fees` stores the amount charged. The amount still due is always calculated from discounts, waivers, payments and reversals, so it cannot drift.
+- A fee charge comes from either a batch fee item or a month of bus use.
+
+## Architecture
+
+Version 1 is a modular monolith: one server app whose modules can later move out one at a time.
+
+| Part | Choice | Reason |
+| --- | --- | --- |
+| Front end | React, TypeScript, Vite | Fast build; one codebase for phone and desktop |
+| Back end | Node, TypeScript, NestJS | Clear module structure that a new developer can follow |
+| Database | PostgreSQL | Safe transactions for fees; strong links between records |
+| Background jobs | A queue stored in PostgreSQL | No extra service to run at first |
+| Files | S3-compatible storage | The same code works at home and in the cloud |
+| Packaging | Docker | Runs the same everywhere |
+| Python | Not used yet | Added only if a feature needs it |
+
+**Rules that keep it easy to split**
+
+- A module reads another module’s data only through that module’s service, never its tables.
+- Business rules live in services; controllers only receive and validate requests.
+- The server keeps no user state in memory, so more copies can run side by side.
+- One repository holds the front end, back end, shared types and a `docs/` folder of decisions.
+
+**Follow-up work and live updates**
+
+- Receipt and alert jobs are queued in the same database save as the payment, so a crash cannot lose them.
+- The driver’s phone sends its position about every 10 seconds, and parents’ screens refresh at the same pace. No separate live server is needed at first.
+
+## Low-level design
+
+Every module uses the same five kinds of class, so a fault is looked for in the same place each time.
+
+| Class | Its only job | Where to look when |
+| --- | --- | --- |
+| Guard | Checks login, role, school and record ownership | Someone sees too much or too little |
+| Controller | Receives the request and validates input | A form is rejected |
+| Service | Applies the business rules | A total, status or rule is wrong |
+| Repository | The only class that reads or writes the module’s tables | Data is missing or slow |
+| Event listener | Does follow-up work such as receipts and alerts | A PDF or alert did not arrive |
+
+**Tracing a problem**
+
+- Every request gets an ID that appears in the error message, the server log and the audit log.
+- Errors carry a fixed code, such as `FEE_OVERPAID` or `BATCH_CLOSED`, plus a plain sentence for the user.
+- Database changes are made only through numbered migration files kept in the repository.
+
+**Main API routes**
+
+| Area | Routes |
+| --- | --- |
+| Access | `POST /auth/login`, `POST /auth/logout`, `POST /auth/change-password` |
+| Students | `GET, POST /students`, `POST /students/bulk`, `POST /students/:id/exit`, `POST /profile-updates/:id/approve` |
+| Batches | `GET, POST /batches`, `POST /batches/:id/promotions`, `POST /batches/:id/close` |
+| Attendance | `POST /batches/:id/attendance`, `GET /attendance/summary`, `POST /leave-notices` |
+| Money | `GET /students/:id/fees`, `POST /payments`, `POST /payments/:id/reverse`, `POST /expenses`, `GET /accounts/:month` |
+| Tests | `POST /tests`, `POST /tests/:id/submissions`, `GET /tests/:id/results` |
+| Transport | `POST /trips`, `POST /trips/:id/position`, `POST /trips/:id/end`, `GET /my-bus` |
+
+## Security and privacy
+
+The app holds children’s records, so these rules apply to every feature from stage 2.
+
+- Every request is checked for login, role, school, and ownership of the record.
+- Passwords are stored as Argon2 hashes. Repeated failed logins are slowed down, and a reset ends all open sessions.
+- Login uses secure cookies that page scripts cannot read.
+- All input is validated on the server, and file uploads are limited by type and size.
+- Parent update links are random, expire after 48 hours, and show only the fields that need filling.
+- A bus’s live position is visible only to that route’s parents and staff, and only during a trip.
+- Caste and religion are optional and visible only to admins and the child’s own parents.
+- Backups run daily, are encrypted, and are restored as a test before launch.
+- Passwords and keys stay out of the repository, and logs contain no personal details.
+- Test data is made up; no real student record is used.
+- A lawyer reviews consent, retention and deletion for children’s data before launch.
+
+* Parent consent is recorded with its date and purpose, and can be withdrawn.
+* Bus tracking runs only during trips. India’s data protection rules allow [school transport to track children for safety during travel to and from school](https://www.dpdpa.com/schedule/schedule4.html).
+
+## Build stages
+
+Each stage ends with a working version to try, and the next one starts only when its check passes.
+
+| Stage | What is built | Check before moving on |
+| --- | --- | --- |
+| 1. Spec | This document and the whiteboard | Spec approved |
+| 2. Foundation | Login, roles, platform admin, school setup, classes, batches, staff, admin settings, audit log | One school cannot reach another’s data; every role is tested against every area |
+| 3. Daily use | Students, admissions, import, attendance, leave, timetable, diary, alerts, parent portal | A full school day runs from roll call to parent view on a phone |
+| 4. Money | Fee structures, payments, receipts, discounts, accounts, salaries, promotion, exit | Balances match a hand-worked example to the paisa; a double click records one payment |
+| 5. Learning | Syllabus, question bank, tests, exams, report cards | Scores and grades match hand-marked samples |
+| 6. Transport | Routes, vehicles, assignments, overrides, driver screen, live bus | A real drive on Android and iPhone marks stops correctly |
+| 7. Launch | Security review, load test, restore test, cloud hosting, one trial school | The trial school runs without a serious fault |
+
+Fees, permissions and attendance get automated tests, and every change must pass them before it is merged.
+
+## Open questions
+
+Every policy question now has a default that the school can change in Admin settings. Nothing here blocks stage 2.
+
+| Question | Decision |
+| --- | --- |
+| Bus fee when joining mid-month | Setting; starts as full month |
+| Half-day rule | Setting; starts as present in some of the day’s sessions but not all |
+| Grading scale | Setting per class group; starts as A1 to E |
+| Extra access for teachers and accountants | Setting per role; starts with least access |
+| Fees after a mid-year batch change | Payments stay with the student; an admin confirms the new total |
+
+**Still to confirm**
+
+- [ ] What is the product called? The working name is “School app”.
+- [ ] Do the teacher, accountant, transport, driver and parent screens match how staff really work? The trial school will confirm it.
+- [ ] Do the starting packs suit real schools? The trial school in stage 7 will show this.
