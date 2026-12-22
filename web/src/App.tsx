@@ -1,7 +1,8 @@
-import { ArrowRightLeft, Bell, BookOpen, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, GraduationCap, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
+import { ArrowRightLeft, Banknote, Bell, BookOpen, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, GraduationCap, HandCoins, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, ReceiptIndianRupee, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { api, ApiError, type Area, type Me, ROLE_NAMES } from './api'
+import { Accounts } from './pages/Accounts'
 import { Admissions } from './pages/Admissions'
 import { Alerts } from './pages/Alerts'
 import { Alumni } from './pages/Alumni'
@@ -11,11 +12,15 @@ import { Audit } from './pages/Audit'
 import { ChangePassword, ChooseSchool, Login } from './pages/Login'
 import { Classes } from './pages/Classes'
 import { Diary } from './pages/Diary'
+import { Fees, SectionFees } from './pages/Fees'
+import { FeesDue } from './pages/FeesDue'
 import { Guide } from './pages/Guide'
 import { Holidays } from './pages/Holidays'
 import { Home } from './pages/Home'
-import { ChildAttendance, ChildDetails, ChildDiary, ChildHolidays, ChildTimetable, ParentHome } from './pages/Parent'
+import { ChildAttendance, ChildDetails, ChildDiary, ChildFees, ChildHolidays, ChildTimetable, ParentHome } from './pages/Parent'
 import { Platform } from './pages/Platform'
+import { Promote } from './pages/Promote'
+import { Receipt } from './pages/Receipt'
 import { SchoolDetails } from './pages/SchoolDetails'
 import { Sections } from './pages/Sections'
 import { SettingsPage } from './pages/Settings'
@@ -23,6 +28,7 @@ import { Staff } from './pages/Staff'
 import { StaffAttendance } from './pages/StaffAttendance'
 import { Structure } from './pages/Structure'
 import { Student } from './pages/Student'
+import { StudentFees } from './pages/StudentFees'
 import { Students } from './pages/Students'
 import { Timetable } from './pages/Timetable'
 import { UpdateLink } from './pages/UpdateLink'
@@ -46,6 +52,11 @@ const GROUPS: { label: string; items: Item[] }[] = [
     { to: '/diary', label: 'Diary', icon: MessageSquare, show: can('diary'), page: Diary },
     { to: '/timetable', label: 'Timetable', icon: CalendarRange, show: can('timetable'), page: Timetable },
   ] },
+  { label: 'Finance and transport', items: [
+    { to: '/accounts', label: 'Accounts', icon: Banknote, show: can('accounts'), page: Accounts },
+    { to: '/fees-due', label: 'Fees due', icon: HandCoins, show: can('fees'), page: FeesDue },
+    { to: '/fees', label: 'Fee structures', icon: ReceiptIndianRupee, show: can('fees'), page: Fees },
+  ] },
   { label: 'Staff and alumni', items: [
     { to: '/staff', label: 'Staff', icon: Users, show: can('staff'), page: Staff },
     { to: '/staff-attendance', label: 'Staff attendance', icon: UserCheck, show: can('staff_attendance'), page: StaffAttendance },
@@ -64,6 +75,7 @@ const PARENT: Item[] = [
   { to: '/my', label: 'My children', icon: House, show: () => true, page: ParentHome },
   { to: '/my/attendance', label: 'Attendance and leave', icon: CalendarCheck, show: usesModule('attendance'), page: ChildAttendance },
   { to: '/my/diary', label: 'Diary', icon: MessageSquare, show: usesModule('diary'), page: ChildDiary },
+  { to: '/my/fees', label: 'Fees and receipts', icon: ReceiptIndianRupee, show: usesModule('fees'), page: ChildFees },
   { to: '/my/timetable', label: 'Timetable', icon: CalendarRange, show: usesModule('timetable'), page: ChildTimetable },
   { to: '/my/holidays', label: 'Holidays', icon: CalendarDays, show: () => true, page: ChildHolidays },
   { to: '/my/details', label: 'Admission details', icon: ScrollText, show: () => true, page: ChildDetails },
@@ -151,6 +163,11 @@ function Shell() {
         <Routes>
           {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.to} element={<m.page />} />)}
           {can('students')(me) && <Route path="/students/:id" element={<Student />} />}
+          {can('fees')(me) && <Route path="/fees/:batch" element={<SectionFees />} />}
+          {can('fees')(me) && <Route path="/students/:id/fees" element={<StudentFees />} />}
+          {can('fees')(me) && <Route path="/receipts/:id" element={<Receipt />} />}
+          {me.access.batches === 'edit' && <Route path="/promote" element={<Promote />} />}
+          {me.children.length > 0 && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
           {me.school && <Route path="/alerts" element={<Alerts />} />}
           {me.school && <Route path="/guide" element={<Guide />} />}
           <Route path="/password" element={<ChangePassword />} />

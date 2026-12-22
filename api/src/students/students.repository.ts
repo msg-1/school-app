@@ -32,7 +32,7 @@ export class StudentsRepository {
   export(q: Tx, staffId: string | null) {
     return q.rows(
       `select c.admission_no, c.first_name, c.last_name, c.phone, c.email, c.address, c.joined_on, c.details, t.name as class, b.name as section, y.name as year
-       ${FROM} where c.exited_on is null and ($1::uuid is null or e.batch_id in ${taughtBy('$1')}) order by t.position, b.name, lower(c.first_name)`,
+       ${FROM} left join courses o on o.id = t.course_id where c.exited_on is null and ($1::uuid is null or e.batch_id in ${taughtBy('$1')}) order by o.position, t.position, b.name, lower(c.first_name)`,
       [staffId],
     )
   }

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, day, monthName, moment, phoneText, today, WEEKDAYS } from '../api'
+import { MODES, rupees } from '../money'
 import { Facts, Form, Page, Problem, Register, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { MARKS, MonthPicker } from './Attendance'
 import { Thread } from './Diary'
+import { ChargeList } from './StudentFees'
 import { Details } from './StudentForm'
 import { Week } from './Timetable'
 
@@ -27,6 +29,7 @@ export function ParentHome() {
           <p className="actions">
             {uses('attendance') && <Link className="button" to={`/my/attendance?child=${c.id}`}>Attendance and leave</Link>}
             {uses('diary') && <Link className="button" to={`/my/diary?child=${c.id}`}>Diary</Link>}
+            {uses('fees') && <Link className="button" to={`/my/fees?child=${c.id}`}>Fees</Link>}
             {uses('timetable') && <Link className="button" to={`/my/timetable?child=${c.id}`}>Timetable</Link>}
           </p>
         </section>
@@ -112,6 +115,25 @@ export function ChildTimetable() {
           <Tabs label="Day" value={d!} onChange={setPicked} options={data.weekdays.map((x: number) => ({ value: x, label: WEEKDAYS[x]!.slice(0, 3) }))} />
           <ul className="history">{data.periods.map((p: any) => { const s = data.slots.find((x: any) => x.weekday === d && x.period_id === p.id); return <li key={p.id} className="lesson"><small>{p.starts_at}</small><span><b>{s?.subject ?? (p.is_break ? p.name : 'Free')}</b>{s?.teacher && <small>{s.teacher}</small>}</span></li> })}</ul>
         </div>
+      </>}
+    </Page>
+  )
+}
+
+export function ChildFees() {
+  const { child, picker } = useChild()
+  const { data: a, error } = useLoad(`/my/${child.id}/fees`)
+  const next = a?.charges.find((c: any) => c.due_paise > 0)
+  return (
+    <Page title="Fees and receipts" note={child.name}>
+      {picker}<Problem error={error} />
+      {a && <>
+        <ul className="counts">{a.overdue > 0 && <li><b>{rupees(a.overdue)}</b> past due</li>}<li><b>{rupees(a.due)}</b> still to pay in all</li>{next && a.overdue === 0 && <li>Next: <b>{rupees(next.due_paise)}</b> by {day(next.due_on)}</li>}</ul>
+        <section><h2>Receipts</h2>{a.payments.length ? <ul className="history">{a.payments.map((p: any) => (
+          <li key={p.id}><Link to={`/my/receipts/${p.id}?child=${child.id}`}>Receipt {p.receipt_no}</Link>: {p.reversed_on ? <s>{rupees(p.amount_paise)}</s> : <b>{rupees(p.amount_paise)}</b>}<small>{day(p.paid_on)}, {MODES[p.mode]}{p.reversed_on && `. Cancelled: ${p.reverse_reason}`}</small></li>
+        ))}</ul> : <p className="faint">No payments yet.</p>}</section>
+        <section><h2>Fees</h2><ChargeList charges={a.charges} now={a.today} /></section>
+        {a.reductions.length > 0 && <section><h2>Taken off</h2><ul className="history">{a.reductions.map((r: any) => <li key={r.id}><b>{rupees(r.amount_paise)}</b> on {r.name}, due {day(r.due_on)}<small>{r.reason}</small></li>)}</ul></section>}
       </>}
     </Page>
   )

@@ -2,9 +2,9 @@
 
 Runs a school's admissions, attendance, fees, teaching and buses. One install serves many schools, each with its data kept apart. The name is temporary.
 
-**Built so far (stages 2 and 3):** login, roles and permissions, school setup, sections, staff, holidays, admin settings with history and undo, and the audit log. Students, admissions, alumni, student and staff attendance, timetable, diary, alerts, the parent portal and the user guide.
+**Built so far (stages 2 to 4):** login, roles and permissions, school setup, sections, staff, holidays, admin settings with history and undo, and the audit log. Students, admissions, alumni, student and staff attendance, timetable, diary, alerts, the parent portal and the user guide. Fee structures, payments and receipts, discounts, fees due, accounts, salaries and moving students to the next year.
 
-**Next (stage 4):** fee structures, payments, dues, accounts, salaries and moving students to the next year. The full plan is in [docs/spec.md](docs/spec.md).
+**Next (stage 5):** syllabus, tests and report cards. The full plan is in [docs/spec.md](docs/spec.md).
 
 ## Try it on your computer
 You need Node 22 and Docker.

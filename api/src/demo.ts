@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { createApp } from './app.js'
 import { hashPassword } from './common/passwords.js'
@@ -101,6 +102,29 @@ async function demo() {
     for (let back = i < 3 ? 1 : 0; back < 14; back++)
       await admin('PUT', `/attendance/${b.id}/roll-call`, { date: day(back), absent: students.filter((_: any, j: number) => (j * 7 + back * 3 + i) % 11 === 0).map((s: any) => s.id) })
   }
+  // Fees for everyone, then payments from about two in three families.
+  const startYear = Number(year.starts_on.slice(0, 4))
+  const on = (month: number) => `${month < 6 ? startYear + 1 : startYear}-${String(month).padStart(2, '0')}-10`
+  const { sections } = await must(admin('GET', '/fees/sections'))
+  const all = sections.map((x: any) => x.id)
+  const fee = (name: string, applies: string, batchIds: string[], list: [number, number][]) => must(admin('POST', '/fees/items', { name, applies, batchIds, instalments: list.map(([m, amount]) => ({ dueOn: on(m), amountPaise: amount * 100 })) }))
+  await fee('Tuition', 'all', all.slice(0, 3), [[6, 6000], [9, 6000], [12, 6000], [3, 6000]])
+  await fee('Tuition', 'all', all.slice(3), [[6, 9500], [9, 9500], [12, 9500], [3, 9500]])
+  await fee('Annual charges', 'all', all, [[6, 3500]])
+  await fee('Swimming', 'chosen', all.slice(3), [[7, 2400]])
+  await must(admin('PUT', '/settings/openingBalance', { value: 125000 }))
+  const modes = ['cash', 'upi', 'bank', 'cheque']
+  const everyone: string[] = []
+  for (let page = 1, got = 1; got; page++) { const r = await must(admin('GET', `/students?page=${page}`)); got = r.rows.length; everyone.push(...r.rows.map((x: any) => x.id)) }
+  for (const [i, studentId] of everyone.entries()) {
+    const { charges } = await must(admin('GET', `/fees/students/${studentId}`))
+    const parts = charges.slice(0, i % 3 === 0 ? 2 : 3).map((c: any) => ({ chargeId: c.id, amountPaise: c.due_paise }))
+    await must(admin('POST', '/payments', { studentId, amountPaise: parts.reduce((n: number, p: any) => n + p.amountPaise, 0), mode: modes[i % 4], paidOn: day(i % 40), requestKey: randomUUID(), parts }))
+  }
+  const out = (amount: number, back: number, more: object) => ({ amountPaise: amount * 100, mode: 'bank', paidOn: day(back), requestKey: randomUUID(), ...more })
+  for (const [category, paidTo, amount, back] of [['Electricity', 'State Power', 18450.5, 12], ['Repairs', 'Anwar Electricals', 3200, 6], ['Stationery', 'Modern Book Depot', 7860, 3]] as const) await must(admin('POST', '/accounts/expenses', out(amount, back, { category, paidTo })))
+  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
+  for (const p of (await must(admin('GET', `/accounts/salaries?month=${lastMonth}`))).slice(0, 4)) await must(admin('POST', '/accounts/salaries', out(28000, 2, { staffId: p.id, month: lastMonth })))
   await must(admin('POST', '/diary', { body: 'The annual sports day is on 23 January. Parents are welcome from 9 am.' }))
   await must(admin('POST', '/diary', { batchId: tt.batches[0].id, body: 'Please send a water bottle and a cap every day this week.' }))
   const parent = await login(base, '8000010001', DEMO_PASSWORD)

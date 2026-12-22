@@ -21,6 +21,11 @@ type Scope = Pick<Ctx, 'schoolId' | 'isPlatformOwner'>
 export class Db implements OnModuleDestroy {
   private pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
 
+  constructor() {
+    // When the database restarts, idle connections fail. Without this the whole server would stop; the pool simply opens new ones.
+    this.pool.on('error', (e) => console.error(JSON.stringify({ error: `Database connection lost: ${e.message}` })))
+  }
+
   /** Runs `work` in one transaction that can only see the given school's rows. No scope means no school's rows. */
   async tx<T>(scope: Scope | null, work: (q: Tx) => Promise<T>): Promise<T> {
     const c = await this.pool.connect()

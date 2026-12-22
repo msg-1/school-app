@@ -158,10 +158,10 @@ export class FeesRepository {
          sum(f.due_paise)::bigint as due_paise, coalesce(sum(f.due_paise) filter (where f.due_on < ${TODAY}), 0)::bigint as overdue_paise,
          min(f.due_on) filter (where f.due_paise > 0) as since
        from fee_balances f join students c on c.id = f.student_id left join enrolments e on e.student_id = c.id and e.to_date is null
-       left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
-       where $1::uuid is null or e.batch_id = $1 group by c.id, t.name, t.position, b.name
+       left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id left join courses o on o.id = t.course_id
+       where $1::uuid is null or e.batch_id = $1 group by c.id, o.position, t.name, t.position, b.name
        having case when $2 then coalesce(sum(f.due_paise) filter (where f.due_on < ${TODAY}), 0) else sum(f.due_paise) end > 0
-       order by t.position, b.name, lower(c.first_name), c.id`,
+       order by o.position, t.position, b.name, lower(c.first_name), c.id`,
       [batchId, overdueOnly],
     )
   }

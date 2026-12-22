@@ -16,7 +16,8 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - **All queries go through `db.tx(ctx, ...)`**, which limits them to one school. Never open another connection.
 - **New tables with a `school_id`** get row security, and foreign keys that include `school_id`. The isolation test must cover them.
 - **Every change writes an audit row in the same transaction.** Never put passwords or tokens in it.
-- Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted.
+- Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted, and the database refuses anything else. Lock the student (`FeesRepository.lock`) before changing their money.
+- What a student owes comes only from the `fee_balances` view. After changing a fee structure or a student's section, call `FeesRepository.sync`.
 - Dates are `'YYYY-MM-DD'` text. "Today" is India's date: use `TODAY` from `common/db.ts`.
 - Test and demo data is made up. Never commit real student data, passwords or keys.
 
@@ -26,6 +27,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | Someone sees too much or too little | `common/permissions.ts`, `common/guard.ts` |
 | A form is rejected | the module's `*.controller.ts` (schemas) |
 | A rule or total is wrong | the module's `*.service.ts` |
+| A student is charged too much or too little | `WANTED` in `fees/fees.repository.ts` |
 | Data is missing or slow | the module's `*.repository.ts` |
 Every error shows a request ID. Search the server log and the `audit_log` table for it.
 
