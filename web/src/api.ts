@@ -22,6 +22,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   } catch {
     throw new ApiError(res.status, 'BAD_REPLY', 'The server is not answering properly. Try again in a minute.')
   }
+  // Lists beside a record listen for this, so that they show what was just saved. A bus sends its place too often to count.
+  if (res.ok && method !== 'GET' && !path.endsWith('/position')) window.dispatchEvent(new Event('saved'))
   if (res.ok) return data
   const e = new ApiError(res.status, data?.code, data?.message ?? 'Something went wrong.', data?.fields, data?.requestId)
   // The login ended, or a password change is due: reload shows the right screen.

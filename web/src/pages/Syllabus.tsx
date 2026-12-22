@@ -1,30 +1,35 @@
 import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { api } from '../api'
-import { Confirm, Dialog, Field, Form, Page, Problem, Register, Text, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Field, Form, Page, Problem, Side, Split, Text, useLoad, useSave, useToast } from '../ui'
 import { readQuestions } from '../paste'
 
 export type Question = { id: string; body: string; options: string[]; answer: number; marks: number }
 type Chapter = { id: string; title: string; questions: Question[] }
 
 export function Syllabus() {
-  const { data, error } = useLoad<any[]>('/syllabus')
+  const { id } = useParams()
+  const { data, error, reload } = useLoad<any[]>('/syllabus')
   const [cls, setCls] = useState('')
-  const go = useNavigate()
+  const [find, setFind] = useState('')
   const classes = [...new Set(data?.map((s) => s.class))]
   return (
     <Page title="Syllabus" note="Chapters and questions for each subject. Tests are made from these.">
-      {classes.length > 1 && <div className="filters"><select aria-label="Class" value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select></div>}
-      <Register heads={['Subject', 'Class', 'Chapters', 'Questions']} rows={data?.filter((s) => !cls || s.class === cls)} error={error} empty={<p>You have no subjects yet. The office gives each subject a teacher in Sections.</p>} onOpen={(s) => go(`/syllabus/${s.id}`)}>
-        {(s) => <><b>{s.name}</b><span>{s.class}</span><span>{s.chapters} {s.chapters === 1 ? 'chapter' : 'chapters'}</span><span>{s.questions} {s.questions === 1 ? 'question' : 'questions'}</span></>}
-      </Register>
+      <Split id={id} base="/syllabus" all="All subjects" error={error} reload={reload}
+        rows={data?.filter((s) => (!cls || s.class === cls) && `${s.name} ${s.class}`.toLowerCase().includes(find.trim().toLowerCase()))}
+        filters={<><input type="search" aria-label="Find a subject" placeholder="Find a subject" value={find} onChange={(e) => setFind(e.target.value)} />
+          {classes.length > 1 && <select aria-label="Class" value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select>}</>}
+        empty={data?.length ? 'No subject matches.' : 'You have no subjects yet. The office gives each subject a teacher in Sections.'}
+        item={(s) => ({ title: s.name, note: `${s.class}. ${s.chapters} ${s.chapters === 1 ? 'chapter' : 'chapters'}, ${s.questions} ${s.questions === 1 ? 'question' : 'questions'}` })}>
+        <SubjectSyllabus />
+      </Split>
     </Page>
   )
 }
 
-export function SubjectSyllabus() {
-  const { subject } = useParams()
+function SubjectSyllabus() {
+  const { id: subject } = useParams()
   const { data, error, reload } = useLoad(`/syllabus/${subject}`)
   const [chapter, setChapter] = useState<Chapter | 'new'>()
   const [question, setQuestion] = useState<{ chapter: string; q?: Question }>()
@@ -55,12 +60,12 @@ function EditChapter({ subject, chapter, onClose, onDone }: { subject: string; c
   const s = useSave()
   const toast = useToast()
   return (
-    <Dialog title={chapter ? 'Change chapter' : 'Add chapter'} onClose={onClose}>
+    <Side title={chapter ? 'Change chapter' : 'Add chapter'} onClose={onClose}>
       <Form busy={s.busy} error={s.error} save={chapter ? 'Save chapter' : 'Add chapter'} extra={chapter && <button type="button" onClick={() => s.run(async () => { await api('DELETE', `/syllabus/chapters/${chapter.id}`); toast('Chapter removed'); onDone() })}>Remove</button>}
         onSubmit={() => s.run(async () => { await (chapter ? api('PUT', `/syllabus/chapters/${chapter.id}`, { title }) : api('POST', `/syllabus/${subject}/chapters`, { title })); toast('Chapter saved'); onDone() })}>
         <Text label="Name" value={title} error={s.fields.title} onChange={setTitle} autoFocus />
       </Form>
-    </Dialog>
+    </Side>
   )
 }
 
@@ -74,7 +79,7 @@ function EditQuestion({ chapter, q, onClose, onDone }: { chapter: string; q?: Qu
   const general = err('options') ?? err('answer') ?? Object.entries(s.fields).find(([k]) => k.includes('options.'))?.[1]
   if (removing) return <Confirm title="Remove question?" action="Remove question" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/syllabus/questions/${q!.id}`); toast('Question removed'); onDone() }}>Tests already given keep their own copy.</Confirm>
   return (
-    <Dialog title={q ? 'Change question' : 'Add question'} onClose={onClose}>
+    <Side title={q ? 'Change question' : 'Add question'} onClose={onClose}>
       <Form busy={s.busy} error={s.error} save={q ? 'Save question' : 'Add question'} extra={q && <button type="button" onClick={() => setRemoving(true)}>Remove</button>} onSubmit={() => s.run(async () => {
         // Empty boxes at the end are options that are not needed.
         const options = v.options.slice(0, v.options.findLastIndex((o) => o.trim()) + 1)
@@ -94,7 +99,7 @@ function EditQuestion({ chapter, q, onClose, onDone }: { chapter: string; q?: Qu
         {general && <p className="problem" role="alert">{general}</p>}
         <Text label="Marks" inputMode="numeric" value={v.marks} error={err('marks')} onChange={(marks) => set({ ...v, marks })} />
       </Form>
-    </Dialog>
+    </Side>
   )
 }
 
@@ -105,7 +110,7 @@ function Paste({ chapter, onClose, onDone }: { chapter: Chapter; onClose: () => 
   const rows = readQuestions(text)
   const rowError = (i: number) => Object.entries(s.fields).find(([k]) => k.startsWith(`questions.${i}.`))?.[1]
   return (
-    <Dialog title={`Paste questions into ${chapter.title}`} onClose={onClose}>
+    <Side title={`Paste questions into ${chapter.title}`} onClose={onClose}>
       <Form busy={s.busy} disabled={!rows.length} error={s.error} save={rows.length ? `Add ${rows.length} ${rows.length === 1 ? 'question' : 'questions'}` : 'Add questions'} onSubmit={() => s.run(async () => { await api('POST', `/syllabus/chapters/${chapter.id}/questions`, { questions: rows }); toast(`${rows.length} questions added`); onDone() })}>
         <Field label="Copy the rows from Excel and paste them here" help="Columns in this order: question, the options, the letter of the right option, marks.">
           {(p) => <textarea {...p} rows={6} value={text} spellCheck={false} placeholder={'2 + 2 = ?\t3\t4\t5\t6\tB\t1'} onChange={(e) => setText(e.target.value)} />}
@@ -113,6 +118,6 @@ function Paste({ chapter, onClose, onDone }: { chapter: Chapter; onClose: () => 
         <ol className="questions">{rows.map((r, i) => <li key={i}><div><span>{r.body}<small>{r.options.join(', ')}. Answer: {r.options[r.answer] ?? 'not clear'}</small>{rowError(i) && <small className="bad">{rowError(i)}</small>}</span><span>{r.marks || '?'}</span></div></li>)}</ol>
         {s.error && Object.keys(s.fields).length > 0 && <p className="problem" role="alert">Nothing was added. Fix the marked rows in Excel and paste again.</p>}
       </Form>
-    </Dialog>
+    </Side>
   )
 }

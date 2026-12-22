@@ -5,7 +5,7 @@ import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { AcademicsRepository, type Part } from './academics.repository.js'
-import { TEMPLATES } from './templates.js'
+import { OTHER_NAMES, TEMPLATES } from './templates.js'
 
 const LABEL: Record<Part, string> = { courses: 'board', standards: 'class', subjects: 'subject' }
 
@@ -76,7 +76,7 @@ export class AcademicsService {
       for (const t of TEMPLATES.filter((t) => keys.includes(t.key))) {
         const courseId = await this.repo.addCourse(q, ctx.schoolId, t.name)
         for (const c of t.classes) {
-          const standardId = await this.repo.addStandard(q, ctx.schoolId, courseId, c.name)
+          const standardId = await this.repo.addStandard(q, ctx.schoolId, courseId, c.name, OTHER_NAMES[c.name] ?? '')
           for (const s of c.subjects) await this.repo.addSubject(q, ctx.schoolId, standardId, s.replace('?', ''), s.endsWith('?'))
         }
         await audit(q, ctx, 'added', 'board', courseId, null, { name: t.name, classes: t.classes.length })
@@ -86,8 +86,8 @@ export class AcademicsService {
   addCourse(ctx: SchoolCtx, name: string) {
     return this.added(ctx, 'courses', { name }, (q) => this.repo.addCourse(q, ctx.schoolId, name))
   }
-  addStandard(ctx: SchoolCtx, courseId: string, name: string) {
-    return this.added(ctx, 'standards', { name }, (q) => this.repo.addStandard(q, ctx.schoolId, courseId, name))
+  addStandard(ctx: SchoolCtx, courseId: string, name: string, otherNames: string) {
+    return this.added(ctx, 'standards', { name, otherNames }, (q) => this.repo.addStandard(q, ctx.schoolId, courseId, name, otherNames))
   }
   addSubject(ctx: SchoolCtx, standardId: string, name: string, elective: boolean) {
     return this.added(ctx, 'subjects', { name, elective }, (q) => this.repo.addSubject(q, ctx.schoolId, standardId, name, elective))
@@ -99,13 +99,14 @@ export class AcademicsService {
       return { id }
     })
   }
-  changePart(ctx: SchoolCtx, part: Part, id: string, name: string, elective?: boolean) {
+  changePart(ctx: SchoolCtx, part: Part, id: string, name: string, elective?: boolean, otherNames?: string) {
     return this.db.tx(ctx, async (q) => {
       const old = await this.repo.part(q, part, id)
       if (!old) throw notFound(LABEL[part])
       await this.repo.rename(q, part, id, name)
       if (part === 'subjects' && elective !== undefined) await this.repo.setElective(q, id, elective)
-      await audit(q, ctx, 'changed', LABEL[part], id, { name: old.name, elective: old.is_elective }, { name, elective })
+      if (part === 'standards' && otherNames !== undefined) await this.repo.setOtherNames(q, id, otherNames)
+      await audit(q, ctx, 'changed', LABEL[part], id, { name: old.name, elective: old.is_elective, otherNames: old.other_names }, { name, elective, otherNames })
     })
   }
   removePart(ctx: SchoolCtx, part: Part, id: string) {

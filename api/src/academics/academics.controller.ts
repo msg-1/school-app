@@ -17,8 +17,10 @@ const School = z.object({
 })
 const Year = z.object({ startYear: z.int().min(2000).max(2100) })
 const Named = z.object({ name: text('a name', 80) })
+const Class = z.object({ name: text('a name', 80), otherNames: optionalText(120) })
 const Templates = z.object({ keys: z.array(z.string()).min(1, 'Choose at least one.').max(20) })
 const Subject = z.object({ name: text('a name', 80), elective: z.boolean().optional() })
+const Change = Subject.extend({ otherNames: z.string().trim().max(120, 'Use 120 letters or fewer.').optional() })
 const Batch = z.object({ name: text('a section name', 40), standardId: id, yearId: id, classTeacherId: optionalId })
 const BatchChange = z.object({ name: text('a section name', 40), classTeacherId: optionalId })
 const Teacher = z.object({ teacherId: optionalId })
@@ -68,16 +70,16 @@ export class AcademicsController {
     return this.service.addCourse(ctx, b.name)
   }
   @Post('structure/courses/:id/classes') @Needs('school', 'edit')
-  addClass(@Who() ctx: SchoolCtx, @Param('id') courseId: string, @Body(new Valid(Named)) b: z.infer<typeof Named>) {
-    return this.service.addStandard(ctx, courseId, b.name)
+  addClass(@Who() ctx: SchoolCtx, @Param('id') courseId: string, @Body(new Valid(Class)) b: z.infer<typeof Class>) {
+    return this.service.addStandard(ctx, courseId, b.name, b.otherNames)
   }
   @Post('structure/classes/:id/subjects') @Needs('school', 'edit')
   addSubject(@Who() ctx: SchoolCtx, @Param('id') classId: string, @Body(new Valid(Subject)) b: z.infer<typeof Subject>) {
     return this.service.addSubject(ctx, classId, b.name, b.elective ?? false)
   }
   @Put('structure/:part/:id') @HttpCode(204) @Needs('school', 'edit')
-  async changePart(@Who() ctx: SchoolCtx, @Param('part') part: string, @Param('id') partId: string, @Body(new Valid(Subject)) b: z.infer<typeof Subject>) {
-    await this.service.changePart(ctx, partOf(part), partId, b.name, b.elective)
+  async changePart(@Who() ctx: SchoolCtx, @Param('part') part: string, @Param('id') partId: string, @Body(new Valid(Change)) b: z.infer<typeof Change>) {
+    await this.service.changePart(ctx, partOf(part), partId, b.name, b.elective, b.otherNames)
   }
   @Delete('structure/:part/:id') @HttpCode(204) @Needs('school', 'edit')
   async removePart(@Who() ctx: SchoolCtx, @Param('part') part: string, @Param('id') partId: string) {

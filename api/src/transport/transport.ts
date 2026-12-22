@@ -16,18 +16,24 @@ import { StudentsRepository } from '../students/students.repository.js'
 const someone = id.nullish().transform((v) => v ?? null)
 const time = z.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time.')]).nullish().transform((v) => v || null)
 const fee = z.int('Enter an amount.').min(0, 'Enter 0 or more.').max(1_000_000_000, 'Enter a smaller amount.')
-const Vehicle = z.object({ name: text('a name for the bus', 40), plate: optionalText(20), capacity: z.int('Enter how many seats it has.').min(1, 'Enter how many seats it has.').max(200, 'Enter 200 or less.'), driverId: someone, attendantId: someone })
+const until = z.union([z.literal(''), date]).nullish().transform((v) => v || null)
+const WAYS = ['morning', 'evening'] as const
+const trip = z.enum(['both', ...WAYS]).default('both')
+const waysOf = (t: z.infer<typeof trip>) => (t === 'both' ? [...WAYS] : [t])
+const Vehicle = z.object({ name: text('a name for the bus', 40), plate: optionalText(20), capacity: z.int('Enter how many seats it has.').min(1, 'Enter how many seats it has.').max(200, 'Enter 200 or less.'), driverId: someone, attendantId: someone, insuranceUntil: until, fitnessUntil: until, pollutionUntil: until })
 const Route = z.object({ name: text('a name for the route', 60), vehicleId: someone, morningAt: time, eveningAt: time })
 const Stop = z.object({ name: text('a name for the stop', 80), monthlyPaise: fee, oneWayPaise: fee, morningAt: time, eveningAt: time, forgetPlace: z.boolean().default(false) })
 const Order = z.object({ ids: z.array(id).max(100) })
-const Ride = z.object({ stopId: someone, mode: z.enum(['both', 'pickup', 'drop']).default('both'), from: date })
-const Day = z.object({ date, vehicleId: someone, driverId: someone, attendantId: someone, delayMinutes: z.int('Enter the minutes.').min(0, 'Enter 0 or more.').max(600, 'Enter 600 or less.').default(0), isCancelled: z.boolean().default(false), note: optionalText(150) })
+const Ride = z.object({ stopId: someone, dropStopId: someone, mode: z.enum(['both', 'pickup', 'drop']).default('both'), from: date })
+const Day = z.object({ date, trip, vehicleId: someone, driverId: someone, attendantId: someone, delayMinutes: z.int('Enter the minutes.').min(0, 'Enter 0 or more.').max(600, 'Enter 600 or less.').default(0), isCancelled: z.boolean().default(false), note: optionalText(150) })
+const OneTrip = z.object({ trip })
 const Find = z.object({ find: z.string().trim().min(1).max(60) })
 type VehicleInput = z.infer<typeof Vehicle>
 type RouteInput = z.infer<typeof Route>
 type StopInput = z.infer<typeof Stop>
 type DayInput = z.infer<typeof Day>
 
+const only = (t: string) => (t === 'both' ? '' : `, ${t} bus`)
 const NAME = (t: string) => `trim(${t}.first_name || ' ' || ${t}.last_name)`
 /** Riding on the day $n. */
 export const RIDES = (r: string, day: string) => `${r}.from_date <= ${day} and (${r}.to_date is null or ${r}.to_date >= ${day})`
@@ -36,18 +42,18 @@ export const RIDES = (r: string, day: string) => `${r}.from_date <= ${day} and (
 export class TransportRepository {
   vehicles(q: Tx) {
     return q.rows(
-      `select v.id, v.name, v.plate, v.capacity, v.driver_id, v.attendant_id, ${NAME('d')} as driver, ${NAME('a')} as attendant, (select string_agg(r.name, ', ' order by r.name) from routes r where r.vehicle_id = v.id) as routes
-       from vehicles v left join staff d on d.id = v.driver_id left join staff a on a.id = v.attendant_id order by v.name`,
+      `select v.id, v.name, v.plate, v.capacity, v.driver_id, v.attendant_id, v.insurance_until, v.fitness_until, v.pollution_until, least(v.insurance_until, v.fitness_until, v.pollution_until) < ${TODAY} + 30 as papers_due, u.phone as driver_phone, ${NAME('d')} as driver, ${NAME('a')} as attendant, (select string_agg(r.name, ', ' order by r.name) from routes r where r.vehicle_id = v.id) as routes
+       from vehicles v left join staff d on d.id = v.driver_id left join users u on u.id = d.user_id left join staff a on a.id = v.attendant_id order by v.name`,
     )
   }
   vehicle(q: Tx, id: string) {
     return q.one('select * from vehicles where id = $1', [id])
   }
   async addVehicle(q: Tx, schoolId: string, v: VehicleInput) {
-    return (await q.one<{ id: string }>('insert into vehicles (school_id, name, plate, capacity, driver_id, attendant_id) values ($1, $2, $3, $4, $5, $6) returning id', [schoolId, v.name, v.plate, v.capacity, v.driverId, v.attendantId]))!.id
+    return (await q.one<{ id: string }>('insert into vehicles (school_id, name, plate, capacity, driver_id, attendant_id, insurance_until, fitness_until, pollution_until) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id', [schoolId, v.name, v.plate, v.capacity, v.driverId, v.attendantId, v.insuranceUntil, v.fitnessUntil, v.pollutionUntil]))!.id
   }
   updateVehicle(q: Tx, id: string, v: VehicleInput) {
-    return q.rows('update vehicles set name = $2, plate = $3, capacity = $4, driver_id = $5, attendant_id = $6 where id = $1', [id, v.name, v.plate, v.capacity, v.driverId, v.attendantId])
+    return q.rows('update vehicles set name = $2, plate = $3, capacity = $4, driver_id = $5, attendant_id = $6, insurance_until = $7, fitness_until = $8, pollution_until = $9 where id = $1', [id, v.name, v.plate, v.capacity, v.driverId, v.attendantId, v.insuranceUntil, v.fitnessUntil, v.pollutionUntil])
   }
   crew(q: Tx) {
     return q.rows(`select s.id, ${NAME('s')} as name, array_agg(r.role::text) as roles from staff s join staff_roles r on r.staff_id = s.id and r.role in ('driver', 'attendant') where s.is_active group by s.id order by 2`)
@@ -62,9 +68,10 @@ export class TransportRepository {
   routes(q: Tx, id: string | null = null) {
     return q.rows(
       `select r.id, r.name, r.vehicle_id, r.morning_at, r.evening_at, v.name as vehicle, v.capacity, ${NAME('d')} as driver,
-         (select count(*)::int from stops s where s.route_id = r.id and not s.is_removed) as stops, coalesce(n.morning, 0)::int as morning, coalesce(n.evening, 0)::int as evening
+         k.stops, k.places, coalesce(n.morning, 0)::int as morning, coalesce(n.evening, 0)::int as evening
        from routes r left join vehicles v on v.id = r.vehicle_id left join staff d on d.id = v.driver_id
-       left join lateral (select count(*) filter (where i.mode <> 'drop') as morning, count(*) filter (where i.mode <> 'pickup') as evening from riders i join stops s on s.id = i.stop_id where s.route_id = r.id and (i.to_date is null or i.to_date >= ${TODAY})) n on true
+       cross join lateral (select count(*)::int as stops, count(s.lat)::int as places from stops s where s.route_id = r.id and not s.is_removed) k
+       left join lateral (select count(*) filter (where i.direction = 'morning') as morning, count(*) filter (where i.direction = 'evening') as evening from rides i join stops s on s.id = i.stop_id where s.route_id = r.id and (i.to_date is null or i.to_date >= ${TODAY})) n on true
        where $1::uuid is null or r.id = $1 order by r.name`,
       [id],
     )
@@ -86,9 +93,9 @@ export class TransportRepository {
   stops(q: Tx, routeId: string) {
     return q.rows(
       `select s.id, s.name, s.monthly_paise, s.one_way_paise, s.morning_at, s.evening_at, s.lat is not null as has_place,
-         coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', ${NAME('c')}, 'section', t.name || ' ' || b.name, 'mode', r.mode, 'from', r.from_date, 'to', r.to_date) order by lower(c.first_name), lower(c.last_name))
+         coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', ${NAME('c')}, 'section', t.name || ' ' || b.name, 'mode', case when r.drop_stop_id is null then r.mode when r.stop_id = s.id then 'pickup' else 'drop' end, 'from', r.from_date, 'to', r.to_date) order by lower(c.first_name), lower(c.last_name))
            from riders r join students c on c.id = r.student_id left join enrolments e on e.student_id = c.id and e.to_date is null left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
-           where r.stop_id = s.id and (r.to_date is null or r.to_date >= ${TODAY})), '[]') as riders
+           where s.id in (r.stop_id, r.drop_stop_id) and (r.to_date is null or r.to_date >= ${TODAY})), '[]') as riders
        from stops s where s.route_id = $1 and not s.is_removed order by s.position`,
       [routeId],
     )
@@ -121,7 +128,7 @@ export class TransportRepository {
     await q.rows('update routes set morning_at = null, evening_at = null where id = $1', [routeId])
   }
   async ridersAt(q: Tx, stopId: string) {
-    return (await q.rows<{ student_id: string }>(`select student_id from riders where stop_id = $1 and (to_date is null or to_date >= ${TODAY})`, [stopId])).map((r) => r.student_id)
+    return (await q.rows<{ student_id: string }>(`select student_id from riders where $1 in (stop_id, drop_stop_id) and (to_date is null or to_date >= ${TODAY})`, [stopId])).map((r) => r.student_id)
   }
 
   /** Only what someone in charge of buses needs to pick a student. */
@@ -135,10 +142,24 @@ export class TransportRepository {
     )
   }
   ride(q: Tx, studentId: string) {
-    return q.one('select r.*, s.name as stop, o.name as route from riders r join stops s on s.id = r.stop_id join routes o on o.id = s.route_id where r.student_id = $1 and r.to_date is null', [studentId])
+    return q.one(`select r.*, s.name || coalesce(' and ' || h.name, '') as stop, o.name as route from riders r join stops s on s.id = r.stop_id left join stops h on h.id = r.drop_stop_id join routes o on o.id = s.route_id where r.student_id = $1 and r.to_date is null`, [studentId])
   }
-  addRide(q: Tx, schoolId: string, studentId: string, stopId: string, mode: string, from: string) {
-    return q.rows('insert into riders (school_id, student_id, stop_id, mode, from_date) values ($1, $2, $3, $4, $5)', [schoolId, studentId, stopId, mode, from])
+  /** Everyone who rides now or will later, once each. */
+  riders(q: Tx) {
+    return q.rows(
+      `select r.id, c.id as student_id, ${NAME('c')} as name, c.admission_no, t.name || ' ' || b.name as section, r.mode, r.from_date, r.to_date, r.stop_id, r.drop_stop_id, s.route_id, o.name as route, s.name as stop, h.route_id as drop_route_id, p.name as drop_route, h.name as drop_stop,
+         case r.mode when 'both' then greatest(s.monthly_paise, h.monthly_paise) else s.one_way_paise end as fee_paise
+       from riders r join students c on c.id = r.student_id join stops s on s.id = r.stop_id join routes o on o.id = s.route_id left join stops h on h.id = r.drop_stop_id left join routes p on p.id = h.route_id
+       left join enrolments e on e.student_id = c.id and e.to_date is null left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
+       where r.to_date is null or r.to_date >= ${TODAY} order by lower(c.first_name), lower(c.last_name), r.from_date`,
+    )
+  }
+  /** Every stop still in use, for choosing one. */
+  allStops(q: Tx) {
+    return q.rows('select id, route_id, name, monthly_paise, one_way_paise from stops where not is_removed order by position')
+  }
+  addRide(q: Tx, schoolId: string, studentId: string, stopId: string, dropStopId: string | null, mode: string, from: string) {
+    return q.rows('insert into riders (school_id, student_id, stop_id, drop_stop_id, mode, from_date) values ($1, $2, $3, $4, $5, $6)', [schoolId, studentId, stopId, dropStopId, mode, from])
   }
   /** Ends the ride the day before. A ride that had not begun by then never happened. */
   async endRide(q: Tx, studentId: string, from: string) {
@@ -146,28 +167,29 @@ export class TransportRepository {
     await q.rows('update riders set to_date = $2::date - 1 where student_id = $1 and (to_date is null or to_date >= $2)', [studentId, from])
   }
 
-  days(q: Tx, routeId: string) {
+  /** Changes from today on. Null means every route. */
+  days(q: Tx, routeId: string | null) {
     return q.rows(
-      `select d.*, v.name as vehicle, ${NAME('s')} as driver, ${NAME('a')} as attendant from route_days d left join vehicles v on v.id = d.vehicle_id left join staff s on s.id = d.driver_id left join staff a on a.id = d.attendant_id
-       where d.route_id = $1 and d.date >= ${TODAY} order by d.date`,
+      `select d.*, r.name as route, v.name as vehicle, ${NAME('s')} as driver, ${NAME('a')} as attendant from route_days d join routes r on r.id = d.route_id left join vehicles v on v.id = d.vehicle_id left join staff s on s.id = d.driver_id left join staff a on a.id = d.attendant_id
+       where ($1::uuid is null or d.route_id = $1) and d.date >= ${TODAY} order by d.date, r.name, d.direction desc`,
       [routeId],
     )
   }
-  setDay(q: Tx, schoolId: string, routeId: string, d: DayInput) {
+  setDay(q: Tx, schoolId: string, routeId: string, way: string, d: DayInput) {
     return q.rows(
-      `insert into route_days values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (route_id, date) do update set vehicle_id = excluded.vehicle_id, driver_id = excluded.driver_id, attendant_id = excluded.attendant_id,
+      `insert into route_days (school_id, route_id, date, vehicle_id, driver_id, attendant_id, delay_minutes, is_cancelled, note, direction) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (route_id, date, direction) do update set vehicle_id = excluded.vehicle_id, driver_id = excluded.driver_id, attendant_id = excluded.attendant_id,
          delay_minutes = excluded.delay_minutes, is_cancelled = excluded.is_cancelled, note = excluded.note`,
-      [schoolId, routeId, d.date, d.vehicleId, d.driverId, d.attendantId, d.delayMinutes, d.isCancelled, d.note],
+      [schoolId, routeId, d.date, d.vehicleId, d.driverId, d.attendantId, d.delayMinutes, d.isCancelled, d.note, way],
     )
   }
-  removeDay(q: Tx, routeId: string, day: string) {
-    return q.one('delete from route_days where route_id = $1 and date = $2 returning date', [routeId, day])
+  async removeDay(q: Tx, routeId: string, day: string, ways: string[]) {
+    return (await q.rows('delete from route_days where route_id = $1 and date = $2 and direction = any($3) returning direction', [routeId, day, ways])).length > 0
   }
-  /** Parents of everyone riding a route on a day, each once. */
-  async parents(q: Tx, routeId: string, day: string) {
+  /** Parents of everyone riding these trips on a day, each once. */
+  async parents(q: Tx, routeId: string, day: string, ways: string[]) {
     return (await q.rows<{ user_id: string }>(
-      `select distinct g.user_id from riders r join stops s on s.id = r.stop_id join guardian_students l on l.student_id = r.student_id join guardians g on g.id = l.guardian_id where s.route_id = $1 and ${RIDES('r', '$2::date')}`,
-      [routeId, day],
+      `select distinct g.user_id from rides r join stops s on s.id = r.stop_id join guardian_students l on l.student_id = r.student_id join guardians g on g.id = l.guardian_id where s.route_id = $1 and r.direction = any($3) and ${RIDES('r', '$2::date')}`,
+      [routeId, day, ways],
     )).map((r) => r.user_id)
   }
 }
@@ -177,7 +199,10 @@ export class TransportService {
   constructor(private db: Db, private repo: TransportRepository, private students: StudentsRepository, private fees: FeesService) {}
 
   overview(ctx: SchoolCtx) {
-    return this.db.tx(ctx, async (q) => ({ routes: await this.repo.routes(q), vehicles: await this.repo.vehicles(q), crew: await this.repo.crew(q) }))
+    return this.db.tx(ctx, async (q) => ({ routes: await this.repo.routes(q), vehicles: await this.repo.vehicles(q), crew: await this.repo.crew(q), stops: await this.repo.allStops(q), days: await this.repo.days(q, null) }))
+  }
+  riders(ctx: SchoolCtx) {
+    return this.db.tx(ctx, (q) => this.repo.riders(q))
   }
   route(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => ({ ...(await this.findRoute(q, id)), list: await this.repo.stops(q, id), days: await this.repo.days(q, id), vehicles: await this.repo.vehicles(q), crew: await this.repo.crew(q) }))
@@ -200,7 +225,7 @@ export class TransportService {
       if (id) await this.repo.updateVehicle(q, id, v)
       const saved = id ?? (await this.repo.addVehicle(q, ctx.schoolId, v))
       const now = (await this.repo.vehicles(q)).find((x) => x.id === saved)!
-      await audit(q, ctx, id ? 'changed' : 'added', 'bus', saved, old ? { name: old.name, plate: old.plate, seats: old.capacity } : null, { name: v.name, plate: v.plate, seats: v.capacity, driver: now.driver, attendant: now.attendant })
+      await audit(q, ctx, id ? 'changed' : 'added', 'bus', saved, old ? { name: old.name, plate: old.plate, seats: old.capacity } : null, { name: v.name, plate: v.plate, seats: v.capacity, driver: now.driver, attendant: now.attendant, insuranceUntil: v.insuranceUntil, fitnessUntil: v.fitnessUntil, pollutionUntil: v.pollutionUntil })
       return { id: saved }
     })
   }
@@ -303,13 +328,14 @@ export class TransportService {
       if (s.exited_on) throw new AppError(409, 'HAS_LEFT', `${s.name} has left the school.`)
       if (!s.batch_id) throw new AppError(409, 'NO_SECTION', `Give ${s.name} a section first. Bus fees are charged with the section’s year.`)
       const stop = b.stopId ? await this.findStop(q, b.stopId) : null
+      const home = stop && b.mode === 'both' && b.dropStopId && b.dropStopId !== b.stopId ? await this.findStop(q, b.dropStopId) : null
       const old = await this.repo.ride(q, studentId)
       if (!stop && !old) throw new AppError(409, 'NO_BUS', `${s.name} does not use the bus.`)
       if (b.from < s.joined_on) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { from: `Choose ${s.joined_on} or later.` })
       await this.repo.endRide(q, studentId, b.from)
-      if (stop) await this.repo.addRide(q, ctx.schoolId, studentId, stop.id, b.mode, b.from)
+      if (stop) await this.repo.addRide(q, ctx.schoolId, studentId, stop.id, home?.id ?? null, b.mode, b.from)
       await this.fees.syncStudents(q, [studentId], b.from)
-      await audit(q, ctx, stop ? 'changed' : 'ended', 'bus use', studentId, old ? { name: s.name, route: old.route, stop: old.stop, mode: old.mode } : { name: s.name }, stop ? { route: stop.route, stop: stop.name, mode: b.mode, from: b.from } : { from: b.from })
+      await audit(q, ctx, stop ? 'changed' : 'ended', 'bus use', studentId, old ? { name: s.name, route: old.route, stop: old.stop, mode: old.mode } : { name: s.name }, stop ? { route: stop.route, stop: stop.name, ...(home && { homeRoute: home.route, homeStop: home.name }), mode: b.mode, from: b.from } : { from: b.from })
     })
   }
 
@@ -321,18 +347,19 @@ export class TransportService {
       await this.checkCrew(q, d.driverId, d.attendantId)
       const bus = d.vehicleId ? await this.repo.vehicle(q, d.vehicleId) : null
       if (d.vehicleId && !bus) throw notFound('bus')
-      await this.repo.setDay(q, ctx.schoolId, routeId, d)
+      const ways = waysOf(d.trip)
+      for (const way of ways) await this.repo.setDay(q, ctx.schoolId, routeId, way, d)
       const news = d.isCancelled ? 'No bus' : [d.delayMinutes && `About ${d.delayMinutes} minutes late`, bus && `Another bus: ${bus.name}${bus.plate && `, ${bus.plate}`}`, !bus && (d.driverId || d.attendantId) && 'Different staff on the bus'].filter(Boolean).join('. ')
-      await notify(q, ctx.schoolId, await this.repo.parents(q, routeId, d.date), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')
-      await audit(q, ctx, 'changed for one day', 'route', routeId, null, { name: r.name, date: d.date, change: news, note: d.note })
+      await notify(q, ctx.schoolId, await this.repo.parents(q, routeId, d.date, ways), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')
+      await audit(q, ctx, 'changed for one day', 'route', routeId, null, { name: r.name, date: d.date, trip: d.trip, change: news, note: d.note })
     })
   }
-  removeDay(ctx: SchoolCtx, routeId: string, day: string) {
+  removeDay(ctx: SchoolCtx, routeId: string, day: string, t: z.infer<typeof trip>) {
     return this.db.tx(ctx, async (q) => {
       const r = await this.findRoute(q, routeId)
-      if (!(await this.repo.removeDay(q, routeId, day))) throw notFound('change')
-      await notify(q, ctx.schoolId, await this.repo.parents(q, routeId, day), 'bus_change', randomUUID(), `${r.name}, ${nice(day)}: back to normal.`, '/my/bus')
-      await audit(q, ctx, 'back to normal', 'route', routeId, null, { name: r.name, date: day })
+      if (!(await this.repo.removeDay(q, routeId, day, waysOf(t)))) throw notFound('change')
+      await notify(q, ctx.schoolId, await this.repo.parents(q, routeId, day, waysOf(t)), 'bus_change', randomUUID(), `${r.name}, ${nice(day)}${only(t)}: back to normal.`, '/my/bus')
+      await audit(q, ctx, 'back to normal', 'route', routeId, null, { name: r.name, date: day, trip: t })
     })
   }
 }
@@ -343,6 +370,10 @@ export class TransportController {
   @Get() @Needs('transport', 'view')
   overview(@Who() ctx: SchoolCtx) {
     return this.service.overview(ctx)
+  }
+  @Get('riders') @Needs('transport', 'view')
+  riders(@Who() ctx: SchoolCtx) {
+    return this.service.riders(ctx)
   }
   @Get('students') @Needs('transport', 'edit')
   students(@Who() ctx: SchoolCtx, @Query(new Valid(Find)) f: z.infer<typeof Find>) {
@@ -393,8 +424,8 @@ export class TransportController {
     await this.service.setDay(ctx, routeId, d)
   }
   @Delete('routes/:id/day/:date') @HttpCode(204) @Needs('transport', 'edit')
-  async removeDay(@Who() ctx: SchoolCtx, @Param('id') routeId: string, @Param('date', new Valid(date)) day: string) {
-    await this.service.removeDay(ctx, routeId, day)
+  async removeDay(@Who() ctx: SchoolCtx, @Param('id') routeId: string, @Param('date', new Valid(date)) day: string, @Query(new Valid(OneTrip)) t: z.infer<typeof OneTrip>) {
+    await this.service.removeDay(ctx, routeId, day, t.trip)
   }
   @Put('stops/:id') @HttpCode(204) @Needs('transport', 'edit')
   async updateStop(@Who() ctx: SchoolCtx, @Param('id') stopId: string, @Body(new Valid(Stop)) s: StopInput) {

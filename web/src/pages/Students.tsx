@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { pageNumbers } from '../pager'
-import { Page, Problem, useFirst, useLoad, useMe } from '../ui'
+import { Page, Split, useLoad, useMe } from '../ui'
 import { Student } from './Student'
 
 /** Sections of this year. With `next`, also those of a year that has not started, for early admissions. */
@@ -48,30 +48,24 @@ export function Students() {
   // Another student opens on their details, not on the diary.
   const kept = new URLSearchParams([...params].filter(([k]) => k !== 'diary'))
   const query = kept.size ? `?${kept}` : ''
-  useFirst(!id && data?.rows[0] && `/students/${data.rows[0].id}${query}`)
+  const again = () => { void reload(); void waiting.reload() }
   return (
     <Page title="Students" note={data && `${data.total} ${data.total === 1 ? 'student' : 'students'}${review ? ' with details to review' : ''}`} action={
       <div className="actions">
         <a className="button" href="/api/students/export" download><Download />Download list</a>
         {me.access.students !== 'view' && <Link className="button main" to="/admissions"><UserPlus />Admit student</Link>}
       </div>}>
-      <div className={id ? 'diary chosen' : 'diary'}>
-        <div className="people">
-          <div className="filters">
-            <input type="search" aria-label="Find by name, admission number or phone" placeholder="Name, number or phone" value={find} onChange={(e) => { setFind(e.target.value); setPage(1) }} />
-            {sections.length > 0 && <select aria-label="Section" value={batch} onChange={(e) => filter('batch', e.target.value)}><option value="">All sections</option>{sections.map((b) => <option key={b.id} value={b.id}>{b.standard} {b.name}</option>)}</select>}
-          </div>
-          {(waiting.data?.total > 0 || review) && <button className="waiting" aria-pressed={review} onClick={() => filter('state', review ? '' : 'review')}>{review ? 'Show everyone' : 'Details to review'}{!review && <b>{waiting.data.total}</b>}</button>}
-          <Problem error={error} />
-          {!data && !error && <p className="wait">Loading…</p>}
-          {data && !data.rows.length && <p className="faint">{review ? 'No details from parents are waiting.' : words || batch ? 'Nobody matches. Try a shorter name or all sections.' : 'No students yet. Admit one, or paste a whole class at once.'}</p>}
-          {data?.rows.map((s: any) => <Link key={s.id} to={`/students/${s.id}${query}`} className={s.id === id ? 'on' : ''} aria-current={s.id === id ? 'page' : undefined}><b>{s.name}</b>{edits && s.review && <em className="mark">Review</em>}<small>{s.section ?? 'No section'}</small></Link>)}
-          {data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}
-        </div>
-        <div>
-          {id ? <><Link className="back" to={`/students${query}`}>All students</Link><Student key={id} id={id} onChange={() => { void reload(); void waiting.reload() }} /></> : <p className="empty">Select a student to see their details, fees and messages.</p>}
-        </div>
-      </div>
+      <Split id={id} base="/students" query={query} all="All students" rows={data?.rows} error={error} reload={again}
+        filters={<>
+          <input type="search" aria-label="Find by name, admission number or phone" placeholder="Name, number or phone" value={find} onChange={(e) => { setFind(e.target.value); setPage(1) }} />
+          {sections.length > 0 && <select aria-label="Section" value={batch} onChange={(e) => filter('batch', e.target.value)}><option value="">All sections</option>{sections.map((b) => <option key={b.id} value={b.id}>{b.standard} {b.name}</option>)}</select>}
+        </>}
+        above={(waiting.data?.total > 0 || review) && <button className="waiting" aria-pressed={review} onClick={() => filter('state', review ? '' : 'review')}>{review ? 'Show everyone' : 'Details to review'}{!review && <b>{waiting.data.total}</b>}</button>}
+        empty={review ? 'No details from parents are waiting.' : words || batch ? 'Nobody matches. Try a shorter name or all sections.' : 'No students yet. Admit one, or paste a whole class at once.'}
+        item={(s: any) => ({ title: s.name, note: s.section ?? 'No section', mark: edits && s.review && 'Review' })}
+        more={data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}>
+        <Student id={id!} />
+      </Split>
     </Page>
   )
 }

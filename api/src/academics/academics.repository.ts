@@ -34,7 +34,7 @@ export class AcademicsRepository {
     return q.rows('select id, name from courses order by position, name')
   }
   standards(q: Tx) {
-    return q.rows('select id, course_id, name from standards order by position, name')
+    return q.rows('select id, course_id, name, other_names from standards order by position, name')
   }
   subjects(q: Tx) {
     return q.rows('select id, standard_id, name, is_elective from subjects order by position, name')
@@ -54,16 +54,19 @@ export class AcademicsRepository {
       )
     return q.rows(`delete from ${part} where id = $1`, [id])
   }
+  setOtherNames(q: Tx, id: string, names: string) {
+    return q.rows('update standards set other_names = $2 where id = $1', [id, names])
+  }
   setElective(q: Tx, id: string, on: boolean) {
     return q.rows('update subjects set is_elective = $2 where id = $1', [id, on])
   }
   async addCourse(q: Tx, schoolId: string, name: string) {
     return (await q.one<{ id: string }>('insert into courses (school_id, name, position) select $1, $2, coalesce(max(position) + 1, 0) from courses returning id', [schoolId, name]))!.id
   }
-  async addStandard(q: Tx, schoolId: string, courseId: string, name: string) {
+  async addStandard(q: Tx, schoolId: string, courseId: string, name: string, otherNames: string) {
     return (await q.one<{ id: string }>(
-      'insert into standards (school_id, course_id, name, position) select $1, $2, $3, coalesce(max(position) + 1, 0) from standards where course_id = $2 returning id',
-      [schoolId, courseId, name],
+      'insert into standards (school_id, course_id, name, other_names, position) select $1, $2, $3, $4, coalesce(max(position) + 1, 0) from standards where course_id = $2 returning id',
+      [schoolId, courseId, name, otherNames],
     ))!.id
   }
   /** Sections that are still running get the new subject too. */
@@ -83,7 +86,7 @@ export class AcademicsRepository {
   /** With `staffId`, only the sections that person teaches. */
   batches(q: Tx, staffId: string | null) {
     return q.rows(
-      `select b.id, b.name, b.standard_id, t.name as standard, c.name as course, b.year_id, y.name as year, y.status, b.class_teacher_id,
+      `select b.id, b.name, b.standard_id, t.name as standard, t.other_names, c.name as course, b.year_id, y.name as year, y.status, b.class_teacher_id,
               trim(s.first_name || ' ' || s.last_name) as class_teacher,
               (select count(*)::int from enrolments e where e.batch_id = b.id and e.to_date is null) as students,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id) as subjects,

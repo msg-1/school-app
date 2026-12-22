@@ -27,18 +27,19 @@ const NAME = (t: string) => `trim(${t}.first_name || ' ' || ${t}.last_name)`
 
 @Injectable()
 export class TripsRepository {
-  /** Each route with the bus and crew of today, after any change for the day. */
+  /** Each route twice, for the morning and the evening, with its bus and crew of today after any change. */
   today(q: Tx, routeId: string | null = null) {
     return q.rows(
-      `select r.id, r.name, r.morning_at, r.evening_at, v.name as vehicle, v.plate, d.delay_minutes, coalesce(d.is_cancelled, false) as is_cancelled, coalesce(d.note, '') as note,
-         c.driver_id, c.attendant_id, ${NAME('p')} as driver, u.phone as driver_phone, ${NAME('a')} as attendant,
+      `select r.id, r.name, w.direction, case w.direction when 'morning' then r.morning_at else r.evening_at end as usual, v.name as vehicle, v.plate, v.capacity, coalesce(d.delay_minutes, 0) as delay_minutes, coalesce(d.is_cancelled, false) as is_cancelled,
+         coalesce(d.note, '') as note, c.driver_id, c.attendant_id, ${NAME('p')} as driver, u.phone as driver_phone, ${NAME('a')} as attendant,
          (select count(*)::int from stops s where s.route_id = r.id and not s.is_removed) as stops,
-         coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'direction', t.direction, 'startedAt', t.started_at, 'endedAt', t.ended_at, 'reached', (select count(*) from trip_stops x where x.trip_id = t.id),
-           'last', (select s.name from trip_stops x join stops s on s.id = x.stop_id where x.trip_id = t.id order by x.reached_at desc, x.how = 'passed' limit 1))) from trips t where t.route_id = r.id and t.date = ${TODAY}), '[]') as trips
-       from routes r left join route_days d on d.route_id = r.id and d.date = ${TODAY} left join vehicles v on v.id = coalesce(d.vehicle_id, r.vehicle_id)
+         (select count(*)::int from rides i join stops s on s.id = i.stop_id where s.route_id = r.id and i.direction = w.direction and ${RIDES('i', TODAY)}) as riders,
+         (select jsonb_build_object('id', t.id, 'startedAt', t.started_at, 'endedAt', t.ended_at, 'reached', (select count(*) from trip_stops x where x.trip_id = t.id),
+           'last', (select s.name from trip_stops x join stops s on s.id = x.stop_id where x.trip_id = t.id order by x.reached_at desc, x.how = 'passed' limit 1)) from trips t where t.route_id = r.id and t.date = ${TODAY} and t.direction = w.direction) as trip
+       from routes r cross join (values ('morning'), ('evening')) w (direction) left join route_days d on d.route_id = r.id and d.date = ${TODAY} and d.direction = w.direction left join vehicles v on v.id = coalesce(d.vehicle_id, r.vehicle_id)
        cross join lateral (select coalesce(d.driver_id, v.driver_id) as driver_id, coalesce(d.attendant_id, v.attendant_id) as attendant_id) c
        left join staff p on p.id = c.driver_id left join users u on u.id = p.user_id left join staff a on a.id = c.attendant_id
-       where $1::uuid is null or r.id = $1 order by r.name`,
+       where $1::uuid is null or r.id = $1 order by r.name, w.direction desc`,
       [routeId],
     )
   }
@@ -69,10 +70,10 @@ export class TripsRepository {
     return q.rows(
       `select r.stop_id, c.id, ${NAME('c')} as name, t.name || ' ' || b.name as section, c.phone, exists (select 1 from leave_notices l where l.student_id = c.id and not l.cancelled and $3::date between l.from_date and l.to_date) as on_leave,
          exists (select 1 from trip_missed m where m.trip_id = $2 and m.student_id = c.id) as missed
-       from riders r join stops s on s.id = r.stop_id and s.route_id = $1 join students c on c.id = r.student_id and c.exited_on is null left join enrolments e on e.student_id = c.id and $3::date between e.from_date and coalesce(e.to_date, 'infinity')
+       from rides r join stops s on s.id = r.stop_id and s.route_id = $1 join students c on c.id = r.student_id and c.exited_on is null left join enrolments e on e.student_id = c.id and $3::date between e.from_date and coalesce(e.to_date, 'infinity')
        left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
-       where ${RIDES('r', '$3::date')} and r.mode in ('both', $4) order by lower(c.first_name), lower(c.last_name), c.id`,
-      [routeId, tripId, date, direction === 'morning' ? 'pickup' : 'drop'],
+       where ${RIDES('r', '$3::date')} and r.direction = $4 order by lower(c.first_name), lower(c.last_name), c.id`,
+      [routeId, tripId, date, direction],
     )
   }
   /** Marks a stop. The first good visit also saves its place and its usual time. */
@@ -97,11 +98,11 @@ export class TripsRepository {
   end(q: Tx, id: string) {
     return q.one('update trips set ended_at = now() where id = $1 and ended_at is null returning id', [id])
   }
-  /** The stop a student uses today, or will use from a later day. */
-  ride(q: Tx, studentId: string) {
-    return q.one(
-      `select r.mode, r.from_date, r.stop_id, s.name as stop, s.route_id, s.morning_at, s.evening_at, r.from_date > ${TODAY} as is_later from riders r join stops s on s.id = r.stop_id
-       where r.student_id = $1 and (r.to_date is null or r.to_date >= ${TODAY}) order by r.from_date limit 1`,
+  /** Each way a student rides today, or will ride from a later day, with its stop. */
+  rides(q: Tx, studentId: string) {
+    return q.rows(
+      `select r.direction, r.from_date, r.stop_id, s.name as stop, s.route_id, case r.direction when 'morning' then s.morning_at else s.evening_at end as usual, r.from_date > ${TODAY} as is_later from rides r join stops s on s.id = r.stop_id
+       where r.id = (select id from riders where student_id = $1 and (to_date is null or to_date >= ${TODAY}) order by from_date limit 1) order by r.direction desc`,
       [studentId],
     )
   }
@@ -115,8 +116,8 @@ export class TripsService {
   /** The transport manager plans routes and watches trips. Running one is for its crew, or an admin standing in. */
   private canRun = (ctx: SchoolCtx, r: Row) => ctx.roles.includes('admin') || this.isCrew(ctx, r)
   /** Drivers and attendants see only the bus they are on today. */
-  private async route(q: Tx, ctx: SchoolCtx, id: string, run: boolean) {
-    const [r] = await this.repo.today(q, id)
+  private async route(q: Tx, ctx: SchoolCtx, id: string, direction: Direction, run: boolean) {
+    const r = (await this.repo.today(q, id)).find((x) => x.direction === direction)
     if (!r || (ctx.access.transport === 'own' && !this.isCrew(ctx, r))) throw notFound('route')
     if (run && !this.canRun(ctx, r)) throw new AppError(403, 'NOT_ALLOWED', 'Your role can see trips but not run them.')
     return r
@@ -124,14 +125,16 @@ export class TripsService {
 
   today(ctx: SchoolCtx) {
     return this.db.tx(ctx, async (q) => {
-      const routes = await this.repo.today(q)
-      return routes.filter((r) => ctx.access.transport !== 'own' || this.isCrew(ctx, r)).map(({ driver_id: _, attendant_id: __, ...r }) => ({ ...r, can_run: this.canRun(ctx, { ...r, driver_id: _, attendant_id: __ }) }))
+      const mine = (await this.repo.today(q)).filter((r) => ctx.access.transport !== 'own' || this.isCrew(ctx, r))
+      return [...Map.groupBy(mine, (r) => r.id)].map(([id, list]) => ({
+        id, name: list[0]!.name, stops: list[0]!.stops, ways: list.map((r) => { const { id: _, name: __, stops: ___, driver_id: ____, attendant_id: _____, ...way } = r; return { ...way, can_run: this.canRun(ctx, r) } }),
+      }))
     })
   }
   start(ctx: SchoolCtx, routeId: string, direction: Direction) {
     return this.db.tx(ctx, async (q) => {
-      const r = await this.route(q, ctx, routeId, true)
-      if (r.is_cancelled) throw new AppError(409, 'CANCELLED', 'The office cancelled this bus for today.')
+      const r = await this.route(q, ctx, routeId, direction, true)
+      if (r.is_cancelled) throw new AppError(409, 'CANCELLED', `The office cancelled the ${direction} bus for today.`)
       if (!r.stops) throw new AppError(409, 'NO_STOPS', 'This route has no stops yet.')
       const t = await this.repo.start(q, ctx, r, direction)
       if (t.is_new) {
@@ -151,7 +154,7 @@ export class TripsService {
   private async trip(q: Tx, ctx: SchoolCtx, id: string, run: boolean) {
     const t = await this.repo.trip(q, id)
     if (!t || !t.is_today) throw notFound('trip')
-    await this.route(q, ctx, t.route_id, run)
+    await this.route(q, ctx, t.route_id, t.direction, run)
     if (run && t.ended_at) throw new AppError(409, 'TRIP_OVER', 'This trip has ended.')
     return t
   }
@@ -159,7 +162,7 @@ export class TripsService {
     return this.db.tx(ctx, async (q) => {
       const t = await this.trip(q, ctx, id, false)
       const riders = await this.repo.riders(q, t.route_id, t.direction, id, t.date)
-      const r = await this.route(q, ctx, t.route_id, false)
+      const r = await this.route(q, ctx, t.route_id, t.direction, false)
       const canRun = this.canRun(ctx, r)
       return {
         id, route: t.route, routeId: t.route_id, direction: t.direction, vehicle: t.vehicle, startedAt: t.started_at, endedAt: t.ended_at, canRun, isCrew: this.isCrew(ctx, r),
@@ -239,23 +242,20 @@ export class TripsService {
 
   /** What a parent sees: progress by stop, never the bus's place on a map or who else is on it. */
   async forStudent(q: Tx, studentId: string) {
-    const ride = await this.repo.ride(q, studentId)
-    if (!ride) return null
-    const [r] = await this.repo.today(q, ride.route_id)
-    const trips = await Promise.all((['morning', 'evening'] as const).filter((d) => ride.mode === 'both' || (ride.mode === 'pickup') === (d === 'morning')).map(async (direction) => {
-      const row = r!.trips.find((t: Row) => t.direction === direction)
-      const t = row && (await this.repo.trip(q, row.id))
+    const rides = await this.repo.rides(q, studentId)
+    if (!rides.length) return null
+    const showPhone = (await this.settings.values(q)).callDriver === 'yes'
+    const ways = await Promise.all(rides.map(async (ride) => {
+      const r = (await this.repo.today(q, ride.route_id)).find((x) => x.direction === ride.direction)!
+      const t = r.trip && (await this.repo.trip(q, r.trip.id))
       return {
-        direction, usual: ride[`${direction}_at`] as string | null, startedAt: t?.started_at ?? null, endedAt: t?.ended_at ?? null,
-        missed: !!t && (await this.repo.riders(q, ride.route_id, direction, t.id, t.date)).some((x) => x.id === studentId && x.missed),
+        direction: ride.direction as Direction, route: r.name, stop: ride.stop, usual: ride.usual as string | null, vehicle: r.vehicle, plate: r.plate, driver: r.driver, driverPhone: showPhone ? r.driver_phone : null,
+        delayMinutes: r.delay_minutes, isCancelled: r.is_cancelled, note: r.note, startedAt: t?.started_at ?? null, endedAt: t?.ended_at ?? null,
+        missed: !!t && (await this.repo.riders(q, ride.route_id, ride.direction, t.id, t.date)).some((x) => x.id === studentId && x.missed),
         stops: t ? (await this.progress(q, t)).map(({ id, name, reachedAt, eta }) => ({ name, reachedAt, eta, isMine: id === ride.stop_id })) : [],
       }
     }))
-    const showPhone = (await this.settings.values(q)).callDriver === 'yes'
-    return {
-      route: r!.name, stop: ride.stop, mode: ride.mode, from: ride.is_later ? ride.from_date : null, vehicle: r!.vehicle, plate: r!.plate, driver: r!.driver, driverPhone: showPhone ? r!.driver_phone : null,
-      delayMinutes: r!.delay_minutes ?? 0, isCancelled: r!.is_cancelled, note: r!.note, trips,
-    }
+    return { from: rides[0]!.is_later ? rides[0]!.from_date : null, ways }
   }
 }
 

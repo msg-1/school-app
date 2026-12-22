@@ -30,15 +30,15 @@ export class TimetableRepository {
   updatePeriod(q: Tx, p: PeriodInput) {
     return q.rows('update periods set name = $2, starts_at = $3, ends_at = $4, is_break = $5 where id = $1 returning id', [p.id, p.name, p.startsAt, p.endsAt, p.isBreak])
   }
-  addPeriod(q: Tx, schoolId: string, p: PeriodInput) {
-    return q.rows('insert into periods (school_id, name, starts_at, ends_at, is_break) values ($1, $2, $3, $4, $5)', [schoolId, p.name, p.startsAt, p.endsAt, p.isBreak])
+  async addPeriod(q: Tx, schoolId: string, p: PeriodInput) {
+    return (await q.one<{ id: string }>('insert into periods (school_id, name, starts_at, ends_at, is_break) values ($1, $2, $3, $4, $5) returning id', [schoolId, p.name, p.startsAt, p.endsAt, p.isBreak]))!.id
   }
   clearBreaks(q: Tx) {
     return q.rows('delete from timetable_slots s using periods p where p.id = s.period_id and p.is_break')
   }
   batches(q: Tx) {
     return q.rows(
-      `select b.id, t.name || ' ' || b.name as section, coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'name', j.name, 'teacher', trim(s.first_name || ' ' || s.last_name)) order by j.position) filter (where j.id is not null), '[]') as subjects
+      `select b.id, t.name || ' ' || b.name as section, coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'name', j.name, 'teacher_id', x.teacher_id, 'teacher', trim(s.first_name || ' ' || s.last_name)) order by j.position) filter (where j.id is not null), '[]') as subjects
        from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id join academic_years y on y.id = b.year_id and y.status = 'current'
        left join batch_subjects x on x.batch_id = b.id left join subjects j on j.id = x.subject_id left join staff s on s.id = x.teacher_id
        group by b.id, t.name, t.position, c.position order by c.position, t.position, b.name`,
@@ -86,6 +86,7 @@ export class TimetableService {
       return { ...(await this.week(q)), slots, mine: ctx.staffId, batches: own ? [] : await this.repo.batches(q), clashes: own ? [] : findClashes(slots) }
     })
   }
+  /** Gives back the id of each period, in the order sent, so that new ones can be filled at once. */
   savePeriods(ctx: SchoolCtx, list: PeriodInput[]) {
     const sorted = list.toSorted((a, b) => a.startsAt.localeCompare(b.startsAt))
     for (const [i, p] of sorted.entries()) {
@@ -96,12 +97,14 @@ export class TimetableService {
     return this.db.tx(ctx, async (q) => {
       const old = await this.repo.periods(q)
       await this.repo.removePeriodsExcept(q, sorted.flatMap((p) => p.id ?? []))
+      const ids = new Map<PeriodInput, string>()
       for (const p of sorted)
-        if (!p.id) await this.repo.addPeriod(q, ctx.schoolId, p)
+        if (!p.id) ids.set(p, await this.repo.addPeriod(q, ctx.schoolId, p))
         else if (!(await this.repo.updatePeriod(q, p)).length) throw new AppError(409, 'LIST_CHANGED', 'Someone else changed the periods. Refresh the page.')
       await this.repo.clearBreaks(q)
       const show = (l: Row[]) => l.map((p) => `${p.name} ${p.starts_at ?? p.startsAt} to ${p.ends_at ?? p.endsAt}`)
       await audit(q, ctx, 'changed', 'periods', ctx.schoolId, { periods: show(old) }, { periods: show(sorted) })
+      return { ids: list.map((p) => p.id ?? ids.get(p)!) }
     })
   }
   /** Replaces whole days, for every section. Clashes are allowed and reported, because some are on purpose, such as games. */
@@ -125,9 +128,9 @@ export class TimetableController {
   get(@Who() ctx: SchoolCtx) {
     return this.service.get(ctx)
   }
-  @Put('periods') @HttpCode(204) @Needs('timetable', 'edit')
-  async periods(@Who() ctx: SchoolCtx, @Body(new Valid(Periods)) b: z.infer<typeof Periods>) {
-    await this.service.savePeriods(ctx, b.periods)
+  @Put('periods') @Needs('timetable', 'edit')
+  periods(@Who() ctx: SchoolCtx, @Body(new Valid(Periods)) b: z.infer<typeof Periods>) {
+    return this.service.savePeriods(ctx, b.periods)
   }
   @Put('days') @HttpCode(204) @Needs('timetable', 'edit')
   async days(@Who() ctx: SchoolCtx, @Body(new Valid(Days)) b: z.infer<typeof Days>) {

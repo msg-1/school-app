@@ -1,10 +1,14 @@
-import { Plus, X } from 'lucide-react'
+import { Plus, Printer, X } from 'lucide-react'
 import { useState } from 'react'
 import { api, today, WEEKDAYS } from '../api'
-import { Dialog, Page, Problem, Tabs, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { newKey } from '../money'
+import { Page, Problem, SaveBar, Tabs, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Period = { id: string; name: string; starts_at: string; ends_at: string; is_break: boolean }
 type Slot = { batch_id: string; weekday: number; period_id: string; subject_id: string; subject: string; teacher_id: string | null; teacher: string | null; section: string }
+type Subject = { id: string; name: string; teacher_id: string | null; teacher: string | null }
+type Batch = { id: string; section: string; subjects: Subject[] }
+type Table = { weekdays: number[]; periods: Period[]; slots: Slot[]; mine: string; batches: Batch[]; clashes: { teacher: string; weekday: number; periodId: string; sections: string[] }[] }
 
 const Head = ({ periods }: { periods: Period[] }) => periods.map((p) => <th key={p.id} scope="col" className={p.is_break ? 'off' : ''}>{p.name}<small>{p.starts_at} to {p.ends_at}</small></th>)
 
@@ -26,117 +30,138 @@ export function Week({ weekdays, periods, slots, show }: { weekdays: number[]; p
 }
 
 export function Timetable() {
-  const { data: t, error, reload } = useLoad<{ weekdays: number[]; periods: Period[]; slots: Slot[]; mine: string; batches: any[]; clashes: any[] }>('/timetable')
+  const { data: t, error, reload } = useLoad<Table>('/timetable')
   const can = useCan('timetable')
   const { me } = useMe()
   const own = me.access.timetable === 'own'
-  const [view, setView] = useState<'day' | 'section' | 'mine'>(own ? 'mine' : 'day')
-  const [picked, setPicked] = useState<number>()
+  const [view, setView] = useState<'all' | 'section' | 'teacher'>('all')
   const [batch, setBatch] = useState('')
-  const [editing, setEditing] = useState(false)
-  const [periods, setPeriods] = useState(false)
+  const [teacher, setTeacher] = useState('')
+  // A new grid starts from what was saved.
+  const [turn, setTurn] = useState(0)
   if (!t) return <Page title="Timetable"><Problem error={error} />{!error && <p className="wait">Loading…</p>}</Page>
-  const now = new Date(today()).getUTCDay()
-  const weekday = picked ?? (t.weekdays.includes(now) ? now : t.weekdays[0]!)
-  const mine = t.slots.filter((s) => s.teacher_id === t.mine)
-  const section = batch || t.batches[0]?.id
-  const name = (id: string) => t.periods.find((p) => p.id === id)?.name
-  if (!t.periods.length || (!own && !t.batches.length))
-    return (
-      <Page title="Timetable" action={can && <button className="main" onClick={() => setPeriods(true)}>Set up periods</button>}>
-        <div className="empty"><p>{!t.periods.length ? (can ? 'Set up the periods of a school day first, with their times and breaks.' : 'The timetable is not ready yet.') : 'Create sections for this year first.'}</p></div>
-        {periods && <Periods list={t.periods} onClose={() => setPeriods(false)} onDone={() => { setPeriods(false); void reload() }} />}
-      </Page>
-    )
+  if (own) return (
+    <Page title="Timetable" note={`${t.slots.length} ${t.slots.length === 1 ? 'period' : 'periods'} a week`} action={t.slots.length > 0 && <Print />}>
+      <h2>My schedule</h2>
+      {t.slots.length ? <Week {...t} slots={t.slots} show="section" /> : <p className="faint">You have no periods yet.</p>}
+    </Page>
+  )
+  if (!t.batches.length || (!can && !t.periods.length))
+    return <Page title="Timetable"><div className="empty"><p>{t.batches.length ? 'The timetable is not ready yet.' : 'Create sections for this year first.'}</p></div></Page>
+  const teachers = teachersOf(t.batches)
+  const [section, person] = [batch || t.batches[0]!.id, teacher || (teachers.some(([id]) => id === t.mine) ? t.mine : teachers[0]?.[0])]
+  const lessons = t.slots.filter((s) => s.teacher_id === person)
   return (
-    <Page title="Timetable" note={own ? 'The periods you teach.' : undefined} action={can && !editing && <div className="actions"><button onClick={() => setPeriods(true)}>Change periods</button><button className="main" onClick={() => { setView('day'); setEditing(true) }}>Change {WEEKDAYS[weekday]}</button></div>}>
-      {!own && !editing && <Tabs label="View" value={view} onChange={setView} options={[{ value: 'day', label: 'All sections' }, { value: 'section', label: 'One section' }, ...(mine.length ? [{ value: 'mine' as const, label: 'My periods' }] : [])]} />}
-      {t.clashes.length > 0 && (
-        <div className="notice"><b>{t.clashes.length === 1 ? 'A teacher is' : `${t.clashes.length} times a teacher is`} in two sections at once</b>
-          <ul>{t.clashes.slice(0, 8).map((c) => <li key={`${c.weekday}${c.periodId}${c.teacher}`}>{c.teacher}: {WEEKDAYS[c.weekday]}, {name(c.periodId)}, {c.sections.join(' and ')}</li>)}</ul>
-          {t.clashes.length > 8 && <p>And {t.clashes.length - 8} more.</p>}
-        </div>
-      )}
-      {view === 'mine' && <Week {...t} slots={mine} show="section" />}
+    <Page title="Timetable" note={view === 'all' ? (can ? 'Change any box. Nothing is kept until you save.' : undefined) : undefined} action={view !== 'all' && <Print />}>
+      <Tabs label="View" value={view} onChange={setView} options={[{ value: 'all', label: can ? 'All sections (edit)' : 'All sections' }, { value: 'section', label: 'By section' }, { value: 'teacher', label: 'By teacher' }]} />
+      {/* Stays on the page, so that looking at another view does not lose changes. */}
+      <div hidden={view !== 'all'}><Grid key={turn} t={t} can={can} onSaved={async () => { await reload(); setTurn(turn + 1) }} onCancel={() => setTurn(turn + 1)} /></div>
       {view === 'section' && <>
         <div className="filters"><select aria-label="Section" value={section} onChange={(e) => setBatch(e.target.value)}>{t.batches.map((b) => <option key={b.id} value={b.id}>{b.section}</option>)}</select></div>
+        <h2>{t.batches.find((b) => b.id === section)?.section}</h2>
         <Week {...t} slots={t.slots.filter((s) => s.batch_id === section)} show="teacher" />
       </>}
-      {view === 'day' && (editing
-        ? <EditDay key={weekday} t={t} weekday={weekday} onClose={() => setEditing(false)} onDone={async () => { await reload(); setEditing(false) }} />
-        : <>
-          <Tabs label="Day" value={weekday} onChange={setPicked} options={t.weekdays.map((d) => ({ value: d, label: WEEKDAYS[d]! }))} />
-          <div className="scroll sheet week" tabIndex={0} role="region" aria-label={WEEKDAYS[weekday]}>
-            <table><thead><tr><th scope="col">Section</th><Head periods={t.periods} /></tr></thead>
-              <tbody>{t.batches.map((b) => (
-                <tr key={b.id}><th scope="row">{b.section}</th>{t.periods.map((p) => {
-                  const s = t.slots.find((x) => x.batch_id === b.id && x.weekday === weekday && x.period_id === p.id)
-                  return <td key={p.id} className={p.is_break ? 'off' : ''}>{s && <span className="slot">{s.subject}<small>{s.teacher ?? 'No teacher'}</small></span>}</td>
-                })}</tr>
-              ))}</tbody></table>
-          </div>
-        </>)}
-      {periods && <Periods list={t.periods} onClose={() => setPeriods(false)} onDone={() => { setPeriods(false); void reload() }} />}
+      {view === 'teacher' && (person ? <>
+        <div className="filters"><select aria-label="Teacher" value={person} onChange={(e) => setTeacher(e.target.value)}>{teachers.map(([id, name]) => <option key={id} value={id}>{name}{id === t.mine ? ' (you)' : ''}</option>)}</select></div>
+        <h2>{teachers.find(([id]) => id === person)?.[1]}</h2>
+        <p>{lessons.length} {lessons.length === 1 ? 'period' : 'periods'} a week, {t.weekdays.length * t.periods.filter((p) => !p.is_break).length - new Set(lessons.map((s) => `${s.weekday}/${s.period_id}`)).size} free.</p>
+        <Week {...t} slots={lessons} show="section" />
+      </> : <p className="faint">No subject has a teacher yet. Give them in Sections.</p>)}
     </Page>
   )
 }
 
-function EditDay({ t, weekday, onClose, onDone }: { t: any; weekday: number; onClose: () => void; onDone: () => Promise<void> }) {
-  const key = (b: string, p: string) => `${b}/${p}`
-  const [v, set] = useState<Record<string, string>>(Object.fromEntries(t.slots.filter((s: Slot) => s.weekday === weekday).map((s: Slot) => [key(s.batch_id, s.period_id), s.subject_id])))
-  const [also, setAlso] = useState<number[]>([])
-  const s = useSave()
-  const toast = useToast()
-  return <>
-    <h2>{WEEKDAYS[weekday]}</h2>
-    <p className="hint">Teachers come from each section’s subject list. Change them in Sections.</p>
-    <div className="scroll sheet week" tabIndex={0} role="region" aria-label={`Change ${WEEKDAYS[weekday]}`}>
-      <table><thead><tr><th scope="col">Section</th><Head periods={t.periods} /></tr></thead>
-        <tbody>{t.batches.map((b: any) => (
-          <tr key={b.id}><th scope="row">{b.section}</th>{t.periods.map((p: Period) => (
-            <td key={p.id} className={p.is_break ? 'off' : ''}>{!p.is_break && (<>
-              <select aria-label={`${b.section}, ${p.name}`} value={v[key(b.id, p.id)] ?? ''} onChange={(e) => set({ ...v, [key(b.id, p.id)]: e.target.value })}>
-                <option value="" />{b.subjects.map((j: any) => <option key={j.id} value={j.id}>{j.name}</option>)}
-              </select>
-              {v[key(b.id, p.id)] && <small>{b.subjects.find((j: any) => j.id === v[key(b.id, p.id)])?.teacher || 'No teacher'}</small>}
-            </>)}</td>
-          ))}</tr>
-        ))}</tbody></table>
-    </div>
-    <fieldset className="checks after"><legend>Use the same for these days too</legend>
-      {t.weekdays.filter((d: number) => d !== weekday).map((d: number) => <label key={d}><input type="checkbox" checked={also.includes(d)} onChange={(e) => setAlso(e.target.checked ? [...also, d] : also.filter((x) => x !== d))} />{WEEKDAYS[d]}</label>)}
-    </fieldset>
-    {also.length > 0 && <p className="notice">This replaces everything already on {also.map((d) => WEEKDAYS[d]).join(', ')}.</p>}
-    <Problem error={s.error} />
-    <p className="actions"><button onClick={onClose}>Cancel</button><button className="main" disabled={s.busy} onClick={() => s.run(async () => {
-      await api('PUT', '/timetable/days', { weekdays: [weekday, ...also], slots: Object.entries(v).filter(([, x]) => x).map(([k, subjectId]) => { const [batchId, periodId] = k.split('/'); return { batchId, periodId, subjectId } }) })
-      toast('Timetable saved')
-      await onDone()
-    })}>{s.busy ? 'Saving…' : 'Save timetable'}</button></p>
-  </>
-}
+const Print = () => <button onClick={() => window.print()}><Printer />Print</button>
+/** Everyone who teaches some section, by name. */
+const teachersOf = (batches: Batch[]) => [...new Map(batches.flatMap((b) => b.subjects).filter((s) => s.teacher_id).map((s) => [s.teacher_id!, s.teacher!]))].sort((a, b) => a[1].localeCompare(b[1]))
 
-function Periods({ list, onClose, onDone }: { list: Period[]; onClose: () => void; onDone: () => void }) {
-  const [v, set] = useState(list.length ? list.map((p) => ({ id: p.id as string | null, name: p.name, startsAt: p.starts_at, endsAt: p.ends_at, isBreak: p.is_break })) : [{ id: null as string | null, name: 'Period 1', startsAt: '09:00', endsAt: '09:45', isBreak: false }])
+type Draft = { key: string; id: string | null; name: string; startsAt: string; endsAt: string; isBreak: boolean }
+const cell = (d: number, b: string, p: string) => `${d}/${b}/${p}`
+
+/** The whole school for one day: periods across, sections down. Periods, times, breaks and subjects are changed in place and saved together. */
+function Grid({ t, can, onSaved, onCancel }: { t: Table; can: boolean; onSaved: () => Promise<void>; onCancel: () => void }) {
+  const now = new Date(today()).getUTCDay()
+  const [day, setDay] = useState(t.weekdays.includes(now) ? now : t.weekdays[0]!)
+  const [was, setWas] = useState<Draft[]>(() => t.periods.map((p) => ({ key: p.id, id: p.id, name: p.name, startsAt: p.starts_at, endsAt: p.ends_at, isBreak: p.is_break })))
+  const [periods, setPeriods] = useState(was)
+  const [saved] = useState<Record<string, string>>(() => Object.fromEntries(t.slots.map((s) => [cell(s.weekday, s.batch_id, s.period_id), s.subject_id])))
+  const [cells, setCells] = useState(saved)
   const s = useSave()
   const toast = useToast()
-  const change = (i: number, x: Partial<(typeof v)[number]>) => set(v.map((p, j) => (j === i ? { ...p, ...x } : p)))
-  const gone = list.filter((p) => !v.some((x) => x.id === p.id))
+  const change = (key: string, x: Partial<Draft>) => setPeriods(periods.map((p) => (p.key === key ? { ...p, ...x } : p)))
+  const teaching = periods.filter((p) => !p.isBreak)
+  const at = (d: number, b: string, p: string) => cells[cell(d, b, p)] ?? ''
+  const changedOn = (d: number) => t.batches.reduce((n, b) => n + teaching.filter((p) => at(d, b.id, p.key) !== (saved[cell(d, b.id, p.key)] ?? '')).length, 0)
+  const periodChanges = periods.filter((p) => JSON.stringify(p) !== JSON.stringify(was.find((w) => w.key === p.key))).length + was.filter((w) => !periods.some((p) => p.key === w.key)).length
+  const changes = periodChanges + t.weekdays.reduce((n, d) => n + changedOn(d), 0)
+  const subject = (b: Batch, p: string) => b.subjects.find((x) => x.id === at(day, b.id, p))
+  const teachers = teachersOf(t.batches)
+  const lost = was.filter((w) => !periods.some((p) => p.key === w.key && !p.isBreak) && !w.isBreak && Object.keys(saved).some((k) => k.endsWith(`/${w.key}`)))
+  const copy = (to: string) => {
+    const days = to === 'all' ? t.weekdays.filter((d) => d !== day) : [Number(to)]
+    const next = { ...cells }
+    for (const d of days) for (const b of t.batches) for (const p of teaching) next[cell(d, b.id, p.key)] = at(day, b.id, p.key)
+    setCells(next)
+    toast(`Copied to ${days.length > 1 ? 'the other days' : WEEKDAYS[days[0]!]}. Save to keep it.`)
+  }
+  const save = () => s.run(async () => {
+    let ids = periods.map((p) => p.id)
+    if (periodChanges) {
+      ids = (await api<{ ids: string[] }>('PUT', '/timetable/periods', { periods: periods.map(({ key: _, ...p }) => p) })).ids
+      // If a day fails below, trying again must not add the new periods twice.
+      const kept = periods.map((p, i) => ({ ...p, id: ids[i]! }))
+      setPeriods(kept)
+      setWas(kept)
+    }
+    const idOf = new Map(periods.map((p, i) => [p.key, ids[i]!]))
+    for (const d of t.weekdays.filter(changedOn))
+      await api('PUT', '/timetable/days', { weekdays: [d], slots: t.batches.flatMap((b) => teaching.filter((p) => at(d, b.id, p.key)).map((p) => ({ batchId: b.id, periodId: idOf.get(p.key), subjectId: at(d, b.id, p.key) }))) })
+    toast('Timetable saved')
+    await onSaved()
+  })
+  const clashes = t.clashes.filter((c) => c.weekday !== day)
   return (
-    <Dialog title="Periods of a school day" onClose={onClose}>
-      <ul className="periods">{v.map((p, i) => (
-        <li key={p.id ?? `new${i}`}>
-          <input aria-label={`Name of period ${i + 1}`} value={p.name} onChange={(e) => change(i, { name: e.target.value })} />
-          <input type="time" aria-label={`${p.name} starts`} value={p.startsAt} onChange={(e) => change(i, { startsAt: e.target.value })} />
-          <input type="time" aria-label={`${p.name} ends`} value={p.endsAt} onChange={(e) => change(i, { endsAt: e.target.value })} />
-          <label><input type="checkbox" checked={p.isBreak} onChange={(e) => change(i, { isBreak: e.target.checked })} />Break</label>
-          <button className="icon" aria-label={`Remove ${p.name}`} onClick={() => set(v.filter((_, j) => j !== i))}><X /></button>
-        </li>
-      ))}</ul>
-      <button className="add" onClick={() => set([...v, { id: null, name: `Period ${v.filter((p) => !p.isBreak).length + 1}`, startsAt: v.at(-1)?.endsAt ?? '09:00', endsAt: '', isBreak: false }])}><Plus />Add period</button>
-      {gone.length > 0 && <p className="notice">Removing {gone.map((p) => p.name).join(', ')} also clears those lessons from the timetable.</p>}
+    <>
+      <div className="register-bar">
+        <Tabs label="Day" value={day} onChange={setDay} options={t.weekdays.map((d) => ({ value: d, label: `${WEEKDAYS[d]}${can && changedOn(d) ? ' •' : ''}` }))} />
+        {can && teaching.length > 0 && <select aria-label={`Copy ${WEEKDAYS[day]} to`} value="" onChange={(e) => copy(e.target.value)}><option value="">Copy {WEEKDAYS[day]} to…</option><option value="all">All other days</option>{t.weekdays.filter((d) => d !== day).map((d) => <option key={d} value={d}>{WEEKDAYS[d]}</option>)}</select>}
+      </div>
+      {clashes.length > 0 && <p className="hint after">A teacher is also in two sections at once on {[...new Set(clashes.map((c) => WEEKDAYS[c.weekday]))].join(', ')}.</p>}
+      <div className={can ? 'scroll sheet week grid' : 'scroll sheet week'} tabIndex={0} role="region" aria-label={WEEKDAYS[day]}>
+        <table>
+          <thead><tr><th scope="col">Section</th>
+            {can ? periods.map((p, i) => (
+              <th key={p.key} scope="col" className={p.isBreak ? 'off' : ''}>
+                <span className="period"><input aria-label={`Name of period ${i + 1}`} value={p.name} onChange={(e) => change(p.key, { name: e.target.value })} /><button className="icon" aria-label={`Remove ${p.name}`} onClick={() => setPeriods(periods.filter((x) => x.key !== p.key))}><X /></button></span>
+                <input type="time" aria-label={`${p.name} starts`} value={p.startsAt} onChange={(e) => change(p.key, { startsAt: e.target.value })} />
+                <input type="time" aria-label={`${p.name} ends`} value={p.endsAt} onChange={(e) => change(p.key, { endsAt: e.target.value })} />
+                <label><input type="checkbox" checked={p.isBreak} onChange={(e) => change(p.key, { isBreak: e.target.checked })} />Break</label>
+              </th>
+            )) : <Head periods={t.periods} />}
+            {can && <th scope="col"><button onClick={() => setPeriods([...periods, { key: newKey(), id: null, name: `Period ${teaching.length + 1}`, startsAt: periods.at(-1)?.endsAt ?? '09:00', endsAt: '', isBreak: false }])}><Plus />Add period</button></th>}
+          </tr></thead>
+          <tbody>{t.batches.map((b) => (
+            <tr key={b.id}><th scope="row">{b.section}</th>
+              {periods.map((p) => {
+                if (p.isBreak) return <td key={p.key} className="off" />
+                const x = subject(b, p.key)
+                const also = x?.teacher_id ? t.batches.filter((o) => o.id !== b.id && subject(o, p.key)?.teacher_id === x.teacher_id).map((o) => o.section) : []
+                return (
+                  <td key={p.key} className={also.length ? 'clash' : at(day, b.id, p.key) !== (saved[cell(day, b.id, p.key)] ?? '') ? 'changed' : ''}>
+                    {can ? <select aria-label={`${b.section}, ${p.name}`} value={at(day, b.id, p.key)} onChange={(e) => setCells({ ...cells, [cell(day, b.id, p.key)]: e.target.value })}><option value="">Free</option>{b.subjects.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}</select> : x && <span className="slot">{x.name}</span>}
+                    {x && <small>{x.teacher || 'No teacher'}</small>}{also.length > 0 && <small className="bad">Also in {also.join(', ')}</small>}
+                  </td>
+                )
+              })}{can && <td />}</tr>
+          ))}</tbody>
+          {teaching.length > 0 && <tfoot><tr><th scope="row">Free teachers</th>{periods.map((p) => <td key={p.key} className={p.isBreak ? 'off' : ''}>{!p.isBreak && <small>{teachers.filter(([id]) => !t.batches.some((b) => subject(b, p.key)?.teacher_id === id)).map(([, name]) => name).join(', ') || 'Nobody'}</small>}</td>)}{can && <td />}</tr></tfoot>}
+        </table>
+      </div>
+      {!periods.length && <p className="notice">Add the periods of a school day first, with their times and breaks.</p>}
+      {can && <p className="hint after">Teachers come from each section’s subjects. Change them in Sections. A red box means that the teacher is in two sections at once. You can still save.</p>}
+      {lost.length > 0 && <p className="notice">{lost.map((p) => p.name).join(', ')} will also lose {lost.length === 1 ? 'its' : 'their'} subjects on every day.</p>}
       <Problem error={s.error} />
-      <footer><button className="main" disabled={s.busy} onClick={() => s.run(async () => { await api('PUT', '/timetable/periods', { periods: v }); toast('Periods saved'); onDone() })}>Save periods</button></footer>
-    </Dialog>
+      {can && changes > 0 && <SaveBar changes={changes} busy={s.busy} onSave={save} onCancel={onCancel} />}
+    </>
   )
 }

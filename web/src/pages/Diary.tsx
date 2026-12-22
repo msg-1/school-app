@@ -53,7 +53,7 @@ export function Chat({ title, note, mine, path, button, ask, placeholder, onBack
         <Problem error={s.error} />
         <textarea aria-label={placeholder} placeholder={placeholder} rows={2} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
         <button className="main" aria-label={button} disabled={s.busy || !body.trim()}><SendHorizontal /><span>{s.busy ? 'Sending…' : button}</span></button>
-        <small>Messages cannot be changed or deleted after sending.</small>
+        <small>{ask ? 'Parents read this and reply to you in private. ' : ''}Messages cannot be changed or deleted after sending.</small>
       </form>
       {asking && <Confirm title={`${button}?`} action={button} danger={false} onClose={() => setAsking(false)} onYes={post}>{ask}</Confirm>}
     </div>
@@ -94,22 +94,22 @@ export function Diary() {
   useEffect(() => { if (chosen) document.title = `Diary: ${title ?? ''}` }, [title, chosen])
   const link = (to: string, on: boolean, words: React.ReactNode) => <NavLink key={to} to={`/diary?${to}`} className={on ? 'on' : ''} aria-current={on ? 'page' : false}>{words}</NavLink>
   return (
-    <Page title="Diary" note="Notes for parents, and their replies.">
+    <Page title="Diary" note="Announcements go to many parents. Conversations are private, with one parent.">
       <Problem error={error} />
       {data && (
         <div className={chosen ? 'diary chosen' : 'diary'}>
           <div className="people">
-            <h2>Write to</h2>
+            <h2>Announcements</h2>
             {all && link('school', params.has('school'), <b>Whole school</b>)}
             {data.sections.map((b: any) => link(`batch=${b.id}`, batch === b.id, b.section))}
-            <h2>Conversations</h2>
+            <h2>Private conversations</h2>
             {!data.conversations.length && <p className="faint">To write to one parent, open the student and choose Diary.</p>}
             {data.conversations.map((c: any) => link(`student=${c.id}`, student === c.id, <><b>{c.name}</b> <small>{c.section}</small><small className="last">{c.from_parent ? 'Parent: ' : ''}{c.body}</small></>))}
           </div>
           <div>
             {chosen ? <>
               <NavLink className="back" to="/diary">All conversations</NavLink>
-              {title && <Conversation student={student} batch={batch} title={title} note={student ? 'Parent' : batch ? 'Every parent in this section reads it' : 'Every parent reads it'} onSent={() => void reload()} />}
+              {title && <Conversation student={student} batch={batch} title={title} note={student ? 'Private: only this parent and the school can read it' : `Announcements. Every parent ${batch ? 'here' : 'in the school'} reads them`} onSent={() => void reload()} />}
             </> : <p className="empty">Choose who to write to.</p>}
           </div>
         </div>

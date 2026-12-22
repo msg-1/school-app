@@ -97,8 +97,9 @@ function Leave({ child, list, reload }: { child: string; list: any[]; reload: ()
 }
 
 export function ChildDiary() {
+  const { me } = useMe()
   const { child, picker } = useChild()
-  return <Page title="Diary" note={child.name}>{picker}<Chat key={child.id} title="School" note={child.section ?? undefined} mine="parent" path={`/my/${child.id}/diary`} placeholder="Write to the class teacher" button="Send to school" send={(body) => api('POST', `/my/${child.id}/diary`, { body })} /></Page>
+  return <Page title="Diary" note={child.name}>{picker}<Chat key={child.id} title={me.school!.name} note="What you write is private, between you and the school" mine="parent" path={`/my/${child.id}/diary`} placeholder="Write to the class teacher" button="Send to school" send={(body) => api('POST', `/my/${child.id}/diary`, { body })} /></Page>
 }
 
 export function ChildTimetable() {

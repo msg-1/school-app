@@ -14,6 +14,7 @@ import { SettingsService } from '../settings/settings.service.js'
 
 const month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month.')
 const Month = z.object({ month })
+const Find = z.object({ find: z.string().trim().max(60).default(''), page: z.coerce.number().int().min(1).max(10_000).default(1) })
 const common = { amountPaise: paise, mode: z.enum(MODES, 'Choose how it was paid.'), paidOn: date, note: optionalText(200), requestKey: z.uuid() }
 const Expense = z.object({ ...common, category: text('what it was for', 60), paidTo: text('who was paid', 100) })
 const Salary = z.object({ ...common, staffId: id, month })
@@ -32,6 +33,24 @@ const LEDGER = `
 export class AccountsRepository {
   async before(q: Tx, day: string | null) {
     return (await q.one<{ total: number }>(`select coalesce(sum(amount), 0)::bigint as total from (${LEDGER}) l where $1::date is null or on_date < $1`, [day]))!.total
+  }
+  /** Everything received and paid out since the school started here. */
+  toDate(q: Tx) {
+    return q.one<{ received: number; expenses: number; salaries: number }>(
+      `select coalesce(sum(amount) filter (where kind = 'payment'), 0)::bigint as received, coalesce(-sum(amount) filter (where kind = 'expense'), 0)::bigint as expenses, coalesce(-sum(amount) filter (where kind = 'salary'), 0)::bigint as salaries from (${LEDGER}) l`,
+    )
+  }
+  /** Fee payments, newest first. Finds by name, admission number or receipt number, as they were on the receipt. */
+  async payments(q: Tx, find: string, page: number, size: number) {
+    const where = `where $1 = '' or p.receipt->'student'->>'name' ilike $2 or p.receipt->'student'->>'admissionNo' ilike $2 or p.receipt_no ilike $2`
+    const params = [find, `%${find.replace(/[\\%_]/g, '\\$&')}%`]
+    const sum = (await q.one<{ total: number; amount: number }>(`select count(*)::int as total, coalesce(sum(p.amount_paise) filter (where p.reversed_on is null), 0)::bigint as amount from payments p ${where}`, params))!
+    const rows = await q.rows(
+      `select p.id, p.student_id, p.receipt_no, p.paid_on, p.amount_paise, p.mode, p.reference, p.reversed_on, p.reverse_reason, p.receipt->'student' as student, p.receipt->'parts' as parts, trim(s.first_name || ' ' || s.last_name) as received_by
+       from payments p left join staff s on s.user_id = p.received_by and s.school_id = p.school_id ${where} order by p.paid_on desc, p.seq desc limit ${size} offset $3`,
+      [...params, (page - 1) * size],
+    )
+    return { ...sum, size, rows }
   }
   entries(q: Tx, from: string, to: string) {
     return q.rows(
@@ -93,14 +112,18 @@ export class AccountsService {
     const opening = start + (await this.repo.before(q, from))
     const entries = await this.repo.entries(q, from, to)
     const sum = (kinds: string[]) => entries.filter((e) => kinds.includes(e.kind)).reduce((n, e) => n + (e.amount as number), 0)
-    const [received, paidOut] = [sum(['payment']), -sum(['expense', 'salary'])]
-    return { month: m, balance: start + (await this.repo.before(q, null)), opening, received, paidOut, closing: opening + received - paidOut, entries, reductions: await this.repo.reductions(q, from, to) }
+    const [received, expenses, salaries] = [sum(['payment']), -sum(['expense']), -sum(['salary'])]
+    const toDate = (await this.repo.toDate(q))!
+    return { month: m, balance: start + toDate.received - toDate.expenses - toDate.salaries, start, toDate, opening, received, expenses, salaries, closing: opening + received - expenses - salaries, entries, reductions: await this.repo.reductions(q, from, to) }
   }
   month(ctx: SchoolCtx, m: string) {
     return this.db.tx(ctx, async (q) => {
       const approver = ctx.access.accounts === 'edit' && (await this.fees.canApprove(q, ctx))
       return { ...(await this.read(q, m)), canApprove: approver }
     })
+  }
+  payments(ctx: SchoolCtx, f: z.infer<typeof Find>) {
+    return this.db.tx(ctx, (q) => this.repo.payments(q, f.find, f.page, 50))
   }
   exportMonth(ctx: SchoolCtx, m: string) {
     return this.db.tx(ctx, async (q) => {
@@ -158,6 +181,10 @@ export class AccountsController {
   @Get('export') @Needs('accounts', 'view') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="accounts.csv"')
   export(@Who() ctx: SchoolCtx, @Query(new Valid(Month)) m: z.infer<typeof Month>) {
     return this.service.exportMonth(ctx, m.month)
+  }
+  @Get('payments') @Needs('accounts', 'view')
+  payments(@Who() ctx: SchoolCtx, @Query(new Valid(Find)) f: z.infer<typeof Find>) {
+    return this.service.payments(ctx, f)
   }
   @Get('salaries') @Needs('accounts', 'view')
   salaries(@Who() ctx: SchoolCtx, @Query(new Valid(Month)) m: z.infer<typeof Month>) {

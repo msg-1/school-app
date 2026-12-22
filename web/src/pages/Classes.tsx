@@ -5,7 +5,7 @@ import { Confirm, Dialog, Form, Page, Problem, Text, useCan, useLoad, useSave, u
 
 type Target =
   | { do: 'add'; what: 'board' | 'class' | 'subject'; path: string; to?: string }
-  | { do: 'change'; what: 'board' | 'class' | 'subject'; path: string; name: string; elective?: boolean }
+  | { do: 'change'; what: 'board' | 'class' | 'subject'; path: string; name: string; elective?: boolean; other?: string }
 
 export function Classes() {
   const { data, error, reload } = useLoad('/structure')
@@ -15,7 +15,7 @@ export function Classes() {
   const left = data?.templates.filter((t: any) => !t.added) ?? []
   const done = () => { setTarget(undefined); setReady(false); void reload() }
   const edit = (what: 'board' | 'class' | 'subject', path: string, x: any) =>
-    can && <button className="icon" aria-label={`Change ${x.name}`} onClick={() => setTarget({ do: 'change', what, path: `/structure/${path}/${x.id}`, name: x.name, elective: x.is_elective })}><Pencil /></button>
+    can && <button className="icon" aria-label={`Change ${x.name}`} onClick={() => setTarget({ do: 'change', what, path: `/structure/${path}/${x.id}`, name: x.name, elective: x.is_elective, other: x.other_names })}><Pencil /></button>
   return (
     <Page title="Classes and subjects" note="Sections, timetables and tests take their subjects from here."
       action={can && <div className="actions">{left.length > 0 && <button onClick={() => setReady(true)}>Add CBSE classes</button>}<button className="main" onClick={() => setTarget({ do: 'add', what: 'board', path: '/structure/courses' })}><Plus />Add board</button></div>}>
@@ -26,7 +26,7 @@ export function Classes() {
           <h2>{c.name}{edit('board', 'courses', c)}</h2>
           {c.classes.map((k: any) => (
             <div key={k.id} className="class">
-              <h3>{k.name}{edit('class', 'classes', k)}</h3>
+              <div><h3>{k.name}{edit('class', 'classes', k)}</h3>{k.other_names && <small>{k.other_names}</small>}</div>
               <ul>
                 {k.subjects.map((x: any) => {
                   const words = <>{x.name}{x.is_elective && <small> Elective</small>}</>
@@ -49,6 +49,7 @@ function Edit({ target, onClose, onDone }: { target: Target; onClose: () => void
   const change = target.do === 'change'
   const [name, setName] = useState(change ? target.name : '')
   const [elective, setElective] = useState(change ? !!target.elective : false)
+  const [other, setOther] = useState((change && target.other) || '')
   const [removing, setRemoving] = useState(false)
   const s = useSave()
   const toast = useToast()
@@ -60,11 +61,12 @@ function Edit({ target, onClose, onDone }: { target: Target; onClose: () => void
     <Dialog title={change ? `Change ${target.what}` : `Add ${target.what}${target.to ? ` to ${target.to}` : ''}`} onClose={onClose}>
       <Form busy={s.busy} error={s.error} save={change ? 'Save changes' : `Add ${target.what}`} extra={change && <button type="button" onClick={() => setRemoving(true)}>Remove</button>}
         onSubmit={() => s.run(async () => {
-          await api(change ? 'PUT' : 'POST', target.path, target.what === 'subject' ? { name, elective } : { name })
+          await api(change ? 'PUT' : 'POST', target.path, target.what === 'subject' ? { name, elective } : target.what === 'class' ? { name, otherNames: other } : { name })
           toast(change ? 'Changes saved' : `${name} added`)
           onDone()
         })}>
         <Text label="Name" value={name} error={s.fields.name} onChange={setName} autoFocus />
+        {target.what === 'class' && <Text label="Other names" value={other} error={s.fields.otherNames} help="What other schools and boards call it, such as Grade 5. Put a comma between names." onChange={setOther} />}
         {target.what === 'subject' && <label className="switch"><input type="checkbox" checked={elective} onChange={(e) => setElective(e.target.checked)} /><span><b>Elective</b><small>Only some students in the class take it.</small></span></label>}
       </Form>
     </Dialog>

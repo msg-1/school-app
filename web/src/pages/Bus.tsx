@@ -1,39 +1,61 @@
 import { Phone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { api, ApiError, clock, clockOf, day, phoneText } from '../api'
-import { Confirm, Page, Problem, useEvery, useLoad, useMe, useSave, useToast } from '../ui'
+import { Beside, Confirm, Facts, Page, Problem, Split, useEvery, useLoad, useMe, useSave, useToast } from '../ui'
 import { useChild } from './Parent'
-import { RIDES } from './Transport'
 
-const WAYS = [['morning', 'Morning'], ['evening', 'Evening']] as const
-const change = (r: any) => (r.is_cancelled ? 'No bus today' : r.delay_minutes ? `About ${r.delay_minutes} minutes late today` : '')
+const change = (r: { is_cancelled: boolean; delay_minutes: number }) => (r.is_cancelled ? 'No bus today' : r.delay_minutes ? `About ${r.delay_minutes} minutes late today` : '')
+const nameOf = (way: string) => (way === 'morning' ? 'Morning' : 'Evening')
+const running = (w: any) => w.trip && !w.trip.endedAt
 
 /** Every bus for the office, and only their own bus for a driver or attendant. */
 export function Buses() {
+  const { id } = useParams()
   const { data, error, reload } = useLoad<any[]>('/trips')
+  const [find, setFind] = useState('')
+  const [show, setShow] = useState('')
   const { me } = useMe()
-  const s = useSave()
-  const go = useNavigate()
   useEvery(reload)
   const mine = me.access.transport === 'own'
+  const r = data?.find((x) => x.id === id) ?? (mine && data?.length === 1 ? data[0] : undefined)
+  const detail = r && <Bus r={r} reload={reload} />
   return (
     <Page title={mine ? 'My bus' : 'Buses today'} note={mine ? 'Choose morning or evening to start.' : 'Where each bus is on its route.'}>
-      <Problem error={s.error ?? error} />
-      {!data && !error && <p className="wait">Loading…</p>}
-      {data && !data.length && <div className="empty"><p>{mine ? 'You are not on a bus today. Ask the office if this is wrong.' : 'No routes yet. Add them in Transport.'}</p></div>}
-      {data?.map((r) => (
-        <section key={r.id}><h2>{r.name}</h2>
-          <p>{[r.vehicle ?? 'No bus yet', r.plate, r.driver && `Driver ${r.driver}`, r.attendant && `Attendant ${r.attendant}`].filter(Boolean).join(', ')}</p>
-          {(change(r) || r.note) && <p className="notice">{[change(r), r.note].filter(Boolean).join('. ')}</p>}
-          <ul className="ways">{WAYS.map(([way, label]) => {
-            const t = r.trips.find((x: any) => x.direction === way)
-            return <li key={way}><span><b>{label}</b><small className="under">{!t ? (r[`${way}_at`] ? `Usually sets out at ${clockOf(r[`${way}_at`])}` : 'Not started') : t.endedAt ? `Ended at ${clock(t.endedAt)}` : `On the way. ${t.last ? `Last stop ${t.last}, ` : ''}${t.reached} of ${r.stops} stops`}</small></span>
-              {t ? <Link className={t.endedAt ? 'button' : 'button main'} to={`/bus/${t.id}`}>{t.endedAt ? 'See trip' : 'Open trip'}</Link>
-                : r.can_run && !r.is_cancelled && <button className={mine ? 'main' : ''} disabled={s.busy || !r.stops} onClick={() => s.run(async () => go(`/bus/${(await api('POST', '/trips', { routeId: r.id, direction: way })).id}`))}>Start {way} trip</button>}</li>
-          })}</ul>
+      {mine && data && data.length < 2 ? <div className="pane"><Problem error={error} />{detail ? <Beside value>{detail}</Beside> : <div className="empty"><p>You are not on a bus today. Ask the office if this is wrong.</p></div>}</div> : (
+        <Split id={id} base="/bus" all="All buses" error={error} reload={reload}
+          rows={data?.filter((x) => `${x.name} ${x.ways.map((w: any) => `${w.vehicle} ${w.driver}`).join(' ')}`.toLowerCase().includes(find.trim().toLowerCase()) && (!show || (show === 'on' ? x.ways.some(running) : !x.ways.some((w: any) => w.trip))))}
+          filters={<><input type="search" aria-label="Find a route, bus or driver" placeholder="Route, bus or driver" value={find} onChange={(e) => setFind(e.target.value)} />
+            <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}><option value="">All buses</option><option value="on">On the way now</option><option value="not">Not started today</option></select></>}
+          empty={data?.length ? 'No bus matches.' : 'No routes yet. Add them in Transport.'}
+          item={(x) => ({ title: x.name, note: x.ways[0].vehicle ?? 'No bus yet', mark: x.ways.some(running) ? 'On the way' : x.ways.every((w: any) => w.is_cancelled) && 'No bus today' })}>
+          {detail}
+        </Split>
+      )}
+    </Page>
+  )
+}
+
+/** One route today: its bus and crew for each way, and the trip once it is opened. */
+function Bus({ r, reload }: { r: any; reload: () => Promise<void> }) {
+  const [params, setParams] = useSearchParams()
+  const { me } = useMe()
+  const s = useSave()
+  const trip = params.get('trip')
+  const open = (id?: string) => setParams((p) => { if (id) p.set('trip', id); else p.delete('trip'); return p })
+  if (trip && r.ways.some((w: any) => w.trip?.id === trip)) return <><button className="quiet" onClick={() => open()}>Back to {r.name}</button><Trip key={trip} id={trip} /></>
+  return (
+    <Page title={r.name} note={`${r.stops} ${r.stops === 1 ? 'stop' : 'stops'}`} action={me.school!.phone && <a className="button" href={`tel:${me.school!.phone}`}><Phone />Call school</a>}>
+      <Problem error={s.error} />
+      <div className="pair ways">{r.ways.map((w: any) => (
+        <section key={w.direction}><h2>{nameOf(w.direction)}</h2>
+          <p className="news">{!w.trip ? (w.usual ? `Usually sets out at ${clockOf(w.usual)}` : 'Not started') : w.trip.endedAt ? `Ended at ${clock(w.trip.endedAt)}` : `On the way. ${w.trip.last ? `Last stop ${w.trip.last}, ` : ''}${w.trip.reached} of ${r.stops} stops`}</p>
+          {(change(w) || w.note) && <p className="notice">{[change(w), w.note].filter(Boolean).join('. ')}</p>}
+          <Facts rows={[['Bus', [w.vehicle ?? 'No bus yet', w.plate].filter(Boolean).join(', ')], ['Driver', w.driver && <>{w.driver}{w.driver_phone && !w.can_run && <> <a href={`tel:${w.driver_phone}`}>{phoneText(w.driver_phone)}</a></>}</>], ['Attendant', w.attendant ?? 'Nobody'], ['Students', `${w.riders}${w.capacity ? ` of ${w.capacity} seats` : ''}`]]} />
+          <p className="actions after">{w.trip ? <button className={w.trip.endedAt ? '' : 'main'} onClick={() => open(w.trip.id)}>{w.trip.endedAt ? 'See trip' : 'Open trip'}</button>
+            : w.can_run && !w.is_cancelled && <button className="main" disabled={s.busy || !r.stops} onClick={() => s.run(async () => { const t = await api('POST', '/trips', { routeId: r.id, direction: w.direction }); await reload(); open(t.id) })}>Start {w.direction} trip</button>}</p>
         </section>
-      ))}
+      ))}</div>
     </Page>
   )
 }
@@ -88,8 +110,7 @@ function useSharing(trip: string, on: boolean, onReached: (names: string[]) => v
 }
 const place = (p: GeolocationPosition) => ({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy })
 
-export function Trip() {
-  const { id } = useParams()
+function Trip({ id }: { id: string }) {
   const { me } = useMe()
   const { data: t, error, reload } = useLoad(`/trips/${id}`)
   const [share, setShare] = useState<boolean>()
@@ -100,7 +121,7 @@ export function Trip() {
   const running = !!t && !t.endedAt && t.canRun
   // An admin looking from the office must not mark stops with the office's place.
   const sharing = running && (share ?? t.isCrew)
-  const { state, now } = useSharing(id!, sharing, (names) => { toast(`Reached ${names.join(' and ')}`); void reload() }, reload)
+  const { state, now } = useSharing(id, sharing, (names) => { toast(`Reached ${names.join(' and ')}`); void reload() }, reload)
   if (!t) return <Page title="Bus trip"><Problem error={error} />{!error && <p className="wait">Loading…</p>}</Page>
   const next = t.stops.findIndex((x: any, i: number) => !x.reachedAt && !t.stops.slice(i).some((y: any) => y.reachedAt))
   const left = t.stops.filter((x: any) => !x.reachedAt).length
@@ -135,39 +156,40 @@ export function ChildBus() {
   useEvery(reload)
   const b = data?.bus
   return (
-    <Page title="My bus" note={child.name}>
+    <Page title="My bus" note={child.name} action={me.school!.phone && <a className="button" href={`tel:${me.school!.phone}`}><Phone />Call school</a>}>
       {picker}<Problem error={error} />
       {!data && !error && <p className="wait">Loading…</p>}
       {data && !b && <div className="empty"><p>{child.name} does not use the school bus. To start, ask the school office.</p></div>}
       {b && <>
         {b.from && <p className="notice">Starts on {day(b.from)}.</p>}
-        {(b.isCancelled || b.delayMinutes > 0 || b.note) && <p className="notice">{[change({ is_cancelled: b.isCancelled, delay_minutes: b.delayMinutes }), b.note].filter(Boolean).join('. ')}</p>}
-        <p>{b.route}, stop <b>{b.stop}</b>. {RIDES[b.mode]}.</p>
-        <p>{[b.vehicle, b.plate, b.driver && `Driver ${b.driver}`].filter(Boolean).join(', ')}</p>
-        <p className="actions after">{b.driverPhone && <a className="button" href={`tel:${b.driverPhone}`}><Phone />Call driver</a>}{me.school!.phone && <a className="button" href={`tel:${me.school!.phone}`}><Phone />Call school</a>}</p>
-        {!b.from && b.trips.map((t: any) => <Way key={t.direction} t={t} stop={b.stop} off={b.isCancelled} />)}
-        <p className="hint after">This page updates by itself. School office: {phoneText(me.school!.phone)}</p>
+        <div className="pair ways">{b.ways.map((w: any) => <Way key={w.direction} w={w} later={!!b.from} />)}</div>
+        <p className="hint after">This page updates by itself.</p>
       </>}
     </Page>
   )
 }
 
-function Way({ t, stop, off }: { t: any; stop: string; off: boolean }) {
-  const mine = t.stops.find((s: any) => s.isMine)
-  const running = t.startedAt && !t.endedAt
-  const last = t.stops.findLast((s: any) => s.reachedAt)
-  const news = off && !t.startedAt ? 'No bus today'
-    : mine?.reachedAt ? `Reached ${stop} at ${clock(mine.reachedAt)}`
-    : running && mine?.eta ? `Reaches ${stop} at about ${clock(mine.eta)}`
+function Way({ w, later }: { w: any; later: boolean }) {
+  const mine = w.stops.find((s: any) => s.isMine)
+  const running = w.startedAt && !w.endedAt
+  const last = w.stops.findLast((s: any) => s.reachedAt)
+  const news = mine?.reachedAt ? `Reached ${w.stop} at ${clock(mine.reachedAt)}`
+    : running && mine?.eta ? `Reaches ${w.stop} at about ${clock(mine.eta)}`
     : running ? 'On the way'
-    : t.endedAt ? `Ended at ${clock(t.endedAt)}`
-    : `Not started${t.usual ? `. Usually at ${stop} at ${clockOf(t.usual)}` : ''}`
+    : w.endedAt ? `Ended at ${clock(w.endedAt)}`
+    : w.isCancelled ? 'No bus today'
+    : `Not started${w.usual ? `. Usually at ${w.stop} at ${clockOf(w.usual)}` : ''}`
+  const notes = [change({ is_cancelled: w.isCancelled, delay_minutes: w.delayMinutes }), w.note].filter(Boolean)
   return (
-    <section><h2>{t.direction === 'morning' ? 'Morning' : 'Evening'}</h2>
-      <p className="news" role="status">{news}</p>
-      {t.missed && <p className="notice">The driver marked that your child did not get on.</p>}
-      {running && <p className="faint">{last ? `Last stop: ${last.name}, ${clock(last.reachedAt)}` : `Started at ${clock(t.startedAt)}`}</p>}
-      {running && <ol className="track">{t.stops.map((s: any, i: number) => <li key={i} className={`${s.reachedAt ? 'done' : ''}${s.isMine ? ' mine' : ''}`}><span>{s.name}{s.isMine && <small className="under">Your stop</small>}</span><span>{s.reachedAt ? clock(s.reachedAt) : s.eta ? `about ${clock(s.eta)}` : ''}</span></li>)}</ol>}
+    <section><h2>{nameOf(w.direction)}</h2>
+      {!later && <p className="news" role="status">{news}</p>}
+      {notes.length > 0 && <p className="notice">{notes.join('. ')}</p>}
+      <p>{w.route}, stop <b>{w.stop}</b>.</p>
+      <p>{[w.vehicle, w.plate, w.driver && `Driver ${w.driver}`].filter(Boolean).join(', ')}</p>
+      {w.driverPhone && <p className="after"><a className="button" href={`tel:${w.driverPhone}`}><Phone />Call driver</a></p>}
+      {w.missed && <p className="notice">The driver marked that your child did not get on.</p>}
+      {running && <p className="faint after">{last ? `Last stop: ${last.name}, ${clock(last.reachedAt)}` : `Started at ${clock(w.startedAt)}`}</p>}
+      {running && <ol className="track">{w.stops.map((s: any, i: number) => <li key={i} className={`${s.reachedAt ? 'done' : ''}${s.isMine ? ' mine' : ''}`}><span>{s.name}{s.isMine && <small className="under">Your stop</small>}</span><span>{s.reachedAt ? clock(s.reachedAt) : s.eta ? `about ${clock(s.eta)}` : ''}</span></li>)}</ol>}
     </section>
   )
 }

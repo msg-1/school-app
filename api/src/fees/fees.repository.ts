@@ -32,16 +32,17 @@ const WANTED = `select e.student_id, b.year_id, b.id as batch_id, e.from_date, n
 /**
  * One charge for each month a student ($1) uses the bus, for every year still open. $2 says how a month begun part-way is charged.
  * When the stop changes during a month, the earlier stop's fee covers that month.
+ * With another stop for the way home, the dearer of the two both-way fees applies.
  */
 const WANTED_BUS = `select distinct on (r.student_id, m.month) r.student_id, m.month, y.id as year_id, p.batch_id, greatest(m.month + 9, r.from_date) as due_on,
     (round(k.price * case when date_trunc('month', r.from_date::timestamp)::date <> m.month then 1
       when $2 = 'half' then case when extract(day from r.from_date) > 15 then 0.5 else 1 end
       when $2 = 'day' then (d.days - extract(day from r.from_date) + 1) / d.days else 1 end / 100) * 100)::bigint as amount_paise
-  from riders r join stops s on s.id = r.stop_id join academic_years y on y.status <> 'passed'
+  from riders r join stops s on s.id = r.stop_id left join stops h on h.id = r.drop_stop_id join academic_years y on y.status <> 'passed'
   join lateral (select min(e.from_date) as since, (array_agg(e.batch_id order by e.from_date desc))[1] as batch_id from enrolments e join batches b on b.id = e.batch_id where e.student_id = r.student_id and b.year_id = y.id) p on p.batch_id is not null
   cross join lateral (select g::date as month from generate_series(date_trunc('month', greatest(r.from_date, y.starts_on, p.since)::timestamp), least(r.to_date, y.ends_on)::timestamp, interval '1 month') g) m
   cross join lateral (select extract(day from m.month + interval '1 month' - interval '1 day') as days) d
-  cross join lateral (select case r.mode when 'both' then s.monthly_paise else s.one_way_paise end as price) k
+  cross join lateral (select case r.mode when 'both' then greatest(s.monthly_paise, h.monthly_paise) else s.one_way_paise end as price) k
   where r.student_id = any($1) order by r.student_id, m.month, r.from_date`
 
 @Injectable()

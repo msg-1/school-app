@@ -56,7 +56,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ### Batches
 
-- Name, class teacher, grade, and current or future year
+- Name, class teacher, and current or future year
+- Class with its level and other names, such as Pre-Primary, LKG, PP1. It decides the subjects, the syllabus, the timetable choices and the next class
 - Fee items, a teacher per subject, electives, student list, change batch, batch diary
 - Bulk admit with name and admission number (G)
 - Year-end promotion and closing (G)
@@ -82,14 +83,19 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ### Timetable and diary
 
-- Grid for all batches with editable periods, times and breaks; drag to reorder (G); copy day
-- Views by batch and by teacher; double-booking warning (G)
-- Whole-school, batch and single-student messages with parent replies
+- One grid per day for all sections. Periods, times, breaks and subjects are edited in the grid and saved together. A day can be copied to others
+- A red box where a teacher is in two sections at once, and a row with the teachers who are free (New)
+- View-only weeks by section and by teacher, ready to print
+- Announcements to the school or a section. Parents read them and cannot write there
+- A private conversation between one family and the school, which either side can start
 - Alerts for absence, fees due and bus delay (New)
 
 ### Fees and accounts
 
-- Current balance; monthly opening, received, paid out and closing
+- Current balance: everything received, less expenses and salaries, up to today
+- Every payment ever received, with search and what each one paid for
+- Monthly opening, received, expenses, salaries and closing
+- Who has been paid for a month, and who has not (New)
 - Receive payment, add expense, pay salary with last month’s attendance shown
 - Tabs for all, received, expenses, salaries and waived
 - Fee structure per batch; student discounts
@@ -104,9 +110,11 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ### Transport
 
-- Routes, ordered stops, monthly and one-way fees, vehicles, capacity, driver and attendant
-- Student stop assignment: both ways, pickup only or drop only, from a start month
-- One-day overrides: substitute bus or crew, delay, cancellation
+- Four tabs: routes with their stops and fees, vehicles, students, and one-day changes
+- Vehicle: capacity, driver, attendant, and when insurance, fitness and pollution papers end (New)
+- Student: both ways, pickup only or drop only, from a start date. The drop stop can differ from the pickup stop, even on another route
+- One-day changes for the morning, the evening or both: substitute bus or crew, delay, cancellation and a reason
+- GPS ready mark once the place of every stop is known
 - Driver screen: choose morning or evening, start trip, call school
 - First run saves each stop’s GPS and time; later runs mark stops automatically (G)
 - On-leave badge, missed student, call parent, end trip (G)
@@ -144,7 +152,9 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Anything that opens something has an underlined name, an arrow or a button border.
 - Choices in a list, such as subject teachers and electives, are kept only when Save is pressed.
 - The diary is a chat that opens in place of the section or student.
-- Students and Sections show a list on the left and the chosen record beside it, in parts that open and close.
+- Every page with records has the same three parts: the menu, the list with search and filters, and the chosen record. Only marks, receipts, report cards and moving to the next year open as a full page, since they need the width or are printed.
+- A form for part of a record opens as one more column on the right. A phone shows one part at a time.
+- A page with unsaved changes asks before it is left.
 - The dashboard shows a quick guide that can be closed, then quick actions for every page the person can use.
 - Attendance marks use a colour and a letter together, so they also read in print and without colour.
 
@@ -168,6 +178,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Adding, moving or deleting a stop clears that route’s timings but keeps saved GPS points.
 - Evening order is the morning order reversed.
 - An override ends by itself after its date.
+- A student with two stops pays the dearer of the two monthly fees.
+- Papers that end within 30 days, or have ended, are marked on the vehicle.
 - Tracking works while the driver keeps the page open and the phone unlocked.
 - Only the next two stops can be marked by the phone, so a bus passing near a later stop does not jump ahead. A stop that was missed shows as passed.
 - The transport manager sets up routes and watches trips. Only the bus’s own crew, or an admin, can run one.
@@ -244,7 +256,7 @@ Every table except schools, users and sessions carries a school ID, and the data
 | Timetable and diary | periods, timetable\_slots, diary\_messages, notifications |
 | Money | fee\_items, fee\_instalments, fee\_item\_students, student\_fees, payments, payment\_allocations, fee\_reductions (discounts and waivers), expenses (and salaries). Reversals are marked on the entry itself |
 | Learning | chapters, questions, tests, test\_questions, submissions, exams, exam\_marks, report\_cards |
-| Transport | vehicles, routes, stops, riders (student, stop, from, to), route\_days (one-day changes), trips, trip\_stops, trip\_missed. Each month of bus use is a row in student\_fees |
+| Transport | vehicles, routes, stops, riders (student, stop, drop stop, from, to), rides (a view with one row for each way), route\_days (one-day changes for each way), trips, trip\_stops, trip\_missed. Each month of bus use is a row in student\_fees |
 | Records | audit\_log, files, import\_jobs, settings, role\_permissions, custom\_fields, custom\_field\_values, message\_templates |
 
 - Money is stored as whole paise, never as decimals.

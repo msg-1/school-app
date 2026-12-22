@@ -41,3 +41,9 @@ export const TEMPLATES: Template[] = [
     classes: same(['Class 11', 'Class 12'], ['English', 'History', 'Political Science', 'Geography?', 'Economics?', 'Psychology?', 'Sociology?', 'Physical Education?']),
   },
 ]
+
+/** Names other boards and states use for the same class. */
+export const OTHER_NAMES: Record<string, string> = {
+  Nursery: 'Pre-Nursery, Balvatika 1', LKG: 'PP1, Lower Kindergarten, Balvatika 2', UKG: 'PP2, Upper Kindergarten, Balvatika 3',
+  ...Object.fromEntries(['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'].map((n, i) => [`Class ${i + 1}`, `Grade ${i + 1}, ${n} Standard`])),
+}

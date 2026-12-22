@@ -2,33 +2,34 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { addDays, api, day, today } from '../api'
-import { Confirm, Dialog, Form, Page, Problem, Register, Select, Tabs, Text, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Dialog, Form, Page, Problem, Select, Side, Split, Tabs, Text, useLoad, useSave, useToast } from '../ui'
 import type { Question } from './Syllabus'
 
 const LETTERS = 'ABCDEF'
 
 export function Tests() {
-  const { data, error } = useLoad('/tests')
+  const { id } = useParams()
+  const { data, error, reload } = useLoad('/tests')
   const [tab, setTab] = useState<'open' | 'over' | 'all'>('open')
   const [find, setFind] = useState('')
-  const go = useNavigate()
   const words = find.trim().toLowerCase()
   const found: any[] | undefined = data?.tests.filter((t: any) => !words || `${t.title} ${t.section} ${t.subject}`.toLowerCase().includes(words))
   const [active, closed] = [found?.filter((t) => !t.is_over), found?.filter((t) => t.is_over)]
   const count = (list?: any[]) => (list ? ` (${list.length})` : '')
   return (
     <Page title="Tests" note="Students take these in the parent app. Scores are worked out at once." action={!!data?.targets.length && <Link className="button main" to="/tests/new"><Plus />New test</Link>}>
-      <div className="filters"><input type="search" aria-label="Find a test, section or subject" placeholder="Find a test, section or subject" value={find} onChange={(e) => setFind(e.target.value)} />
-        <Tabs label="Show" value={tab} onChange={setTab} options={[{ value: 'open', label: `Active${count(active)}` }, { value: 'over', label: `Closed${count(closed)}` }, { value: 'all', label: `All${count(found)}` }]} /></div>
-      <Register heads={['Test', 'Section', 'Subject', 'Last day', 'Handed in']} rows={{ open: active, over: closed, all: found }[tab]} error={error} onOpen={(t: any) => go(`/tests/${t.id}`)}
-        empty={<p>{words ? 'Nothing matches. Try another word or tab.' : data?.tests.length ? (tab === 'open' ? 'No test is active now.' : 'No test has closed yet.') : data?.targets.length ? 'No tests yet. Add questions in Syllabus, then make a test from them.' : 'You have no subjects this year. The office gives each subject a teacher in Sections.'}</p>}>
-        {(t: any) => <><b>{t.title}</b><span>{t.section}</span><span>{t.subject}</span><span>{day(t.last_date)} {t.is_over ? <em className="mark off">Closed</em> : <em className="mark">Active</em>}</span><span>{t.submitted} of {t.students}</span></>}
-      </Register>
+      <Split id={id} base="/tests" all="All tests" rows={{ open: active, over: closed, all: found }[tab]} error={error} reload={reload}
+        filters={<><input type="search" aria-label="Find a test, section or subject" placeholder="Test, section or subject" value={find} onChange={(e) => setFind(e.target.value)} />
+          <Tabs label="Show" value={tab} onChange={setTab} options={[{ value: 'open', label: `Active${count(active)}` }, { value: 'over', label: `Closed${count(closed)}` }, { value: 'all', label: `All${count(found)}` }]} /></>}
+        empty={words ? 'Nothing matches. Try another word or tab.' : data?.tests.length ? (tab === 'open' ? 'No test is active now.' : 'No test has closed yet.') : data?.targets.length ? 'No tests yet. Add questions in Syllabus, then make a test from them.' : 'You have no subjects this year. The office gives each subject a teacher in Sections.'}
+        item={(t: any) => ({ title: t.title, note: `${t.section}, ${t.subject}. ${t.submitted} of ${t.students} handed in`, mark: t.is_over ? 'Closed' : 'Active' })}>
+        {id === 'new' ? <NewTest /> : <TestResults />}
+      </Split>
     </Page>
   )
 }
 
-export function NewTest() {
+function NewTest() {
   const { data, error } = useLoad('/tests')
   const [subjectId, setSubjectId] = useState('')
   const [v, set] = useState({ title: '', lastDate: addDays(today(), 7), batchIds: [] as string[], questionIds: [] as string[] })
@@ -77,7 +78,7 @@ export function NewTest() {
   )
 }
 
-export function TestResults() {
+function TestResults() {
   const { id } = useParams()
   const { data: t, error, reload } = useLoad(`/tests/${id}`)
   const [open, setOpen] = useState<any>()
@@ -130,12 +131,12 @@ function EditTest({ t, onClose, onDone }: { t: any; onClose: () => void; onDone:
   const go = useNavigate()
   if (removing) return <Confirm title="Remove test?" action="Remove test" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/tests/${t.id}`); toast('Test removed'); go('/tests') }}>{t.title} disappears for {t.section}. This works only while nobody has taken it.</Confirm>
   return (
-    <Dialog title="Change test" onClose={onClose}>
+    <Side title="Change test" onClose={onClose}>
       <Form busy={s.busy} error={s.error} save="Save test" extra={<button type="button" onClick={() => setRemoving(true)}>Remove</button>} onSubmit={() => s.run(async () => { await api('PUT', `/tests/${t.id}`, v); toast('Test saved'); onDone() })}>
         <Text label="Name of the test" value={v.title} error={s.fields.title} onChange={(title) => set({ ...v, title })} />
         <Text label="Last day" type="date" min={today()} disabled={t.is_over} value={v.lastDate} error={s.fields.lastDate} help={t.is_over ? 'The answers are already shown, so it cannot be opened again.' : undefined} onChange={(lastDate) => set({ ...v, lastDate })} />
       </Form>
-    </Dialog>
+    </Side>
   )
 }
 
@@ -145,12 +146,12 @@ function FixAnswer({ t, i, onClose, onDone }: { t: any; i: number; onClose: () =
   const s = useSave()
   const toast = useToast()
   return (
-    <Dialog title="Correct the answer" onClose={onClose}>
+    <Side title="Correct the answer" onClose={onClose}>
       <Form busy={s.busy} disabled={answer === x.answer} error={s.error} save="Correct and score again" onSubmit={() => s.run(async () => { await api('PUT', `/tests/${t.id}/answers/${i}`, { answer }); toast('Every score is updated'); onDone() })}>
         <p>{x.body}</p>
         <fieldset className="checks one"><legend>Right answer</legend>{x.options.map((o: string, k: number) => <label key={k}><input type="radio" name="fix" checked={answer === k} onChange={() => setAnswer(k)} />{LETTERS[k]}. {o}</label>)}</fieldset>
         <p className="hint">This changes this test only. Correct the question in Syllabus too.</p>
       </Form>
-    </Dialog>
+    </Side>
   )
 }

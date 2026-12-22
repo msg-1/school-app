@@ -9,13 +9,13 @@ import { Alumni } from './pages/Alumni'
 import { Attendance } from './pages/Attendance'
 import { AttendanceSummary } from './pages/AttendanceSummary'
 import { Audit } from './pages/Audit'
-import { Buses, ChildBus, Trip } from './pages/Bus'
+import { Buses, ChildBus } from './pages/Bus'
 import { ChangePassword, ChooseSchool, Login } from './pages/Login'
 import { ChildReports, ChildTest, ChildTests } from './pages/ChildLearning'
 import { Classes } from './pages/Classes'
 import { Diary } from './pages/Diary'
-import { Exam, Exams } from './pages/Exams'
-import { Fees, SectionFees } from './pages/Fees'
+import { Exams } from './pages/Exams'
+import { Fees } from './pages/Fees'
 import { FeesDue } from './pages/FeesDue'
 import { Guide } from './pages/Guide'
 import { Holidays } from './pages/Holidays'
@@ -34,10 +34,10 @@ import { StaffAttendance } from './pages/StaffAttendance'
 import { Structure } from './pages/Structure'
 import { StudentFees } from './pages/StudentFees'
 import { Students } from './pages/Students'
-import { SubjectSyllabus, Syllabus } from './pages/Syllabus'
-import { NewTest, TestResults, Tests } from './pages/Tests'
+import { Syllabus } from './pages/Syllabus'
+import { Tests } from './pages/Tests'
 import { Timetable } from './pages/Timetable'
-import { RoutePage, Transport } from './pages/Transport'
+import { Transport } from './pages/Transport'
 import { UpdateLink } from './pages/UpdateLink'
 import { MeContext, MenuContext, Problem, ToastArea, useMe } from './ui'
 
@@ -60,27 +60,27 @@ const GROUPS: { label: string; items: Item[] }[] = [
     { to: '/admissions', label: 'Admissions', does: 'Admit one student or a whole class', icon: UserPlus, show: (me) => ['own', 'edit'].includes(me.access.students), page: Admissions },
     { to: '/attendance', label: 'Attendance', does: 'Take attendance and see the month', icon: CalendarCheck, show: can('attendance'), page: Attendance },
     { to: '/attendance-summary', label: 'Attendance summary', does: 'Every section on one day', icon: ScrollText, show: can('attendance'), page: AttendanceSummary },
-    { to: '/tests', label: 'Tests', does: 'Give online tests and see scores', icon: FilePenLine, show: can('tests'), page: Tests },
-    { to: '/exams', label: 'Exams and report cards', does: 'Enter marks and publish report cards', icon: Award, show: can('exams'), page: Exams },
+    { to: '/tests', label: 'Tests', does: 'Give online tests and see scores', icon: FilePenLine, show: can('tests'), page: Tests, at: '/tests/:id?' },
+    { to: '/exams', label: 'Exams and report cards', does: 'Enter marks and publish report cards', icon: Award, show: can('exams'), page: Exams, at: '/exams/:id?' },
     { to: '/diary', label: 'Diary', does: 'Write to parents and read replies', icon: MessageSquare, show: can('diary'), page: Diary },
     { to: '/timetable', label: 'Timetable', does: 'Periods, subjects and teachers for the week', icon: CalendarRange, show: can('timetable'), page: Timetable },
   ] },
   { label: 'Finance and transport', items: [
     { to: '/accounts', label: 'Accounts', does: 'Payments, expenses, salaries and the balance', icon: Banknote, show: can('accounts'), page: Accounts },
-    { to: '/fees-due', label: 'Fees due', does: 'Who is late, and remind them', icon: HandCoins, show: can('fees'), page: FeesDue },
-    { to: '/fees', label: 'Fee structures', does: 'What each section pays, and when', icon: ReceiptIndianRupee, show: can('fees'), page: Fees },
-    { to: '/bus', label: 'My bus', does: 'Start a trip and mark stops', icon: Bus, show: (me) => me.access.transport === 'own', page: Buses },
-    { to: '/bus', label: 'Buses today', does: 'Where each bus is now', icon: Bus, show: canAll('transport'), page: Buses },
-    { to: '/transport', label: 'Transport', does: 'Routes, stops, buses and who uses them', icon: RouteIcon, show: canAll('transport'), page: Transport },
+    { to: '/fees-due', label: 'Fees due', does: 'Who is late, and remind them', icon: HandCoins, show: can('fees'), page: FeesDue, at: '/fees-due/:id?' },
+    { to: '/fees', label: 'Fee structures', does: 'What each section pays, and when', icon: ReceiptIndianRupee, show: can('fees'), page: Fees, at: '/fees/:id?' },
+    { to: '/bus', label: 'My bus', does: 'Start a trip and mark stops', icon: Bus, show: (me) => me.access.transport === 'own', page: Buses, at: '/bus/:id?' },
+    { to: '/bus', label: 'Buses today', does: 'Where each bus is now', icon: Bus, show: canAll('transport'), page: Buses, at: '/bus/:id?' },
+    { to: '/transport', label: 'Transport', does: 'Routes, stops, buses and who uses them', icon: RouteIcon, show: canAll('transport'), page: Transport, at: '/transport/:tab?/:id?' },
   ] },
   { label: 'Staff and alumni', items: [
-    { to: '/staff', label: 'Staff', does: 'Add staff, give roles and reset passwords', icon: Users, show: can('staff'), page: Staff },
+    { to: '/staff', label: 'Staff', does: 'Add staff, give roles and reset passwords', icon: Users, show: can('staff'), page: Staff, at: '/staff/:id?' },
     { to: '/staff-attendance', label: 'Staff attendance', does: 'Mark staff present, absent or on leave', icon: UserCheck, show: can('staff_attendance'), page: StaffAttendance },
-    { to: '/alumni', label: 'Alumni', does: 'Students who have left', icon: GraduationCap, show: canAll('students'), page: Alumni },
+    { to: '/alumni', label: 'Alumni', does: 'Students who have left', icon: GraduationCap, show: canAll('students'), page: Alumni, at: '/alumni/:id?' },
   ] },
   { label: 'Setup and academics', items: [
     { to: '/holidays', label: 'Holidays', does: 'Days the school is closed', icon: CalendarDays, show: can('holidays'), page: Holidays },
-    { to: '/syllabus', label: 'Syllabus', does: 'Chapters and the question bank', icon: BookMarked, show: can('tests'), page: Syllabus },
+    { to: '/syllabus', label: 'Syllabus', does: 'Chapters and the question bank', icon: BookMarked, show: can('tests'), page: Syllabus, at: '/syllabus/:id?' },
     { to: '/structure', label: 'Academic structure', does: 'Boards, classes and sections as one tree', icon: Network, show: can('school'), page: Structure },
     { to: '/classes', label: 'Classes and subjects', does: 'Boards, classes and the subjects they study', icon: BookOpen, show: can('school'), page: Classes },
     { to: '/school', label: 'School details', does: 'Name, address and school years', icon: School, show: can('school'), page: SchoolDetails },
@@ -185,20 +185,13 @@ function Shell() {
       <main>
         <MenuContext value={groups}><Routes>
           {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.at ?? m.to} element={<m.page />} />)}
-          {can('tests')(me) && <Route path="/syllabus/:subject" element={<SubjectSyllabus />} />}
-          {can('tests')(me) && <Route path="/tests/new" element={<NewTest />} />}
-          {can('tests')(me) && <Route path="/tests/:id" element={<TestResults />} />}
-          {can('exams')(me) && <Route path="/exams/:id" element={<Exam />} />}
           {can('exams')(me) && <Route path="/exams/papers/:id" element={<Marks />} />}
           {can('exams')(me) && <Route path="/reports" element={<Reports />} />}
           {can('exams')(me) && <Route path="/reports/print" element={<PrintReports />} />}
           {can('exams')(me) && <Route path="/students/:id/reports" element={<StudentReports />} />}
           {me.children.length > 0 && <Route path="/my/tests/:id" element={<ChildTest />} />}
-          {can('fees')(me) && <Route path="/fees/:batch" element={<SectionFees />} />}
           {can('fees')(me) && <Route path="/students/:id/fees" element={<StudentFees />} />}
           {can('fees')(me) && <Route path="/receipts/:id" element={<Receipt />} />}
-          {can('transport')(me) && <Route path="/bus/:id" element={<Trip />} />}
-          {canAll('transport')(me) && <Route path="/transport/routes/:id" element={<RoutePage />} />}
           {me.access.batches === 'edit' && <Route path="/promote" element={<Promote />} />}
           {me.children.length > 0 && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
           {me.school && <Route path="/alerts" element={<Alerts />} />}

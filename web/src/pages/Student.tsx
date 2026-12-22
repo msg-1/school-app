@@ -13,9 +13,8 @@ const canAll = (level: string) => ['view', 'edit'].includes(level)
 type Open = 'section' | 'exit' | 'return' | 'reset' | 'link'
 
 /** One student, beside the list. Each part opens and closes. */
-export function Student({ id, onChange }: { id: string; onChange: () => void }) {
-  const { data: s, error, reload: load } = useLoad(`/students/${id}`)
-  const reload = async () => { await load(); onChange() }
+export function Student({ id }: { id: string }) {
+  const { data: s, error, reload } = useLoad(`/students/${id}`)
   const form = useLoad<FormField[]>('/students/form')
   const { me } = useMe()
   const [editing, setEditing] = useState(false)
@@ -48,7 +47,7 @@ export function Student({ id, onChange }: { id: string; onChange: () => void }) 
         </div>
       </>
     )
-  if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note={`Parent of ${s.first_name}${s.section ? `, ${s.section}` : ''}`} onBack={() => setDiary(false)} />
+  if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note="Private: only this parent and the school can read it" onBack={() => setDiary(false)} />
   const groups = [...new Set(form.data.map((f) => f.group))]
   const teaches = s.class_teacher_id === me.staffId
   const here = !s.exited_on
@@ -78,7 +77,7 @@ export function Student({ id, onChange }: { id: string; onChange: () => void }) 
         {can && s.parent && <p className="after"><button onClick={() => setOpen('reset')}>Reset parent’s password</button></p>}
       </Panel>}
       {me.access.fees !== 'none' && <Panel title="Fees and payments"><FeeAccount id={s.id} /></Panel>}
-      {here && me.access.diary !== 'none' && <DiaryRow note="Messages with the parent" onOpen={() => setDiary(true)} />}
+      {here && me.access.diary !== 'none' && <DiaryRow note="Private: only this parent and the school" onOpen={() => setDiary(true)} />}
       {s.exited_on ? <Panel title="Leaving the school" start>
         <Facts rows={[['Last day', day(s.exited_on)], ['TC number', s.tc_no], ['Reason', s.exit_reason]]} />
         {can && <p className="after"><button onClick={() => setOpen('return')}>Bring back</button></p>}
@@ -88,7 +87,7 @@ export function Student({ id, onChange }: { id: string; onChange: () => void }) 
       </Panel>}
 
       {open === 'section' && <ChangeSection s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Section saved'); close() }} />}
-      {open === 'exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast(`${s.name} is now in Alumni`); onChange(); go('/alumni') }} />}
+      {open === 'exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast(`${s.name} is now in Alumni`); go(`/alumni/${s.id}`) }} />}
       {open === 'return' && <Confirm title={`Bring ${s.name} back?`} action="Bring back" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { await api('POST', `/students/${s.id}/return`); toast('Choose a section for them next'); close() }}>Use this when an exit was recorded by mistake or they rejoin. The exit details are cleared, but stay in the audit log.</Confirm>}
       {open === 'reset' && <Confirm title="Reset parent’s password?" action="Reset password" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setPassword(await api('POST', `/students/${s.id}/reset-password`)); setOpen(undefined) }}>They are logged out everywhere and get a temporary password.</Confirm>}
       {open === 'link' && <AskParent s={s} onClose={() => setOpen(undefined)} />}

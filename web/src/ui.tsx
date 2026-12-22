@@ -1,6 +1,6 @@
 import { ChevronDown, X } from 'lucide-react'
 import { type ComponentType, createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, ApiError, type Me } from './api'
 
 export type MenuGroup = { label: string; items: { to: string; label: string; icon: ComponentType; does: string }[] }
@@ -75,8 +75,13 @@ export function Problem({ error }: { error?: ApiError | null }) {
   )
 }
 
+/** True for a page shown beside a list. Its heading then sits in the pane, not in the bar on top. */
+export const Beside = createContext(false)
+
 export function Page({ title, note, action, children }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode }) {
+  const beside = useContext(Beside)
   useEffect(() => { document.title = title }, [title])
+  if (beside) return <><header className="who"><div><h2>{title}</h2>{note && <p>{note}</p>}</div>{action}</header>{children}</>
   return (
     <>
       <header className="page-head">
@@ -85,6 +90,35 @@ export function Page({ title, note, action, children }: { title: string; note?: 
       </header>
       {children}
     </>
+  )
+}
+
+/** The layout of every page with records: the list on the left, the chosen one on the right. A phone shows one at a time. */
+export function Split<T extends { id: string }>({ id, base, query = '', all, filters, above, rows, error, empty, item, more, reload, children }: {
+  id?: string; base: string; query?: string; all: string; filters?: ReactNode; above?: ReactNode; rows?: T[]; error?: ApiError; empty: ReactNode; more?: ReactNode; reload?: () => unknown; children: ReactNode
+  item: (row: T) => { title: string; note?: ReactNode; mark?: ReactNode }
+}) {
+  const latest = useRef(reload)
+  latest.current = reload
+  useEffect(() => {
+    const again = () => void latest.current?.()
+    window.addEventListener('saved', again)
+    return () => window.removeEventListener('saved', again)
+  }, [])
+  useFirst(!id && rows?.[0] && `${base}/${rows[0].id}${query}`)
+  return (
+    <div className={id ? 'diary chosen' : 'diary'}>
+      <div className="people">
+        {filters && <div className="filters">{filters}</div>}
+        {above}
+        <Problem error={error} />
+        {!rows && !error && <p className="wait">Loading…</p>}
+        {rows && !rows.length && <p className="faint">{empty}</p>}
+        {rows?.map((r) => { const x = item(r); return <Link key={r.id} to={`${base}/${r.id}${query}`} className={r.id === id ? 'on' : ''} aria-current={r.id === id ? 'page' : undefined}><b>{x.title}</b>{x.mark && <em className="mark">{x.mark}</em>}{x.note && <small>{x.note}</small>}</Link> })}
+        {more}
+      </div>
+      {id && <div className="pane" key={id}><Link className="back" to={`${base}${query}`}>{all}</Link><Beside value>{children}</Beside></div>}
+    </div>
   )
 }
 
@@ -168,16 +202,49 @@ export function useSave() {
   return { error, busy, run, fields: error?.fields ?? {} }
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, wide, children }: { wide?: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => { if (!ref.current!.open) ref.current!.showModal() }, [])
   return (
-    <dialog ref={ref} aria-labelledby={id} onClose={onClose}>
+    <dialog ref={ref} className={wide ? 'wide' : undefined} aria-labelledby={id} onClose={onClose}>
       <header><h2 id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={() => ref.current!.close()}><X /></button></header>
       {children}
     </dialog>
   )
+}
+
+/** A form beside what it changes, or above it on a small screen. Used where a pop-up would hide the rest. */
+export function Side({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  const id = useId()
+  // Boxes with autoFocus have already taken the focus by now.
+  useEffect(() => { if (!ref.current!.contains(document.activeElement)) ref.current!.focus() }, [])
+  return (
+    <section ref={ref} className="side" tabIndex={-1} aria-labelledby={id} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+      <header><h2 id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={onClose}><X /></button></header>
+      {children}
+    </section>
+  )
+}
+/** The same form when it is all that the pane shows. */
+export const Alone = ({ title, children }: { title: string; onClose: () => void; children: ReactNode }) => <Page title={title}>{children}</Page>
+
+/** Shows how much is waiting to be saved. Nothing is kept until Save. */
+export function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; busy: boolean; onSave: () => void; onCancel: () => void }) {
+  // Asks before a link or a closed tab throws the changes away.
+  useEffect(() => {
+    if (!changes) return
+    const click = (e: MouseEvent) => {
+      const a = (e.target as Element).closest('a[href]')
+      if (a && !a.hasAttribute('target') && !confirm('Your changes are not saved. Leave this page?')) { e.preventDefault(); e.stopPropagation() }
+    }
+    const close = (e: BeforeUnloadEvent) => e.preventDefault()
+    document.addEventListener('click', click, true)
+    window.addEventListener('beforeunload', close)
+    return () => { document.removeEventListener('click', click, true); window.removeEventListener('beforeunload', close) }
+  }, [!changes])
+  return <footer className="save-bar"><span>{changes ? `${changes} ${changes === 1 ? 'change' : 'changes'} not saved yet` : 'Nothing changed'}</span><button disabled={busy} onClick={onCancel}>Cancel</button><button className="main" disabled={busy || !changes} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button></footer>
 }
 
 export function Form({ onSubmit, busy, error, save, children, extra, disabled }: {

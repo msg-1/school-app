@@ -264,8 +264,10 @@ describe('timetable', () => {
     for (const x of [a, b]) await ok(admin('PUT', `/batches/${x.batchId}/subjects/${english.id}`, { teacherId: a.teacher.id }))
     const p = (name: string, startsAt: string, endsAt: string, isBreak = false) => ({ name, startsAt, endsAt, isBreak })
     assert.match((await admin('PUT', '/timetable/periods', { periods: [p('One', '09:00', '09:45'), p('Two', '09:30', '10:00')] })).body.message, /Two starts before One ends/)
-    await ok(admin('PUT', '/timetable/periods', { periods: [p('Two', '10:00', '10:45'), p('One', '09:00', '09:45'), p('Tea', '09:45', '10:00', true)] }))
+    const made = await ok(admin('PUT', '/timetable/periods', { periods: [p('Two', '10:00', '10:45'), p('One', '09:00', '09:45'), p('Tea', '09:45', '10:00', true)] }))
     const t = await ok(admin('GET', '/timetable'))
+    // The ids come back in the order sent, not in the order of the day.
+    assert.deepEqual(made.ids.map((id: string) => t.periods.find((x: any) => x.id === id).name), ['Two', 'One', 'Tea'])
     assert.deepEqual(t.periods.map((x: any) => x.name), ['One', 'Tea', 'Two'])
     const [one, tea] = t.periods
     const slots = [a, b].map((x) => ({ batchId: x.batchId, periodId: one.id, subjectId: english.id }))

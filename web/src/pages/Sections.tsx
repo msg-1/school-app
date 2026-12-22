@@ -2,13 +2,13 @@ import { Plus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { Confirm, Dialog, Facts, Form, Page, Panel, Problem, Select, Text, useCan, useFirst, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Dialog, Facts, Form, Page, Panel, Problem, SaveBar, Select, Split, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 import { Conversation, DiaryRow, useDiary } from './Diary'
 import { SectionFeeList } from './Fees'
 import { ChangeSection } from './Student'
 import { Pager } from './Students'
 
-type Batch = { id: string; name: string; standard: string; standard_id: string; course: string; year: string; year_id: string; status: string; class_teacher_id: string | null; class_teacher: string; subjects: number; students: number; without_teacher: number }
+type Batch = { id: string; name: string; standard: string; standard_id: string; course: string; year: string; year_id: string; status: string; class_teacher_id: string | null; class_teacher: string; other_names: string; subjects: number; students: number; without_teacher: number }
 type Teacher = { id: string; name: string }
 const options = (t?: Teacher[]) => t?.map((x) => ({ value: x.id, label: x.name })) ?? []
 
@@ -26,25 +26,20 @@ export function Sections() {
   const reload = () => { void batches.reload(); void years.reload() }
   const all = batches.data?.filter((b) => b.year_id === year)
   const words = find.trim().toLowerCase()
-  const rows = all?.filter((b) => (!words || `${b.standard} ${b.name} ${b.class_teacher}`.toLowerCase().includes(words)) && (!cls || (cls === 'teacher' ? !b.class_teacher || b.without_teacher > 0 : b.standard_id === cls)))
-  useFirst(!id && rows?.[0] && `/sections/${rows[0].id}`)
+  const rows = all?.filter((b) => (!words || `${b.standard} ${b.name} ${b.class_teacher} ${b.other_names}`.toLowerCase().includes(words)) && (!cls || (cls === 'teacher' ? !b.class_teacher || b.without_teacher > 0 : b.standard_id === cls)))
   return (
     <Page title="Sections" note="One section is one classroom for one year." action={can && <div className="actions"><Link className="button" to="/promote">Move to next year</Link><button className="main" onClick={() => setAdding(true)}><Plus />Add section</button></div>}>
-      <div className={id ? 'diary chosen' : 'diary'}>
-        <div className="people">
-          <div className="filters">
-            <input type="search" aria-label="Find a section or class teacher" placeholder="Section or class teacher" value={find} onChange={(e) => setFind(e.target.value)} />
-            <select aria-label="Show" value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option><option value="teacher">Needs a teacher</option>{[...new Map(all?.map((b) => [b.standard_id, b.standard]))].map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
-            {years.data && years.data.length > 1 && <select aria-label="Academic year" value={year} onChange={(e) => { setPicked(e.target.value); setCls('') }}>{years.data.map((y) => <option key={y.id} value={y.id}>{y.name}{y.status === 'current' ? ' (this year)' : ''}</option>)}</select>}
-          </div>
-          <Problem error={batches.error ?? years.error} />
-          {!rows && !batches.error && <p className="wait">Loading…</p>}
-          {rows && !rows.length && <p className="faint">{all!.length ? 'No section matches.' : can ? 'No sections in this year yet. Add one for each classroom, such as Class 5 A.' : 'You have no sections in this year.'}</p>}
-          {rows?.map((b) => <Link key={b.id} to={`/sections/${b.id}`} className={b.id === id ? 'on' : ''} aria-current={b.id === id ? 'page' : undefined}><b>{b.standard} {b.name}</b>{(!b.class_teacher || b.without_teacher > 0) && <em className="mark">Needs a teacher</em>}<small>{b.students} {b.students === 1 ? 'student' : 'students'}</small></Link>)}
-        </div>
-        <div>{id ? <><Link className="back" to="/sections">All sections</Link><Section key={id} id={id} can={can} onChange={reload} /></> : <p className="empty">Select a section to see its fees, subjects, students and diary.</p>}</div>
-      </div>
-      {adding && <Add years={years.data ?? []} onClose={() => setAdding(false)} onDone={(made) => { setAdding(false); reload(); go(`/sections/${made}`) }} />}
+      <Split id={id} base="/sections" all="All sections" rows={rows} error={batches.error ?? years.error} reload={reload}
+        filters={<>
+          <input type="search" aria-label="Find a section or class teacher" placeholder="Section or class teacher" value={find} onChange={(e) => setFind(e.target.value)} />
+          <select aria-label="Show" value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option><option value="teacher">Needs a teacher</option>{[...new Map(all?.map((b) => [b.standard_id, b.standard]))].map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
+          {years.data && years.data.length > 1 && <select aria-label="Academic year" value={year} onChange={(e) => { setPicked(e.target.value); setCls('') }}>{years.data.map((y) => <option key={y.id} value={y.id}>{y.name}{y.status === 'current' ? ' (this year)' : ''}</option>)}</select>}
+        </>}
+        empty={all?.length ? 'No section matches.' : can ? 'No sections in this year yet. Add one for each classroom, such as Class 5 A.' : 'You have no sections in this year.'}
+        item={(b) => ({ title: `${b.standard} ${b.name}`, note: `${b.students} ${b.students === 1 ? 'student' : 'students'}`, mark: (!b.class_teacher || b.without_teacher > 0) && 'Needs a teacher' })}>
+        <Section id={id!} can={can} />
+      </Split>
+      {adding && <Add years={years.data ?? []} onClose={() => setAdding(false)} onDone={(made) => { setAdding(false); go(`/sections/${made}`) }} />}
     </Page>
   )
 }
@@ -73,56 +68,54 @@ function Add({ years, onClose, onDone }: { years: any[]; onClose: () => void; on
 }
 
 /** One section, beside the list. Each part opens and closes. */
-function Section({ id, can, onChange }: { id: string; can: boolean; onChange: () => void }) {
-  const { data: b, error, reload: load } = useLoad(`/batches/${id}`)
+function Section({ id, can }: { id: string; can: boolean }) {
+  const { data: b, error, reload } = useLoad(`/batches/${id}`)
   const { me } = useMe()
   const [diary, setDiary] = useDiary()
   if (!b) return error ? <Problem error={error} /> : <p className="wait">Loading…</p>
-  const reload = async () => { await load(); onChange() }
   const now = b.status !== 'passed'
   const edits = can && now
   const chooses = now && b.subjectList.some((x: any) => x.is_elective) && (me.access.students === 'edit' || (me.access.students === 'own' && b.class_teacher_id === me.staffId))
   const open = b.subjectList.filter((x: any) => !x.teacher_id).length
   const name = `${b.standard} ${b.name}`
-  if (diary && now && me.access.diary !== 'none') return <Conversation batch={b.id} title={name} note="Every parent in this section reads it" onBack={() => setDiary(false)} />
+  if (diary && now && me.access.diary !== 'none') return <Conversation batch={b.id} title={name} note="Announcements. Every parent here reads them" onBack={() => setDiary(false)} />
   return (
     <>
       <header className="who"><h2>{name}</h2><p>{b.year}{b.status === 'current' ? ', this year' : b.status === 'future' ? ', not started yet' : '. This year is over, so nothing here can change.'}</p></header>
-      <Panel title="Section details" note={b.class_teacher || 'No class teacher'} start><SectionDetails b={b} can={edits} reload={reload} onRemoved={onChange} /></Panel>
+      <Panel title="Section details" note={b.class_teacher || 'No class teacher'} start><SectionDetails b={b} can={edits} reload={reload} /></Panel>
       {me.access.fees !== 'none' && <Panel title="Fees"><SectionFeeList batch={b.id} /></Panel>}
       <Panel title="Subjects and teachers" note={open ? `${open} of ${b.subjectList.length} need a teacher` : `${b.subjectList.length} subjects`}><Subjects b={b} can={edits} reload={reload} /></Panel>
-      {me.access.students !== 'none' && <Panel title="Students" note={`${b.students ?? ''}`}><SectionStudents b={b} name={name} chooses={chooses} onChange={onChange} /></Panel>}
-      {now && me.access.diary !== 'none' && <DiaryRow note="Every parent in this section reads it" onOpen={() => setDiary(true)} />}
+      {me.access.students !== 'none' && <Panel title="Students" note={`${b.students ?? ''}`}><SectionStudents b={b} name={name} chooses={chooses} /></Panel>}
+      {now && me.access.diary !== 'none' && <DiaryRow note="Announcements to every parent here" onOpen={() => setDiary(true)} />}
       {b.status === 'current' && me.access.attendance !== 'none' && <p className="after"><Link to={`/attendance?batch=${b.id}`}>Open the attendance register</Link></p>}
     </>
   )
 }
 
-function SectionDetails({ b, can, reload, onRemoved }: { b: any; can: boolean; reload: () => Promise<void>; onRemoved: () => void }) {
+function SectionDetails({ b, can, reload }: { b: any; can: boolean; reload: () => Promise<void> }) {
   const [v, set] = useState({ name: b.name as string, classTeacherId: (b.class_teacher_id ?? '') as string })
   const [removing, setRemoving] = useState(false)
   const teachers = useLoad<Teacher[]>(can ? '/batches/teachers' : null)
   const s = useSave()
   const toast = useToast()
   const go = useNavigate()
-  if (!can) return <Facts rows={[['Class', b.standard], ['Section', b.name], ['Class teacher', b.class_teacher || 'None']]} />
+  // The level, then the class with the names other boards use for it.
+  const grade: [string, string] = ['Class / grade (board)', `${b.course} · ${[b.standard, ...b.other_names.split(',')].map((x: string) => x.trim()).filter(Boolean).join(' / ')}`]
+  if (!can) return <Facts rows={[grade, ['Section', b.name], ['Class teacher', b.class_teacher || 'None']]} />
   return (
     <>
-      <Form busy={s.busy} error={s.error} save="Save section" extra={<button type="button" onClick={() => setRemoving(true)}>Remove section</button>}
+      <Facts rows={[grade]} />
+      <p className="hint after">This decides the subjects, the syllabus and the next class. If it is wrong, remove the section and add it under the right class.</p>
+      <div className="after"><Form busy={s.busy} error={s.error} save="Save section" extra={<button type="button" onClick={() => setRemoving(true)}>Remove section</button>}
         onSubmit={() => s.run(async () => { await api('PUT', `/batches/${b.id}`, { name: v.name, classTeacherId: v.classTeacherId || null }); toast('Section saved'); await reload() })}>
         <div className="pair">
           <Text label="Section" value={v.name} error={s.fields.name} onChange={(name) => set({ ...v, name })} />
           <Select label="Class teacher" blank="None" value={v.classTeacherId} onChange={(classTeacherId) => set({ ...v, classTeacherId })} options={options(teachers.data)} />
         </div>
-      </Form>
-      {removing && <Confirm title="Remove section?" action="Remove section" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/batches/${b.id}`); toast('Section removed'); onRemoved(); go('/sections') }}>{b.standard} {b.name}, {b.year} and its teacher list are removed.</Confirm>}
+      </Form></div>
+      {removing && <Confirm title="Remove section?" action="Remove section" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/batches/${b.id}`); toast('Section removed'); go('/sections') }}>{b.standard} {b.name}, {b.year} and its teacher list are removed.</Confirm>}
     </>
   )
-}
-
-/** Shows how much is waiting to be saved. */
-function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; busy: boolean; onSave: () => void; onCancel: () => void }) {
-  return <footer className="save-bar"><span>{changes ? `${changes} ${changes === 1 ? 'change' : 'changes'} not saved yet` : 'Nothing changed'}</span><button disabled={busy} onClick={onCancel}>Cancel</button><button className="main" disabled={busy || !changes} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button></footer>
 }
 
 function Subjects({ b, can, reload }: { b: any; can: boolean; reload: () => Promise<void> }) {
@@ -160,7 +153,7 @@ function Subjects({ b, can, reload }: { b: any; can: boolean; reload: () => Prom
   )
 }
 
-function SectionStudents({ b, name, chooses, onChange }: { b: any; name: string; chooses: boolean; onChange: () => void }) {
+function SectionStudents({ b, name, chooses }: { b: any; name: string; chooses: boolean }) {
   const [page, setPage] = useState(1)
   const { data, error, reload } = useLoad(`/students?batch=${b.id}&page=${page}`)
   const [moving, setMoving] = useState<any>()
@@ -180,7 +173,7 @@ function SectionStudents({ b, name, chooses, onChange }: { b: any; name: string;
           {edits && <button className="quiet" aria-label={`Change section of ${s.name}`} onClick={() => setMoving(s)}>Change section</button>}</li>
       ))}</ul>
       {data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}
-      {moving && <ChangeSection s={{ id: moving.id, section: name, batch_id: b.id }} onClose={() => setMoving(undefined)} onDone={() => { setMoving(undefined); toast('Section saved'); void reload(); onChange() }} />}
+      {moving && <ChangeSection s={{ id: moving.id, section: name, batch_id: b.id }} onClose={() => setMoving(undefined)} onDone={() => { setMoving(undefined); toast('Section saved'); void reload() }} />}
     </>
   )
 }

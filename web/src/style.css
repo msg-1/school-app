@@ -264,11 +264,15 @@ dialog h3 { margin-top: 1.4rem; }
 .week th, .week td { min-width: 7rem; }
 .week td.off, .week th.off { min-width: 4rem; }
 .week tr.now > * { background: var(--note); }
-.week select { min-width: 11rem; }
+.week select { min-width: 10rem; }
+.grid th input:not([type=checkbox]) { display: block; width: 100%; min-width: 7.5rem; min-height: 2.2rem; margin-bottom: .25rem; padding: .1rem .4rem; }
+.grid th label { display: flex; gap: .4rem; font-weight: 400; }
+.grid .period { display: flex; align-items: center; }
+.grid :is(th, td) { padding: .4rem .5rem; vertical-align: top; border-right: 1px solid var(--rule); }
+.grid td > small, .week tfoot small { display: block; line-height: 1.3; }
+.clash { background: #fdeaea; }
+.week .off { background: var(--desk); }
 .slot { display: block; line-height: 1.25; }
-.periods li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-block: .4rem; border-bottom: 1px solid var(--rule); }
-.periods li > input:first-child { flex: 1 1 9rem; min-width: 0; }
-.periods label { display: flex; gap: .4rem; }
 
 .diary { display: grid; grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); gap: 1.6rem; }
 .people a { display: block; padding: .5rem .6rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--rule); }
@@ -313,6 +317,37 @@ dialog h3 { margin-top: 1.4rem; }
 .electives small { display: block; }
 .electives select { min-width: 10rem; }
 .back { display: none; }
+.pane { min-width: 0; }
+.pane > .who { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .6rem 1rem; }
+.pane > section { margin-top: 1.6rem; }
+.people > .tabs { margin-bottom: .6rem; }
+/* The third column. On a wide screen the page makes room for it, and on a small one it covers the page. */
+main .side { margin: 0; }
+.side { position: fixed; z-index: 3; top: var(--top); right: 0; bottom: 0; width: min(26rem, 100vw); overflow-y: auto; padding: 1.2rem 1.4rem 2rem; background: var(--sheet); border-left: 4px solid var(--school); box-shadow: -6px 0 24px rgb(20 30 55 / .18); }
+.side > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+@media (min-width: 82rem) { .side { box-shadow: none; } .shell > main:has(.side) { padding-right: 28rem; } main:has(.side) .stops > li { grid-template-columns: minmax(0, 1fr); } }
+dialog.wide { width: min(58rem, calc(100vw - 1.5rem)); }
+.pick button { display: block; width: 100%; padding: .5rem .6rem; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; text-align: left; }
+.pick small { display: block; }
+
+main > .balance { margin-top: 0; }
+.balance { padding: 1rem 1.2rem 1.2rem; margin-bottom: 2rem; border: 2px solid var(--school); border-radius: 5px; }
+.balance > :first-child span { display: block; font-weight: 500; }
+.balance > :first-child b { font-size: 2.3rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.balance .actions { margin-top: 1rem; justify-content: flex-start; }
+.ledger :is(th, td):is(:nth-child(2), :nth-child(3), :last-child), .ledger thead th:is(:nth-child(2), :nth-child(3), :last-child) { text-align: left; }
+.ledger td:last-child { padding-left: 1.4rem; }
+.ledger small { display: block; }
+.ledger .gone { color: var(--soft); }
+.payments details { border-bottom: 1px solid var(--rule); }
+.payments summary { display: grid; grid-template-columns: minmax(9rem, 1.6fr) 1fr 1fr 1fr 7rem 1.2rem; align-items: center; gap: .3rem 1rem; min-height: 3rem; list-style: none; cursor: pointer; }
+.payments summary::-webkit-details-marker { display: none; }
+.payments summary::after { content: ''; width: .5rem; height: .5rem; border: solid var(--school); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.payments [open] summary::after { transform: rotate(-135deg); }
+.payments summary:hover { background: var(--desk); }
+.payments summary > :nth-child(5) { text-align: right; font-variant-numeric: tabular-nums; }
+.payments details > :is(ul, p) { padding: .3rem .8rem .7rem; background: var(--desk); }
+.payments details li { display: flex; justify-content: space-between; gap: 1rem; }
 
 /* A chat: the other side on the left, one's own on the right. */
 .chat { display: flex; flex-direction: column; height: calc(100dvh - var(--bars) - 2.6rem); min-height: 24rem; border: 1px solid #8391ab; border-radius: 4px; overflow: hidden; }
@@ -453,23 +488,21 @@ dialog .card { border: 0; padding: 0; margin: 0; }
 .stops > li > p { display: flex; }
 .stops ul, .run ul { grid-column: 1 / -1; }
 .stops ul { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
-.stops ul button { min-height: 2.2rem; padding: 0; border: 0; background: none; color: inherit; font-weight: 400; }
-.stops ul button:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
-.stops ul button:disabled { opacity: 1; }
 .stops ul small { display: inline; }
 .run { max-width: 48rem; }
 .run .done::after, .track .done::after { background: var(--school); }
 .run .done::before, .track .done::before { background: var(--school); }
+.run > li { margin: 0; }
 .run > .next { background: var(--note); }
 .run ul li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; padding-block: .35rem; }
 .run .ask { display: flex; gap: .5rem; margin-left: auto; }
-.ways li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: .6rem; border-top: 1px solid var(--rule); }
-.ways li:first-child { margin-top: .6rem; }
 .news { font-size: 1.35rem; font-weight: 700; }
 .track { max-width: 34rem; margin-top: .6rem; }
 .track li { position: relative; display: flex; justify-content: space-between; gap: 1rem; min-height: 3.1rem; padding: .7rem 0 .4rem 1.8rem; }
 .track .mine { font-weight: 700; }
 .track small { font-weight: 400; }
+.ways .facts > div { grid-template-columns: 6.5rem minmax(0, 1fr); }
+.pair.ways { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.8rem 1.2rem; margin-top: 1rem; align-items: start; }
 
 /* The same box around each part of a page and each group in a form. */
 main section:has(> h2):not(.review), .group { padding: .2rem 1.2rem 1.2rem; border: 1px solid #8391ab; border-radius: 4px; }
@@ -543,7 +576,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .register-bar > *, .register-bar > span > * { flex: 1 1 auto; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .5rem; }
   .tiles a { flex-direction: column; gap: .3rem; padding: .6rem; }
-  .diary.chosen .people, .wide-only, .diary:not(.chosen) > :last-child { display: none; }
+  .diary.chosen .people, .wide-only, .diary:not(.chosen) > :not(.people), main:has(.diary.chosen) > .tabs { display: none; }
   .back { display: inline-block; margin-bottom: .8rem; }
   .phone-only { display: block; }
   .calendar li { padding: .2rem; }
@@ -553,15 +586,20 @@ main section .facts > div:last-child { border-bottom: 0; }
   .actions { width: 100%; }
   .actions button, .actions .button { flex: 1; }
   dialog { padding: 1.1rem; }
+  .payments summary { grid-template-columns: minmax(0, 1fr) auto 1.2rem; padding-block: .4rem; }
+  .payments summary > :nth-child(5) { grid-area: 1 / 2; }
+  .payments summary::after { grid-area: 1 / 3; }
+  .payments summary > :is(:nth-child(2), :nth-child(4)) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { .toast p { animation: rise .18s ease-out; } @keyframes rise { from { transform: translateY(.6rem); opacity: 0; } } }
 @media print {
   @page { margin: 15mm; }
-  .top, aside, .page-head, .toast, .unprinted, .filters { display: none !important; }
+  .top, aside, .page-head, .toast, .unprinted, .filters, .tabs, .side, .people, .back { display: none !important; }
   .shell { display: block; }
   .shell > main { max-width: none; padding: 0; background: none; box-shadow: none; }
   .receipt { max-width: none; border: 0; padding: 0; margin: 0; }
   .card + .card { break-before: page; }
   .scroll { overflow: visible; }
+  .diary { display: block; }
   :root { background: none; }
 }

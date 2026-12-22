@@ -1,41 +1,47 @@
-import { Copy, Plus, X } from 'lucide-react'
+import { Copy, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api, day } from '../api'
 import { plan, rupees, toPaise, typed } from '../money'
-import { Confirm, Dialog, Form, Page, Problem, Register, Select, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Alone, Confirm, Form, Page, Problem, Select, Side, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
 
 type Section = { id: string; section: string; year: string; year_id: string; status: string; starts_on: string; ends_on: string; students: number; items: number; charged_paise: number; due_paise: number; overdue_paise: number }
 type Item = { id: string; name: string; applies: string; total_paise: number; instalments: { dueOn: string; amountPaise: number }[] }
 const APPLIES: Record<string, string> = { all: 'Every student', new: 'New admissions only', chosen: 'Only students you pick' }
 
 export function Fees() {
+  const { id } = useParams()
   const { data, error, reload } = useLoad<{ sections: Section[]; plan: string }>('/fees/sections')
   const [picked, setPicked] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [find, setFind] = useState('')
+  const [show, setShow] = useState('')
   const can = useCan('fees')
   const go = useNavigate()
   const years = [...new Map(data?.sections.map((s) => [s.year_id, s.year]))]
-  const year = picked || years[0]?.[0]
-  const rows = data?.sections.filter((s) => s.year_id === year)
+  const year = picked || data?.sections.find((s) => s.id === id)?.year_id || years[0]?.[0]
+  const all = data?.sections.filter((s) => s.year_id === year)
+  const rows = all?.filter((s) => s.section.toLowerCase().includes(find.trim().toLowerCase()) && (!show || (show === 'none' ? !s.items : s.overdue_paise > 0)))
   return (
-    <Page title="Fee structures" note="What each section pays, and when." action={can && !!rows?.length && <button className="main" onClick={() => setAdding(true)}><Plus />Add fee</button>}>
-      {years.length > 1 && <div className="filters"><select aria-label="Academic year" value={year} onChange={(e) => setPicked(e.target.value)}>{years.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>}
-      <Register heads={['Section', 'Students', 'Fees', 'Past due']} rows={rows} error={error} empty={<p>Create sections for this year first. Fees are set for each section.</p>} onOpen={(s) => go(`/fees/${s.id}`)}>
-        {(s) => <><b>{s.section}</b><span>{s.students} {s.students === 1 ? 'student' : 'students'}</span>
-          <span>{s.items ? `${s.items} ${s.items === 1 ? 'fee' : 'fees'}, ${rupees(s.charged_paise)}` : <em className="mark">No fees yet</em>}</span>
-          <span>{s.overdue_paise > 0 && <em className="mark">{rupees(s.overdue_paise)}</em>}</span></>}
-      </Register>
-      {adding && <EditItem sections={rows!} usual={data!.plan} onClose={() => setAdding(false)} onDone={() => { setAdding(false); void reload() }} />}
+    <Page title="Fee structures" note="What each section pays, and when." action={can && !!all?.length && <Link className="button main" to="/fees/new"><Plus />Add fee to many sections</Link>}>
+      <Split id={id} base="/fees" all="All sections" rows={rows} error={error} reload={reload}
+        filters={<>
+          <input type="search" aria-label="Find a section" placeholder="Find a section" value={find} onChange={(e) => setFind(e.target.value)} />
+          <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}><option value="">All sections</option><option value="none">No fees yet</option><option value="late">With fees past due</option></select>
+          {years.length > 1 && <select aria-label="Academic year" value={year} onChange={(e) => setPicked(e.target.value)}>{years.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>}
+        </>}
+        empty={all?.length ? 'No section matches.' : 'Create sections for this year first. Fees are set for each section.'}
+        item={(s) => ({ title: s.section, note: s.items ? `${s.items} ${s.items === 1 ? 'fee' : 'fees'}, ${s.students} ${s.students === 1 ? 'student' : 'students'}` : undefined, mark: !s.items ? 'No fees yet' : s.overdue_paise > 0 && `${rupees(s.overdue_paise)} late` })}>
+        {id === 'new' ? all && <EditItem frame={Alone} sections={all} usual={data!.plan} onClose={() => go('/fees')} onDone={() => go('/fees')} /> : <SectionFees />}
+      </Split>
     </Page>
   )
 }
 
-export function SectionFees() {
-  const { batch } = useParams()
-  const { data } = useLoad<{ section: Section }>(`/fees/items?batch=${batch}`)
+function SectionFees() {
+  const { id } = useParams()
+  const { data, error } = useLoad<{ section: Section }>(`/fees/items?batch=${id}`)
   const s = data?.section
-  return <Page title={s ? `Fees for ${s.section}` : 'Fees'} note={s && `${s.year}, ${s.students} ${s.students === 1 ? 'student' : 'students'}`}><SectionFeeList batch={batch!} /></Page>
+  return <Page title={s ? `Fees for ${s.section}` : 'Fees'} note={s && `${s.year}, ${s.students} ${s.students === 1 ? 'student' : 'students'}`}>{error ? <Problem error={error} /> : <SectionFeeList batch={id!} />}</Page>
 }
 
 /** What one section pays. Shown on its own page and inside the section. */
@@ -44,6 +50,8 @@ export function SectionFeeList({ batch }: { batch: string }) {
   const all = useLoad<{ sections: Section[]; plan: string }>('/fees/sections')
   const [open, setOpen] = useState<Item | 'new'>()
   const [copying, setCopying] = useState(false)
+  const [removing, setRemoving] = useState<Item>()
+  const toast = useToast()
   const can = useCan('fees')
   if (!data) return <><Problem error={error} />{!error && <p className="wait">Loading…</p>}</>
   const { section: s, items } = data
@@ -57,10 +65,11 @@ export function SectionFeeList({ batch }: { batch: string }) {
         <section key={i.id}><h2>{i.name}</h2>
           <p><b>{rupees(i.total_paise)}</b> a year. {APPLIES[i.applies]}.</p>
           <div className="scroll"><table className="money"><thead><tr><th>Due on</th><th>Amount</th></tr></thead><tbody>{i.instalments.map((x) => <tr key={x.dueOn}><td>{day(x.dueOn)}</td><td>{rupees(x.amountPaise)}</td></tr>)}</tbody></table></div>
-          {can && <p className="after"><button onClick={() => setOpen(i)}>Change</button></p>}
+          {can && <p className="actions after"><button aria-label={`Edit ${i.name}`} onClick={() => setOpen(i)}><Pencil />Edit</button><button aria-label={`Delete ${i.name}`} onClick={() => setRemoving(i)}><Trash2 />Delete</button></p>}
         </section>
       ))}
-      {open && <EditItem sections={[s]} item={open === 'new' ? undefined : open} usual={all.data!.plan} onClose={() => setOpen(undefined)} onDone={() => { setOpen(undefined); void reload() }} />}
+      {removing && <RemoveItem item={removing} onClose={() => setRemoving(undefined)} onDone={() => { toast('Fee removed'); setRemoving(undefined); void reload() }} />}
+      {open && <EditItem key={open === 'new' ? 'new' : open.id} sections={[s]} item={open === 'new' ? undefined : open} usual={all.data!.plan} onClose={() => setOpen(undefined)} onDone={() => { setOpen(undefined); void reload() }} />}
       {copying && <CopyTo from={s} sections={all.data!.sections.filter((x) => x.id !== s.id)} onClose={() => setCopying(false)} />}
     </>
   )
@@ -68,11 +77,14 @@ export function SectionFeeList({ batch }: { batch: string }) {
 
 const PLANS = [{ value: 'monthly', label: 'Monthly' }, { value: 'quarterly', label: 'Quarterly' }, { value: 'term', label: 'Two terms' }, { value: 'yearly', label: 'Once a year' }]
 
-function EditItem({ sections, item, usual, onClose, onDone }: { sections: Section[]; item?: Item; usual: string; onClose: () => void; onDone: () => void }) {
+const RemoveItem = ({ item, onClose, onDone }: { item: Item; onClose: () => void; onDone: () => void }) => (
+  <Confirm title={`Delete ${item.name}?`} action="Delete fee" onClose={onClose} onYes={async () => { await api('DELETE', `/fees/items/${item.id}`); onDone() }}>Students are no longer charged for it. Anything already paid or discounted stays on their account.</Confirm>
+)
+
+function EditItem({ sections, item, usual, frame: Frame = Side, onClose, onDone }: { frame?: typeof Side; sections: Section[]; item?: Item; usual: string; onClose: () => void; onDone: () => void }) {
   const [v, set] = useState({ name: item?.name ?? '', applies: item?.applies ?? 'all', total: item ? typed(item.total_paise) : '', plan: item ? '' : usual })
   const [rows, setRows] = useState(item?.instalments.map((x) => ({ dueOn: x.dueOn, amount: typed(x.amountPaise) })) ?? [])
   const [ids, setIds] = useState(sections.length === 1 ? [sections[0]!.id] : [])
-  const [removing, setRemoving] = useState(false)
   const s = useSave()
   const toast = useToast()
   const split = (x: typeof v) => {
@@ -84,10 +96,9 @@ function EditItem({ sections, item, usual, onClose, onDone }: { sections: Sectio
   const sum = rows.reduce((n, r) => n + toPaise(r.amount), 0)
   const students = sections.filter((x) => ids.includes(x.id)).reduce((n, x) => n + x.students, 0)
   const rowError = Object.entries(s.fields).find(([k]) => k.startsWith('instalments'))?.[1] ?? s.fields.batchIds
-  if (removing) return <Confirm title={`Remove ${item!.name}?`} action="Remove fee" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/fees/items/${item!.id}`); toast('Fee removed'); onDone() }}>Students are no longer charged for it. Anything already paid or discounted stays on their account.</Confirm>
   return (
-    <Dialog title={item ? `Change ${item.name}` : 'Add fee'} onClose={onClose}>
-      <Form busy={s.busy} error={s.error} save={item ? 'Save fee' : 'Add fee'} extra={item && <button type="button" onClick={() => setRemoving(true)}>Remove</button>} onSubmit={() => s.run(async () => {
+    <Frame title={item ? `Change ${item.name}` : 'Add fee'} onClose={onClose}>
+      <Form busy={s.busy} error={s.error} save={item ? 'Save fee' : 'Add fee'} onSubmit={() => s.run(async () => {
         const body = { name: v.name, applies: v.applies, instalments: rows.map((r) => ({ dueOn: r.dueOn, amountPaise: toPaise(r.amount) })) }
         await (item ? api('PUT', `/fees/items/${item.id}`, body) : api('POST', '/fees/items', { ...body, batchIds: ids }))
         toast(item ? 'Fee saved' : 'Fee added')
@@ -115,7 +126,7 @@ function EditItem({ sections, item, usual, onClose, onDone }: { sections: Sectio
         {sum > 0 && students > 0 && v.applies === 'all' && <p className="notice">{students} {students === 1 ? 'student' : 'students'}, up to {rupees(sum * students)} in all.{item && ' Instalments that are already part paid or discounted keep their old amount.'}</p>}
         {rowError && <p className="problem" role="alert">{rowError}</p>}
       </Form>
-    </Dialog>
+    </Frame>
   )
 }
 
@@ -124,12 +135,12 @@ function CopyTo({ from, sections, onClose }: { from: Section; sections: Section[
   const s = useSave()
   const toast = useToast()
   return (
-    <Dialog title={`Copy ${from.section}’s fees`} onClose={onClose}>
+    <Side title={`Copy ${from.section}’s fees`} onClose={onClose}>
       <Form busy={s.busy} error={s.error} save="Copy fees" onSubmit={() => s.run(async () => { const r = await api('POST', '/fees/copy', { fromBatchId: from.id, toBatchIds: ids }); toast(r.added ? `${r.added} ${r.added === 1 ? 'fee' : 'fees'} added` : 'They already have all of these'); onClose() })}>
         <p>Fees with a name the section already has are skipped. For another year, the due dates move with it.</p>
         <fieldset className="checks"><legend>Copy to</legend>{sections.map((x) => <label key={x.id}><input type="checkbox" checked={ids.includes(x.id)} onChange={(e) => setIds(e.target.checked ? [...ids, x.id] : ids.filter((y) => y !== x.id))} />{x.section}{x.year !== from.year && `, ${x.year}`}</label>)}</fieldset>
         {s.fields.toBatchIds && <p className="problem" role="alert">{s.fields.toBatchIds}</p>}
       </Form>
-    </Dialog>
+    </Side>
   )
 }

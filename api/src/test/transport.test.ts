@@ -135,7 +135,52 @@ describe('bus fees', () => {
   })
 })
 
+test('another stop for the way home', async () => {
+  const [near, far] = [await bus('H1'), await bus('H2', [['Hill', 1600, 1000]])]
+  const c = await classroom(w, w.a, 'H1', ['Oni', 'Pam'])
+  const [oni, pam] = c.ids as [string, string]
+  const put = (id: string, body: object) => admin('PUT', `/transport/students/${id}`, { from: today, ...body })
+  // On at Lake (₹1,000), off at Hill on another route (₹1,600): the dearer fee applies.
+  await ok(put(oni, { stopId: near.stops[0], dropStopId: far.stops[0], mode: 'both' }))
+  assert.equal((await fees(oni))[0][2], 160000)
+  // One way only: the other stop does not count. The same stop twice is one stop.
+  await ok(put(pam, { stopId: near.stops[0], dropStopId: far.stops[0], mode: 'pickup' }))
+  assert.equal((await fees(pam))[0][2], 60000)
+  await ok(put(pam, { stopId: near.stops[0], dropStopId: near.stops[0], mode: 'both' }))
+  assert.equal((await fees(pam))[0][2], 100000)
+  const names = async (b: typeof near, direction: string) => { const t = await ok(b.driver.as('POST', '/trips', { routeId: b.routeId, direction })); return (await ok(b.driver.as('GET', `/trips/${t.id}`))).stops.flatMap((s: any) => s.riders.map((r: any) => r.name)) }
+  assert.deepEqual([await names(near, 'morning'), await names(near, 'evening'), await names(far, 'morning'), await names(far, 'evening')], [['Oni', 'Pam'], ['Pam'], [], ['Oni']])
+  const seen = (await ok(c.parent('GET', `/my/${oni}/bus`))).bus.ways
+  assert.deepEqual(seen.map((x: any) => [x.direction, x.route, x.stop]), [['morning', 'Route H1', 'Lake'], ['evening', 'Route H2', 'Hill']])
+  const count = (await ok(admin('GET', '/transport'))).routes.filter((r: any) => ['Route H1', 'Route H2'].includes(r.name)).map((r: any) => [r.morning, r.evening])
+  assert.deepEqual(count, [[2, 1], [0, 1]])
+  assert.deepEqual((await ok(admin('GET', '/transport/riders'))).filter((r: any) => r.student_id === oni).map((r: any) => [r.stop, r.drop_stop, r.fee_paise]), [['Lake', 'Hill', 160000]])
+  // A stop someone gets off at is in use too, and a new fee there reaches them.
+  assert.deepEqual(await code(admin('DELETE', `/transport/stops/${far.stops[0]}`)), [409, 'IN_USE'])
+  await ok(admin('PUT', `/transport/stops/${far.stops[0]}`, { name: 'Hill', monthlyPaise: 170000, oneWayPaise: 100000 }))
+  assert.equal((await fees(oni))[0][2], 170000)
+})
+
 describe('routes and days', () => {
+  test('a change for one trip leaves the other alone', async () => {
+    const b = await bus('W1')
+    const c = await classroom(w, w.a, 'W1', ['Quin'])
+    await ok(ride(c.ids[0]!, b.stops[0]!, today, 'pickup'))
+    const other = await person(w, admin, ['driver'])
+    const ways = async (as: Client) => (await ok(as('GET', '/trips'))).flatMap((r: any) => r.ways.map((x: any) => x.direction))
+    await ok(admin('PUT', `/transport/routes/${b.routeId}/day`, { date: today, trip: 'evening', driverId: other.id }))
+    assert.deepEqual([await ways(other.as), await ways(b.driver.as)], [['evening'], ['morning']])
+    // Quin rides only in the morning, so that parent hears nothing about the evening.
+    assert.ok(!(await ok(c.parent('GET', '/notifications'))).some((n: any) => n.type === 'bus_change'))
+    assert.deepEqual(await code(b.driver.as('POST', '/trips', { routeId: b.routeId, direction: 'evening' })), [404, 'NOT_FOUND'])
+    await ok(b.driver.as('POST', '/trips', { routeId: b.routeId, direction: 'morning' }))
+    await ok(admin('PUT', `/transport/routes/${b.routeId}/day`, { date: shift(today, 1), trip: 'both', isCancelled: true }))
+    const days = async () => (await ok(admin('GET', '/transport'))).days.filter((d: any) => d.route_id === b.routeId).map((d: any) => [d.date, d.direction])
+    assert.deepEqual(await days(), [[today, 'evening'], [shift(today, 1), 'morning'], [shift(today, 1), 'evening']])
+    await ok(admin('DELETE', `/transport/routes/${b.routeId}/day/${shift(today, 1)}?trip=morning`))
+    assert.deepEqual(await days(), [[today, 'evening'], [shift(today, 1), 'evening']])
+  })
+
   test('changing the stops clears the usual times, not the places', async () => {
     const b = await bus('R1')
     await w.db.query(`update stops set lat = 17, lng = 78, morning_at = '07:10' where route_id = $1`, [b.routeId])
@@ -161,7 +206,7 @@ describe('routes and days', () => {
     assert.deepEqual(await code(b.driver.as('POST', '/trips', { routeId: b.routeId, direction: 'morning' })), [404, 'NOT_FOUND'])
     await ok(admin('PUT', `/transport/routes/${b.routeId}/day`, { date: today, isCancelled: true }))
     assert.deepEqual(await code(b.driver.as('POST', '/trips', { routeId: b.routeId, direction: 'morning' })), [409, 'CANCELLED'])
-    assert.equal((await ok(c.parent('GET', `/my/${c.ids[0]}/bus`))).bus.isCancelled, true)
+    assert.equal((await ok(c.parent('GET', `/my/${c.ids[0]}/bus`))).bus.ways[0].isCancelled, true)
     await ok(admin('DELETE', `/transport/routes/${b.routeId}/day/${today}`))
     assert.match((await ok(c.parent('GET', '/notifications')))[0].body, /back to normal/)
     assert.equal((await admin('PUT', `/transport/routes/${b.routeId}/day`, { date: shift(today, -1), isCancelled: true })).status, 400)
@@ -186,7 +231,7 @@ test('a whole day on the road', async () => {
   const parent = () => ok(c.parent('GET', `/my/${jan}/bus`)).then((x) => x.bus)
 
   // First morning: nothing is known, so the driver taps each stop.
-  assert.deepEqual((await parent()).trips.map((t: any) => [t.direction, t.startedAt]), [['morning', null], ['evening', null]])
+  assert.deepEqual((await parent()).ways.map((t: any) => [t.direction, t.startedAt]), [['morning', null], ['evening', null]])
   const [one, two] = await Promise.all([1, 2].map(() => ok(d('POST', '/trips', { routeId: b.routeId, direction: 'morning' }))))
   assert.equal(one.id, two.id, 'a double tap starts one trip')
   const trip = `/trips/${one.id}`
@@ -206,7 +251,7 @@ test('a whole day on the road', async () => {
   await ok(d('POST', `${trip}/stops/${b.stops[2]}`, {}))
   await ok(d('PUT', `${trip}/missed/${jan}`, { missed: true }))
   assert.match((await ok(c.parent('GET', '/notifications')))[0].body, /Jan did not get on the morning bus/)
-  assert.equal((await parent()).trips[0].missed, true)
+  assert.equal((await parent()).ways[0].missed, true)
   await ok(d('PUT', `${trip}/missed/${jan}`, { missed: false }))
   assert.ok(!(await ok(c.parent('GET', '/notifications'))).some((n: any) => n.type === 'bus_missed'))
   assert.equal((await d('PUT', `${trip}/missed/${kit}`, { missed: true })).status, 404, 'Kit rides only in the evening')
@@ -214,8 +259,8 @@ test('a whole day on the road', async () => {
   // What a parent may see.
   const seen = await parent()
   assert.ok(!/"lat"|"lng"|Kit|Lou/.test(JSON.stringify(seen)), 'no position and no other children')
-  assert.deepEqual([seen.route, seen.stop, seen.plate], ['Route T1', 'Mill', 'TS09 1234'])
-  assert.deepEqual(seen.trips[0].stops.map((s: any) => [s.name, s.isMine, !!s.reachedAt]), [['Lake', false, true], ['Mill', true, true], ['Park', false, true]])
+  assert.deepEqual([seen.ways[0].route, seen.ways[0].stop, seen.ways[0].plate], ['Route T1', 'Mill', 'TS09 1234'])
+  assert.deepEqual(seen.ways[0].stops.map((s: any) => [s.name, s.isMine, !!s.reachedAt]), [['Lake', false, true], ['Mill', true, true], ['Park', false, true]])
   await ok(d('POST', `${trip}/end`))
   assert.deepEqual(await code(d('POST', `${trip}/position`, at(1))), [409, 'TRIP_OVER'])
   assert.deepEqual((await w.db.query(`select action, count(*)::int as n from audit_log where entity_id = any($1) and entity = 'bus stop' and action like '%reached' group by 1 order by 1`, [b.stops])).rows, [{ action: 'reached', n: 5 }, { action: 'undid reached', n: 2 }])
@@ -248,16 +293,16 @@ test('a whole day on the road', async () => {
   assert.equal((await other.parent('GET', `/my/${jan}/bus`)).status, 404)
   assert.equal((await ok(other.parent('GET', `/my/${other.ids[0]}/bus`))).bus, null)
   await setting('callDriver', 'no')
-  assert.equal((await parent()).driverPhone, null)
+  assert.equal((await parent()).ways[0].driverPhone, null)
   // Ended by mistake: starting again opens the same trip.
   await ok(d('POST', `${eve}/end`))
   assert.equal((await ok(d('POST', '/trips', { routeId: b.routeId, direction: 'evening' }))).id, e.id)
   assert.equal((await ok(d('GET', eve))).endedAt, null)
   const view = (await ok(admin('GET', '/trips'))).find((r: any) => r.id === b.routeId)
-  assert.deepEqual(view.trips.map((t: any) => t.reached).sort(), [3, 3])
+  assert.deepEqual(view.ways.map((x: any) => x.trip.reached).sort(), [3, 3])
   // Two stops marked at once: the last one is where the bus is, not the one it passed.
   await ok(d('DELETE', `${eve}/stops/${b.stops[0]}`))
   for (const s of [b.stops[1], b.stops[2]]) await ok(d('DELETE', `${eve}/stops/${s}`))
   assert.deepEqual((await ok(d('POST', `${eve}/position`, at(1)))).reached, ['Park', 'Mill'])
-  assert.equal((await ok(d('GET', '/trips')))[0].trips.find((t: any) => t.direction === 'evening').last, 'Mill')
+  assert.equal((await ok(d('GET', '/trips')))[0].ways.find((x: any) => x.direction === 'evening').trip.last, 'Mill')
 })

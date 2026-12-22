@@ -1,11 +1,11 @@
-import { Download } from 'lucide-react'
+import { Download, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { addDays, api, day, monthName, today } from '../api'
 import { MODES, newKey, rupees, toPaise, typed } from '../money'
-import { Dialog, Form, Page, Problem, Select, Tabs, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Dialog, Form, Page, Problem, Select, Side, Tabs, Text, useCan, useLoad, useSave, useToast } from '../ui'
 import { MonthPicker } from './Attendance'
-import { useSettled } from './Students'
+import { Pager, useSettled } from './Students'
 import { CancelEntry } from './StudentFees'
 
 const TABS = [['all', 'All'], ['payment', 'Received'], ['expense', 'Expenses'], ['salary', 'Salaries'], ['waived', 'Discounts and waivers']].map(([value, label]) => ({ value: value!, label: label! }))
@@ -13,41 +13,89 @@ const TABS = [['all', 'All'], ['payment', 'Received'], ['expense', 'Expenses'], 
 export function Accounts() {
   const [month, setMonth] = useState(today().slice(0, 7))
   const [tab, setTab] = useState('all')
-  const [open, setOpen] = useState<'receive' | 'expense' | 'salary'>()
+  const [find, setFind] = useState('')
+  const [open, setOpen] = useState<'received' | 'receive' | 'expense' | 'salary'>()
   const [undo, setUndo] = useState<any>()
   const { data: a, error, reload } = useLoad(`/accounts?month=${month}`)
   const [can, fees] = [useCan('accounts'), useCan('fees')]
   const go = useNavigate()
-  const rows = tab === 'waived' ? a?.reductions : a?.entries.filter((e: any) => tab === 'all' || e.kind === tab)
+  const words = find.trim().toLowerCase()
+  const rows = (tab === 'waived' ? a?.reductions : a?.entries.filter((e: any) => tab === 'all' || e.kind === tab))?.filter((e: any) => !words || `${e.who} ${e.what} ${e.mode ?? ''}`.toLowerCase().includes(words))
   const done = () => { setOpen(undefined); setUndo(undefined); void reload() }
+  const box = (kind: string, label: string, amount: number, note?: string) => <li className={kind}><span>{label}</span><b>{rupees(amount)}</b>{note && <small>{note}</small>}</li>
   return (
-    <Page title="Accounts" note={a && <>Balance now: <b>{rupees(a.balance)}</b></>} action={
-      <div className="actions">{can && <button onClick={() => setOpen('expense')}>Add expense</button>}{can && <button onClick={() => setOpen('salary')}>Pay salary</button>}{fees && <button className="main" onClick={() => setOpen('receive')}>Receive payment</button>}</div>}>
-      <div className="filters"><MonthPicker month={month} onChange={setMonth} /><a className="button" href={`/api/accounts/export?month=${month}`} download><Download />Download month</a></div>
+    <Page title="Accounts" note="Money received, money paid out, and what is left.">
       <Problem error={error} />
+      {!a && !error && <p className="wait">Loading…</p>}
       {a && <>
-        <ul className="counts"><li>Opening <b>{rupees(a.opening)}</b></li><li>Received <b>{rupees(a.received)}</b></li><li>Paid out <b>{rupees(a.paidOut)}</b></li><li>Closing <b>{rupees(a.closing)}</b></li></ul>
-        <div className="after"><Tabs label="Show" value={tab} onChange={setTab} options={TABS} /></div>
-        {tab === 'waived' && <p className="hint">These lower what students owe. They do not change the balance.</p>}
-        {rows.length ? (
-          <div className="scroll" tabIndex={0} role="region" aria-label="Entries"><table className="money ledger">
-            <thead><tr><th>Date</th><th>Name</th><th>Details</th><th>{tab === 'waived' ? 'Amount' : 'In'}</th>{tab !== 'waived' && <th>Out</th>}<th>Entered by</th></tr></thead>
-            <tbody>{rows.map((e: any) => (
-              <tr key={e.id + e.is_reversal} className={e.is_reversed ? 'gone' : ''}>
-                <td>{day(e.on_date)}</td><th scope="row">{e.who}</th>
-                <td>{e.kind === 'payment' && !e.is_reversal ? <button className="quiet" onClick={() => go(`/receipts/${e.id}`)}>{e.what}</button> : tab === 'waived' ? `${e.kind === 'discount' ? 'Discount' : 'Waived'}. ${e.what}` : e.what}{e.mode && <small>{MODES[e.mode]}</small>}{e.is_reversed && !e.is_reversal && <small>Cancelled</small>}
-                  {['expense', 'salary'].includes(e.kind) && !e.is_reversed && a.canApprove && <button className="quiet" onClick={() => setUndo(e)}>Cancel this</button>}</td>
-                {tab === 'waived' ? <td>{rupees(e.amount)}</td> : <><td>{e.amount > 0 && rupees(e.amount)}</td><td>{e.amount < 0 && rupees(-e.amount)}</td></>}
-                <td>{e.entered_by || 'Former staff'}</td>
-              </tr>
-            ))}</tbody></table></div>
-        ) : <div className="empty"><p>Nothing in {monthName(month)}.</p></div>}
+        <section className="balance">
+          <p><span>Current balance</span><b>{rupees(a.balance)}</b></p>
+          <p>{a.start !== 0 && <>Started with <b>{rupees(a.start)}</b> + </>}Received <b className="yes">{rupees(a.toDate.received)}</b> − Expenses <b className="no">{rupees(a.toDate.expenses)}</b> − Salaries <b className="no">{rupees(a.toDate.salaries)}</b> <small className="under">Everything up to today</small></p>
+          <p className="actions"><button onClick={() => setOpen('received')}>Payments received</button>{fees && <button className="main" onClick={() => setOpen('receive')}><Plus />Receive payment</button>}{can && <button className="main" onClick={() => setOpen('expense')}><Plus />Add expense</button>}{can && <button className="main" onClick={() => setOpen('salary')}><Plus />Pay salary</button>}</p>
+        </section>
+        <section><h2>{monthName(month)}</h2>
+          <div className="filters"><MonthPicker month={month} onChange={setMonth} /><a className="button" href={`/api/accounts/export?month=${month}`} download><Download />Download month</a></div>
+          <ul className="sums">{box('gross', 'Opening balance', a.opening)}{box('paid', 'Received', a.received)}{box('left', 'Expenses', a.expenses)}{box('net', 'Salaries', a.salaries)}{box('gross', 'Closing balance', a.closing)}</ul>
+          <div className="filters after"><Tabs label="Show" value={tab} onChange={setTab} options={TABS} /><input type="search" aria-label="Find a name or detail" placeholder="Find a name or detail" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+          {tab === 'salary' && <SalaryMonth month={month} />}
+          {tab === 'waived' && <p className="hint">These lower what students owe. They do not change the balance.</p>}
+          {rows.length ? (
+            <div className="scroll" tabIndex={0} role="region" aria-label="Entries"><table className="money ledger">
+              <thead><tr><th>Date</th><th>Name</th><th>Details</th><th>{tab === 'waived' ? 'Amount' : 'In'}</th>{tab !== 'waived' && <th>Out</th>}<th>Entered by</th></tr></thead>
+              <tbody>{rows.map((e: any) => (
+                <tr key={e.id + e.is_reversal} className={e.is_reversed ? 'gone' : ''}>
+                  <td>{day(e.on_date)}</td><th scope="row">{e.who}</th>
+                  <td>{e.kind === 'payment' && !e.is_reversal ? <button className="quiet" onClick={() => go(`/receipts/${e.id}`)}>{e.what}</button> : tab === 'waived' ? `${e.kind === 'discount' ? 'Discount' : 'Waived'}. ${e.what}` : e.what}{e.mode && <small>{MODES[e.mode]}</small>}{e.is_reversed && !e.is_reversal && <small>Cancelled</small>}
+                    {['expense', 'salary'].includes(e.kind) && !e.is_reversed && a.canApprove && <button className="quiet" onClick={() => setUndo(e)}>Cancel this</button>}</td>
+                  {tab === 'waived' ? <td>{rupees(e.amount)}</td> : <><td className="yes">{e.amount > 0 && rupees(e.amount)}</td><td className="no">{e.amount < 0 && rupees(-e.amount)}</td></>}
+                  <td>{e.entered_by || 'Former staff'}</td>
+                </tr>
+              ))}</tbody></table></div>
+          ) : <div className="empty"><p>{words ? 'Nothing matches.' : `Nothing in ${monthName(month)}.`}</p></div>}
+        </section>
       </>}
+      {open === 'received' && <Received onClose={() => setOpen(undefined)} />}
       {open === 'receive' && <FindStudent onClose={() => setOpen(undefined)} />}
       {open === 'expense' && <Expense onClose={() => setOpen(undefined)} onDone={done} />}
       {open === 'salary' && <Salary onClose={() => setOpen(undefined)} onDone={done} />}
       {undo && <CancelEntry title="Cancel this entry?" path={`/accounts/expenses/${undo.id}/reverse`} onClose={() => setUndo(undefined)} onDone={done}>{rupees(-undo.amount)} to {undo.who} goes back into the balance today.</CancelEntry>}
     </Page>
+  )
+}
+
+/** Who has been paid for a month, and the total. Salaries for a month are often paid in the next one. */
+function SalaryMonth({ month }: { month: string }) {
+  const { data } = useLoad<any[]>(`/accounts/salaries?month=${month}`)
+  if (!data) return null
+  const paid = data.filter((p) => p.paid_paise > 0)
+  const waiting = data.filter((p) => !p.paid_paise).map((p) => p.name)
+  const more = waiting.length - 10
+  return <p className="notice">Salaries for {monthName(month)}: <b>{rupees(paid.reduce((n, p) => n + p.paid_paise, 0))}</b> to {paid.length} of {data.length} staff.{waiting.length > 0 && ` Not paid yet: ${waiting.slice(0, 10).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`}</p>
+}
+
+/** Every fee payment of the school, with search. Each opens to show what it was for. */
+function Received({ onClose }: { onClose: () => void }) {
+  const [find, setFind] = useState('')
+  const [page, setPage] = useState(1)
+  const words = useSettled(find)
+  const { data, error } = useLoad(`/accounts/payments?${new URLSearchParams({ find: words, page: String(page) })}`)
+  return (
+    <Dialog title="Payments received" wide onClose={onClose}>
+      <div className="filters"><input type="search" aria-label="Find by student, admission number or receipt" placeholder="Student, admission number or receipt" value={find} onChange={(e) => { setFind(e.target.value); setPage(1) }} autoFocus /></div>
+      <Problem error={error} />
+      {!data && !error && <p className="wait">Loading…</p>}
+      {data && <>
+        <p><b className="yes">{rupees(data.amount)}</b> in {data.total} {data.total === 1 ? 'payment' : 'payments'}</p>
+        <div className="payments">{data.rows.map((p: any) => (
+          <details key={p.id}><summary><b>{p.student.name}</b><span>{p.student.section ?? 'No section'}</span><span>{day(p.paid_on)}</span><span>{MODES[p.mode]}</span><span>{p.reversed_on ? <s>{rupees(p.amount_paise)}</s> : <b className="yes">{rupees(p.amount_paise)}</b>}</span></summary>
+            <ul>{p.parts.map((x: any, i: number) => <li key={i}><span>{x.name}, due {day(x.dueOn)}</span><b>{rupees(x.amountPaise)}</b></li>)}</ul>
+            <p><Link to={`/receipts/${p.id}`}>Receipt {p.receipt_no}</Link>. Admission number {p.student.admissionNo}. {p.reference && `Reference ${p.reference}. `}Received by {p.received_by || 'former staff'}.{p.reversed_on && ` Cancelled on ${day(p.reversed_on)}: ${p.reverse_reason}.`}</p>
+          </details>
+        ))}</div>
+        {!data.rows.length && <p className="faint">{words ? 'Nothing matches.' : 'No payments yet.'}</p>}
+        <Pager page={page} size={data.size} total={data.total} onPage={setPage} />
+      </>}
+    </Dialog>
   )
 }
 
@@ -57,14 +105,16 @@ function FindStudent({ onClose }: { onClose: () => void }) {
   const { data, error } = useLoad(words ? `/students?${new URLSearchParams({ find: words })}` : null)
   const go = useNavigate()
   return (
-    <Dialog title="Receive payment" onClose={onClose}>
+    <Side title="Receive payment" onClose={onClose}>
       <Text label="Which student?" type="search" placeholder="Name, admission number or phone" value={find} onChange={setFind} autoFocus />
       <Problem error={error} />
-      <ul className="pick">{data?.rows.slice(0, 8).map((s: any) => <li key={s.id}><button onClick={() => go(`/students/${s.id}/fees`)}><b>{s.name}</b><small>{s.section ?? 'No section'}, {s.admission_no}</small></button></li>)}</ul>
+      <ul className="pick">{data?.rows.slice(0, 8).map((s: any) => <li key={s.id}><button onClick={() => go(`/fees-due/${s.id}`)}><b>{s.name}</b><small>{s.section ?? 'No section'}, {s.admission_no}</small></button></li>)}</ul>
       {data && !data.rows.length && <p>Nobody matches. Try a shorter name.</p>}
-    </Dialog>
+    </Side>
   )
 }
+
+const KINDS = ['Maintenance', 'Utilities', 'Supplies', 'Transport', 'Events', 'Rent', 'Refund']
 
 function useEntry() {
   const [v, set] = useState({ amount: '', mode: 'cash', paidOn: today(), note: '' })
@@ -84,19 +134,19 @@ function useEntry() {
 
 function Expense({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const e = useEntry()
-  const [x, set] = useState({ category: '', paidTo: '' })
+  const [x, set] = useState({ kind: '', other: '', paidTo: '' })
   const toast = useToast()
   return (
-    <Dialog title="Add expense" onClose={onClose}>
-      <Form busy={e.s.busy} error={e.s.error} save="Add expense" onSubmit={() => e.s.run(async () => { await api('POST', '/accounts/expenses', { ...e.body, ...x }); toast('Expense added'); onDone() })}>
+    <Side title="Add expense" onClose={onClose}>
+      <Form busy={e.s.busy} error={e.s.error} save="Add expense" onSubmit={() => e.s.run(async () => { await api('POST', '/accounts/expenses', { ...e.body, paidTo: x.paidTo, category: x.kind === 'Other' ? x.other : x.kind }); toast('Expense added'); onDone() })}>
         <div className="pair">
-          <Text label="What for" list="kinds" value={x.category} error={e.s.fields.category} onChange={(category) => set({ ...x, category })} />
+          <Select label="What for" blank="Choose" value={x.kind} error={x.kind === 'Other' ? undefined : e.s.fields.category} onChange={(kind) => set({ ...x, kind })} options={[...KINDS, 'Other'].map((k) => ({ value: k, label: k }))} />
+          {x.kind === 'Other' && <Text label="What was it?" value={x.other} error={e.s.fields.category} onChange={(other) => set({ ...x, other })} />}
           <Text label="Paid to" value={x.paidTo} error={e.s.fields.paidTo} onChange={(paidTo) => set({ ...x, paidTo })} />
         </div>
-        <datalist id="kinds">{['Electricity', 'Water', 'Rent', 'Repairs', 'Stationery', 'Fuel', 'Events', 'Refund'].map((k) => <option key={k} value={k} />)}</datalist>
         {e.fields}
       </Form>
-    </Dialog>
+    </Side>
   )
 }
 
@@ -109,7 +159,7 @@ function Salary({ onClose, onDone }: { onClose: () => void; onDone: () => void }
   const p = list.data?.find((x) => x.id === staffId)
   const toast = useToast()
   return (
-    <Dialog title="Pay salary" onClose={onClose}>
+    <Side title="Pay salary" onClose={onClose}>
       <Form busy={e.s.busy} error={e.s.error} save="Pay salary" onSubmit={() => e.s.run(async () => { await api('POST', '/accounts/salaries', { ...e.body, staffId, month }); toast('Salary saved'); onDone() })}>
         <div className="pair">
           <Select label="Staff member" blank="Choose" value={staffId} error={e.s.fields.staffId} onChange={(id) => { setStaffId(id); e.set({ ...e.v, amount: typed(list.data?.find((x) => x.id === id)?.last_paise ?? 0) }) }} options={list.data?.map((x) => ({ value: x.id, label: `${x.name}${x.paid_paise ? ' (paid)' : ''}` })) ?? []} />
@@ -119,6 +169,6 @@ function Salary({ onClose, onDone }: { onClose: () => void; onDone: () => void }
         {p && <p className="notice">{monthName(month)}: {p.present} days present, {p.half} half days, {p.absent} absent, {p.leave} on leave.{p.last_paise ? ` Last paid ${rupees(p.last_paise)}.` : ''}{p.paid_paise > 0 && <b> {rupees(p.paid_paise)} is already paid for this month.</b>}</p>}
         {e.fields}
       </Form>
-    </Dialog>
+    </Side>
   )
 }
