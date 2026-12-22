@@ -30,7 +30,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 }
 
 export type Level = 'none' | 'own' | 'view' | 'edit'
-export type Area = 'school' | 'staff' | 'batches' | 'students' | 'attendance' | 'staff_attendance' | 'timetable' | 'diary' | 'holidays' | 'settings' | 'audit'
+export type Area = 'school' | 'staff' | 'batches' | 'students' | 'attendance' | 'staff_attendance' | 'timetable' | 'diary' | 'fees' | 'accounts' | 'holidays' | 'settings' | 'audit'
 export type Child = { id: string; name: string; section: string | null }
 export type Me = {
   name: string

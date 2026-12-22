@@ -11,8 +11,8 @@ export function Admissions() {
   const [many, setMany] = useState(0)
   const { me } = useMe()
   // Class teachers admit only into their own section.
-  const sections = useSections().filter((b) => me.access.students === 'edit' || b.class_teacher_id === me.staffId)
-  const options = sections.map((b) => ({ value: b.id as string, label: `${b.standard} ${b.name}` }))
+  const sections = useSections(true).filter((b) => me.access.students === 'edit' || b.class_teacher_id === me.staffId)
+  const options = sections.map((b) => ({ value: b.id as string, label: `${b.standard} ${b.name}${b.status === 'future' ? `, ${b.year}` : ''}` }))
   return (
     <Page title="Admissions" note="Each new student’s parent gets a login with their phone number.">
       <Tabs label="How many" value={many} onChange={setMany} options={[{ value: 0, label: 'One student' }, { value: 1, label: 'A whole class' }]} />

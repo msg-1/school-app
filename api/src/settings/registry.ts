@@ -10,7 +10,7 @@ export type SettingDef = {
   label: string
   help: string
   /** How the screen shows it. */
-  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] }
+  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] } | { kind: 'number'; options: []; unit: string }
   check: z.ZodType
   start: unknown
 }
@@ -44,6 +44,15 @@ const someOf = (options: { value: string }[]) => z.array(z.enum(options.map((o) 
 const oneOf = (options: { value: number }[]) => z.literal(options.map((o) => o.value))
 const SESSIONS = [1, 2, 3, 4].map((n) => ({ value: n, label: n === 1 ? 'Once a day' : `${n} times a day` }))
 const LATE_DAYS = [{ value: 0, label: 'The same day only' }, { value: 1, label: '1 day later' }, { value: 2, label: '2 days later' }, { value: 7, label: '7 days later' }]
+const number = (max: number) => z.int().min(0).max(max)
+const textOf = (options: { value: string }[]) => z.enum(options.map((o) => o.value) as [string, ...string[]])
+const PLANS = [{ value: 'monthly', label: 'Monthly' }, { value: 'quarterly', label: 'Quarterly' }, { value: 'term', label: 'Two terms' }, { value: 'yearly', label: 'Once a year' }]
+const JOINING = [{ value: 'rest', label: 'Only from the month they join' }, { value: 'all', label: 'The whole year' }]
+const APPROVERS = [{ value: 'admin', label: 'Admins only' }, { value: 'everyone', label: 'Everyone who can change fees' }]
+const LATE_FEES = [{ value: 'none', label: 'No late fee' }, { value: 'once', label: 'Once for each fee' }, { value: 'day', label: 'For each day' }, { value: 'month', label: 'For each month' }]
+const ENTRY_DAYS = [{ value: 0, label: 'The same day only' }, { value: 1, label: '1 day back' }, { value: 7, label: '7 days back' }, { value: 31, label: '31 days back' }]
+const RECEIPTS = [{ value: 'plain', label: '00012' }, { value: 'letter', label: 'R-00012' }, { value: 'year', label: '2026-27/00012' }]
+const YES_NO = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
 const LOW = [{ value: 0, label: 'Do not warn' }, ...[60, 65, 70, 75, 80, 85, 90].map((n) => ({ value: n, label: `Below ${n}%` }))]
 
 export const SETTINGS = {
@@ -127,6 +136,81 @@ export const SETTINGS = {
     check: z.array(z.object({ id: z.string().regex(/^own_[a-z0-9]{6,12}$/), label: z.string().trim().min(1).max(60) })).max(20),
     start: [],
   },
+  feePlan: {
+    group: 'Fees',
+    label: 'Usual instalments',
+    help: 'Suggested when you add a fee. You can change the dates and amounts of each one.',
+    input: { kind: 'choice', options: PLANS },
+    check: textOf(PLANS),
+    start: 'quarterly',
+  },
+  joinMidYear: {
+    group: 'Fees',
+    label: 'Students who join during the year pay',
+    help: 'A fee with a single due date is always charged in full.',
+    input: { kind: 'choice', options: JOINING },
+    check: textOf(JOINING),
+    start: 'rest',
+  },
+  maxDiscount: {
+    group: 'Fees',
+    label: 'Highest discount',
+    help: 'On each fee. Waivers have no limit.',
+    input: { kind: 'number', options: [], unit: '%' },
+    check: number(100),
+    start: 20,
+  },
+  moneyApproval: {
+    group: 'Fees',
+    label: 'Who can give discounts, waive fees and cancel entries?',
+    help: 'Every one of these needs a reason and stays in the records.',
+    input: { kind: 'choice', options: APPROVERS },
+    check: textOf(APPROVERS),
+    start: 'admin',
+  },
+  lateFee: {
+    group: 'Fees',
+    label: 'Late fee',
+    help: 'Suggested when a late payment is entered. The person entering it can leave it out.',
+    input: { kind: 'choice', options: LATE_FEES },
+    check: textOf(LATE_FEES),
+    start: 'none',
+  },
+  lateFeeAmount: { group: 'Fees', label: 'Late fee amount', help: 'Each time, day or month, as chosen above.', input: { kind: 'number', options: [], unit: '₹' }, check: number(100_000), start: 50 },
+  lateFeeGrace: { group: 'Fees', label: 'Days allowed after the due date', help: 'The late fee starts after these days.', input: { kind: 'number', options: [], unit: 'days' }, check: number(365), start: 5 },
+  lateFeeMax: { group: 'Fees', label: 'Highest late fee', help: 'For each unpaid fee. 0 means no limit.', input: { kind: 'number', options: [], unit: '₹' }, check: number(1_000_000), start: 500 },
+  exitNeedsFees: {
+    group: 'Fees',
+    label: 'Must fees be cleared before a student leaves?',
+    help: 'Collecting or waiving both count. Fees due after the last day are dropped.',
+    input: { kind: 'choice', options: YES_NO },
+    check: textOf(YES_NO),
+    start: 'yes',
+  },
+  receiptStyle: {
+    group: 'Accounts',
+    label: 'Receipt numbers',
+    help: 'Numbers run on without gaps. Old receipts keep the number they have.',
+    input: { kind: 'choice', options: RECEIPTS },
+    check: textOf(RECEIPTS),
+    start: 'plain',
+  },
+  entryLateDays: {
+    group: 'Accounts',
+    label: 'How far back can money be entered?',
+    help: 'Admins can enter any past day.',
+    input: { kind: 'choice', options: ENTRY_DAYS },
+    check: oneOf(ENTRY_DAYS),
+    start: 7,
+  },
+  openingBalance: {
+    group: 'Accounts',
+    label: 'Balance when you started using this app',
+    help: 'Cash and bank together. All later balances count from it.',
+    input: { kind: 'number', options: [], unit: '₹' },
+    check: number(1_000_000_000),
+    start: 0,
+  },
   colour: {
     group: 'Look',
     label: 'School colour',
@@ -140,8 +224,8 @@ export type SettingKey = keyof typeof SETTINGS
 
 /** What a new school starts with. The admin can change all of it afterwards. */
 export const PACKS = {
-  small: { modules: ['attendance', 'fees', 'diary'] },
-  medium: { modules: ['attendance', 'timetable', 'diary', 'fees', 'exams', 'transport'] },
+  small: { modules: ['attendance', 'fees', 'diary'], feePlan: 'monthly' },
+  medium: { modules: ['attendance', 'timetable', 'diary', 'fees', 'exams', 'transport'], feePlan: 'term' },
   large: { modules: MODULES.map((m) => m.value) },
 } satisfies Record<string, Partial<Record<SettingKey, unknown>>>
 export type Pack = keyof typeof PACKS

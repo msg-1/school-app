@@ -46,7 +46,7 @@ export class SettingsService {
 
   change(ctx: SchoolCtx, key: string, value: unknown, from: string | null) {
     const checked = this.def(key).check.safeParse(value)
-    if (!checked.success) throw new AppError(400, 'INVALID_INPUT', 'Choose one of the listed options.')
+    if (!checked.success) throw new AppError(400, 'INVALID_INPUT', 'This value is not allowed here. Choose a listed option, or a number within the limit.')
     return this.db.tx(ctx, async (q) => {
       const before = (await this.values(q))[key as SettingKey]
       const row = await this.repo.add(q, ctx, key, checked.data, from)

@@ -55,8 +55,8 @@ export class AcademicsService {
       const y = await this.repo.year(q, id)
       if (!y) throw notFound('academic year')
       if (y.status !== 'future') throw new AppError(409, 'YEAR_ORDER', `${y.name} has already started.`)
-      // Promotion comes with the fees stage. Until then this stops students being stranded in a locked section.
-      if (await this.repo.studyingNow(q)) throw new AppError(409, 'STUDENTS_LEFT', 'Students are still in this year’s sections. Move or promote them first.')
+      // Stops students being stranded in a locked section.
+      if (await this.repo.studyingNow(q)) throw new AppError(409, 'STUDENTS_LEFT', 'Students are still in this year’s sections. Move them to next year first, from the Sections page.')
       await this.repo.makeCurrent(q, id)
       await audit(q, ctx, 'started', 'academic year', id, null, { name: y.name })
     })
