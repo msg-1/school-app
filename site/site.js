@@ -115,3 +115,102 @@ if (links.size) {
   }, { rootMargin: '-15% 0px -60% 0px' })
   for (const id of links.keys()) watch.observe(document.getElementById(id))
 }
+
+// The contact form and the booking of a live demo.
+const words = document.documentElement.lang
+const say = (box, text) => { box.textContent = text ?? ''; box.hidden = !text }
+/** Shows only what is wrong, and returns the first wrong box. */
+const check = (form, refused = []) => {
+  const wrong = [...form.querySelectorAll('.field :is(input, textarea)')].filter((i) => {
+    if (i.required) i.value = i.value.trimStart()
+    const bad = !i.checkValidity() || refused.includes(i.name)
+    i.setAttribute('aria-invalid', bad)
+    form.querySelector(`#${i.name}-wrong`).hidden = !bad
+    return bad
+  })
+  wrong[0]?.focus()
+  return !wrong.length
+}
+/** Sends the form. `more` adds what is not in it, and `lost` runs when the time was taken by someone else. */
+const sending = (form, finish, more = () => ({}), lost) => {
+  const problem = form.querySelector('.problem'), button = form.querySelector('.send button'), name = button.textContent
+  form.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true' && e.target.checkValidity()) { e.target.setAttribute('aria-invalid', false); form.querySelector(`#${e.target.name}-wrong`).hidden = true } })
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    say(problem)
+    if (button.disabled || !check(form)) return
+    button.disabled = true
+    button.textContent = form.dataset.sending
+    try {
+      const r = await fetch(form.dataset.send, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: form.dataset.kind, ...Object.fromEntries(new FormData(form)), ...more() }) })
+      if (r.ok) return finish()
+      if (r.status === 409 && lost) return lost()
+      const fields = Object.keys((await r.json().catch(() => ({}))).fields ?? {})
+      if (r.status !== 400 || check(form, fields)) say(problem, r.status === 429 ? form.dataset.many : form.dataset.failed)
+    } catch { say(problem, form.dataset.failed) } finally { button.disabled = false; button.textContent = name }
+  })
+}
+const finished = (box, hide) => { hide.hidden = true; const d = box.querySelector('.done'); d.hidden = false; d.focus(); d.scrollIntoView({ block: 'center' }) }
+
+const letter = document.querySelector('.contact form')
+if (letter) sending(letter, () => finished(letter.parentElement, letter))
+
+const booking = document.querySelector('[data-booking]')
+if (booking) {
+  const find = (css) => booking.querySelector(css)
+  const [word, wait, when, title, grid, times, next, form] = ['[data-word]', '.wait', '.when', '.month b', '.days', '.times', '[data-next]', 'form'].map(find)
+  const [back, forward] = booking.querySelectorAll('.month button')
+  const locale = `${words}-IN`
+  const at = (iso) => new Date(`${iso}T00:00:00Z`)
+  const said = (d, how) => d.toLocaleDateString(locale, { timeZone: 'UTC', ...how })
+  const full = (iso) => said(at(iso), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const clock = (t) => new Date(`2000-01-01T${t}:00Z`).toLocaleTimeString(locale, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit', hour12: true })
+  let free = new Map(), month, day, time
+  const button = (text, on, pressed, name) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', pressed); if (name) b.setAttribute('aria-label', name); b.addEventListener('click', on); return b }
+  const stage = (n) => {
+    for (const s of booking.querySelectorAll('[data-stage]')) s.hidden = +s.dataset.stage !== n
+    booking.querySelectorAll('.stage li').forEach((li, i) => { li.classList.toggle('past', i < n); i === n ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current') })
+  }
+  const draw = () => {
+    const first = at(`${month}-01`), months = [...free.keys()].map((d) => d.slice(0, 7))
+    title.textContent = said(first, { month: 'long', year: 'numeric' })
+    back.disabled = month <= months[0]
+    forward.disabled = month >= months.at(-1)
+    grid.replaceChildren(...Array.from({ length: 7 }, (_, i) => { const s = document.createElement('small'); s.setAttribute('aria-hidden', true); s.textContent = said(new Date(Date.UTC(2023, 0, 1 + i)), { weekday: 'short' }); return s }))
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
+    for (let n = 1; n <= last; n++) {
+      const iso = `${month}-${String(n).padStart(2, '0')}`
+      const b = button(n, () => { day = iso; time = null; draw(); drawTimes(); grid.querySelector('[aria-pressed=true]').focus() }, iso === day, full(iso))
+      b.disabled = !free.has(iso)
+      if (n === 1) b.style.gridColumnStart = first.getUTCDay() + 1
+      grid.append(b)
+    }
+  }
+  const drawTimes = () => {
+    if (day) find('[data-day]').textContent = full(day)
+    times.replaceChildren(...(free.get(day) ?? []).map((t) => button(clock(t), () => { time = t; say(word); drawTimes(); times.querySelector('[aria-pressed=true]').focus() }, t === time)))
+    next.disabled = !time
+  }
+  const load = async (note) => {
+    try {
+      const r = await fetch(booking.dataset.booking)
+      if (!r.ok) throw r
+      const { days, minutes } = await r.json()
+      find('[data-minutes]').textContent = minutes
+      free = new Map(days.map((d) => [d.on, d.times]))
+      if (!free.has(day)) day = null
+      time = null
+      wait.hidden = true
+      when.hidden = !days.length
+      say(word, note ?? (days.length ? '' : booking.dataset.none))
+      if (days.length) { month = (day ?? days[0].on).slice(0, 7); draw(); drawTimes() }
+    } catch { wait.hidden = true; say(word, booking.dataset.failed) }
+  }
+  const move = (n) => { const d = at(`${month}-01`); d.setUTCMonth(d.getUTCMonth() + n); month = d.toISOString().slice(0, 7); draw() }
+  back.addEventListener('click', () => move(-1))
+  forward.addEventListener('click', () => move(1))
+  next.addEventListener('click', () => { for (const c of booking.querySelectorAll('[data-chosen]')) c.textContent = `${full(day)}, ${clock(time)}`; stage(1); form.querySelector('h2').focus() })
+  find('[data-back]').addEventListener('click', () => { stage(0); times.querySelector('[aria-pressed=true]')?.focus() })
+  sending(form, () => { stage(2); finished(booking, find('[data-stage="1"]')) }, () => ({ on: day, at: time }), () => { stage(0); load(booking.dataset.taken) })
+  load()
+}

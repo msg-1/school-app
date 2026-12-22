@@ -7,7 +7,7 @@ import '@fontsource/mukta/700.css'
 import '@fontsource/poppins/400.css'
 import '@fontsource/poppins/500.css'
 import '@fontsource/poppins/700.css'
-import { Award, Banknote, BellRing, BookMarked, BookOpen, Building2, Bus, CalendarCheck, CalendarDays, CalendarRange, Clock, ClipboardList, FilePenLine, GraduationCap, HandCoins, House, LayoutGrid, type LucideIcon, MessageSquare, Network, Palette, ReceiptIndianRupee, Route, School, ScrollText, Settings, ShieldCheck, SlidersHorizontal, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
+import { Award, Banknote, BellRing, BookMarked, BookOpen, Building2, Bus, CalendarCheck, CalendarDays, CalendarRange, Clock, ClipboardList, FilePenLine, GraduationCap, HandCoins, House, LayoutGrid, type LucideIcon, Mail, MessageSquare, Network, Palette, ReceiptIndianRupee, Route, School, ScrollText, Settings, ShieldCheck, SlidersHorizontal, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
 import type { Me } from './api'
 
 /**
@@ -61,6 +61,7 @@ const ICONS: Record<string, [LucideIcon, Tone]> = {
   '/school': [Settings, 'slate'],
   '/audit': [ScrollText, 'amber'],
   '/platform': [School, 'indigo'],
+  '/enquiries': [Mail, 'teal'],
   '/alerts': [BellRing, 'amber'],
 
   '/my': [House, 'indigo'],

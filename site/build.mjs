@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import * as icons from 'lucide-react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { APP_URL, LANGUAGES, NAME } from './config.mjs'
+import { APP_URL, CONTACT, CONTACT_IS_REAL, LANGUAGES, NAME } from './config.mjs'
 import { GUIDES, TOPICS, WHERE } from './topics.mjs'
 
 const here = (p) => new URL(p, import.meta.url)
@@ -34,6 +34,7 @@ function page(lang, file, { title, active, body, wide, phone }) {
 ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${to(l)}">`).join('\n')}
 <link rel="icon" href="${up}assets/icon.svg">
 <link rel="stylesheet" href="${up}assets/style.css">
+<script src="${up}assets/who.js"></script>
 <script src="${up}assets/site.js" defer></script>
 </head>
 <body${wide ? ' class="wide"' : ''}${phone ? ' data-auto="phone"' : ''}>
@@ -41,8 +42,8 @@ ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${t
 <header class="top"><div class="in">
 <a class="brand" href="${own}index.html"><img src="${up}assets/icon.svg" alt="" width="38" height="38"><span><b>${safe(NAME)}</b><small>${x.ui.tagline}</small></span></a>
 <button class="menu" aria-expanded="false" aria-controls="nav">${icon('Menu')}<span>${x.ui.menu}</span></button>
-<nav id="nav">${nav.map(([f, t]) => `<a href="${own}${f}"${f === active ? ' aria-current="page"' : ''}>${t}</a>`).join('')}
-<a class="button main" href="${safe(APP_URL)}">${x.ui.app}${icon('ArrowUpRight')}</a>
+<nav id="nav">${nav.map(([f, t]) => `<a href="${own}${f}"${f === active ? ' aria-current="page"' : ''}>${t}</a>`).join('')}<a class="public" href="${own}contact.html"${active === 'contact.html' ? ' aria-current="page"' : ''}>${x.ui.contact}</a>
+<a class="button main public" href="${own}demo.html">${x.ui.book}</a><a class="button go" href="${safe(APP_URL)}">${x.ui.app}${icon('ArrowUpRight')}</a>
 <span class="langs" role="group" aria-label="${x.ui.language}">${icon('Languages')}${Object.keys(texts).map((l) => `<a href="${to(l)}" lang="${l}" data-lang="${l}"${l === lang ? ' aria-current="true"' : ''}>${LANGUAGES[l]}</a>`).join('')}</span></nav>
 </div></header>
 <main id="main">
@@ -51,6 +52,7 @@ ${body({ x, up, own, pic: (f) => `${up}assets/pictures/${f}` })}
 <footer><div class="in">
 <div><b>${safe(NAME)}</b><p>${x.ui.tagline}. ${x.ui.footer}</p><p>© ${new Date().getFullYear()} ${safe(NAME)}</p></div>
 <div><b>${x.ui.pages}</b>${nav.map(([f, t]) => `<a href="${own}${f}">${t}</a>`).join('')}<a href="${safe(APP_URL)}">${x.ui.app}</a></div>
+<div class="public"><b>${x.ui.contact}</b><a href="tel:${CONTACT.phone.replaceAll(' ', '')}">${CONTACT.phone}</a><a href="mailto:${CONTACT.email}">${CONTACT.email}</a><a href="${own}contact.html">${x.contact.formH}</a><a href="${own}demo.html">${x.ui.book}</a></div>
 <div><b>${x.ui.guides}</b>${Object.keys(GUIDES).map((g) => `<a href="${own}guides/${g}.html">${x.roles[g].name}</a>`).join('')}</div>
 </div></footer>
 </body>
@@ -65,8 +67,10 @@ const shot = (list, pic, alt) => { const s = list[0]; return `<img src="${pic(s.
 const cards = (list, names) => `<ul class="cards">${list.map(([h, p], i) => `<li>${tile(names[i], i % 6)}<h3>${h}</h3><p>${rich(p)}</p></li>`).join('')}</ul>`
 const roles = (x, own) => `<ul class="cards roles">${Object.entries(GUIDES).map(([g, { icon: i, topics }], n) => `<li><a href="${own}guides/${g}.html">${tile(i, n)}<h3>${x.roles[g].name}</h3><p>${x.roles[g].does}</p><small><span>${topics.length} ${x.ui.topics}</span><b>${x.ui.open} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul>`
 
-const buttons = (x, own, more = '') => `<p class="buttons"><a class="button main" href="${safe(APP_URL)}">${x.ui.app}</a><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a>${more}</p>`
+const buttons = (x, own, more = '') => `<p class="buttons"><a class="button main public" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><a class="button go" href="${safe(APP_URL)}">${x.ui.app}</a><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a>${more}</p>`
 const head = (d, cls = '') => `<header class="head ${cls}">${d.pill ? `<span class="pill">${d.pill}</span>` : ''}<h2>${d.h}</h2>${d.p ? `<p class="lead">${d.p}</p>` : ''}</header>`
+/** Asks a visitor to book or to write. People who already use the app do not see it. */
+const invite = (x, own) => `<section class="box end public"><h2>${x.invite.h}</h2><p class="lead">${x.invite.p}</p><p class="buttons"><a class="button main" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><a class="button" href="${own}contact.html">${icon('Mail')}${x.ui.contact}</a></p></section>`
 /** Buttons that show one of several panels. Without JavaScript every panel is shown. */
 const tabs = (names, panels, label) => `<div class="tabs" data-tabs><div role="group" aria-label="${safe(label)}">${names.map((n, i) => `<button aria-pressed="${i === 0}">${n}</button>`).join('')}</div>${panels.map((p) => `<div class="panel">${p}</div>`).join('')}</div>`
 const rupees = (n) => `₹${n.toLocaleString('en-IN')}`
@@ -99,7 +103,8 @@ ${cards(h.bus.cards, ['Smartphone', 'MapPin', 'Building2'])}<p class="tip import
 <section id="does">${head(h.does, 'middle')}${cards(h.does.cards, ['CalendarCheck', 'ReceiptIndianRupee', 'MessageSquare', 'CalendarRange', 'FilePenLine', 'Award', 'Network', 'ArrowUpRight'])}</section>
 <section class="box">${head(h.access, 'middle')}${tabs(h.access.roles.map(([n]) => n), h.access.roles.map(([n, t], i) => `<p>${t}</p><div class="screen ${pages[i][1]}">${shot([first(...pages[i])], pic, `${x.ui.alt}: ${n}`)}</div>`), h.access.h)}</section>
 <section>${head(h.compare, 'middle')}<div class="scroll"><table><thead><tr>${h.compare.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${h.compare.rows.map((r) => `<tr><th scope="row">${r[0]}</th><td data-label="${h.compare.cols[1]}">${r[1]}</td><td data-label="${h.compare.cols[2]}">${icon('Check')}<span>${r[2]}</span></td></tr>`).join('')}</tbody></table></div></section>
-<section>${head(h.learn, 'middle')}<ul class="cards roles">${h.learn.cards.map(([t, p, a], i) => `<li><a href="${[`${own}about.html`, `${own}guide.html`, safe(APP_URL)][i]}">${tile(['Info', 'BookOpen', 'LogIn'][i], i)}<h3>${t}</h3><p>${p}</p><small><b>${a} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul></section>`
+<section>${head(h.learn, 'middle')}<ul class="cards roles">${h.learn.cards.map(([t, p, a], i) => `<li><a href="${[`${own}about.html`, `${own}guide.html`, safe(APP_URL)][i]}">${tile(['Info', 'BookOpen', 'LogIn'][i], i)}<h3>${t}</h3><p>${p}</p><small><b>${a} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul></section>
+${invite(x, own)}`
 }
 
 const about = ({ x, own, pic }) => {
@@ -110,7 +115,43 @@ const about = ({ x, own, pic }) => {
 <section class="box"><h2>${a.yearH}</h2><ol class="year">${a.year.map(([h, p]) => `<li><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol></section>
 <section id="safe"><h2>${a.safeH}</h2>${cards(a.safe, ['School', 'Eye', 'Lock', 'ReceiptText', 'History', 'KeyRound'])}</section>
 <section class="note">${tile('Info', 4)}<div><h2>${a.notH}</h2><ul class="dots">${a.not.map((p) => `<li>${p}</li>`).join('')}</ul></div></section>
-<section class="box end"><h2>${a.endH}</h2><p class="lead">${a.endP}</p>${buttons(x, own)}</section>`
+<section class="end"><h2>${a.endH}</h2><p class="lead">${a.endP}</p><p class="buttons"><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a></p></section>
+${invite(x, own)}`
+}
+
+/** A box of a form, with the message that shows when it is filled in wrongly. */
+const field = (x, name, { label, need = true, area, more = '' }) => {
+  const [own, wrong] = x.form[name]
+  const about = `id="${name}" name="${name}" aria-describedby="${name}-wrong"${need ? ' required' : ''} ${more}`
+  return `<p class="field${area ? ' full' : ''}"><label for="${name}">${label ?? own}${need ? '' : ` <small>(${x.form.optional})</small>`}</label>${area ? `<textarea rows="4" maxlength="1000" ${about}></textarea>` : `<input maxlength="120" ${about}>`}<small class="wrong" id="${name}-wrong" hidden>${wrong}</small></p>`
+}
+const person = (x, email) => `${field(x, 'name', { more: 'autocomplete="name"' })}${field(x, 'phone', { more: 'type="tel" inputmode="tel" autocomplete="tel" pattern="[+]?[0-9][0-9 \\-]{8,16}"' })}${field(x, 'email', { need: email, more: 'type="email" autocomplete="email"' })}`
+const ending = (x, send) => `<p class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p><p class="full problem" role="alert" hidden></p><p class="full send"><button class="button main">${send}</button><small>${x.form.use}</small></p>`
+/** What site.js needs to send a form and to say how it went. */
+const sends = (x, kind) => `class="form" novalidate data-send="${safe(APP_URL)}api/public/enquiries" data-kind="${kind}" data-sending="${safe(x.form.sending)}" data-many="${safe(x.form.many)}" data-failed="${safe(x.form.failed)}"`
+const done = (d, more = '') => `<div class="done" tabindex="-1" hidden>${icon('CircleCheck')}<h2>${d.doneH}</h2>${more}<p>${d.doneP}</p></div>`
+const reach = (x) => { const c = x.contact; return `<dl class="reach"><div>${tile('Phone', 1)}<dt>${c.call}</dt><dd><a href="tel:${CONTACT.phone.replaceAll(' ', '')}">${CONTACT.phone}</a></dd></div><div>${tile('Mail', 2)}<dt>${c.write}</dt><dd><a href="mailto:${CONTACT.email}">${CONTACT.email}</a></dd></div><div>${tile('MapPin', 3)}<dt>${c.visit}</dt><dd>${safe(CONTACT.address)}</dd></div><div>${tile('Clock', 4)}<dt>${c.hours[0]}</dt><dd>${c.hours[1]}</dd></div></dl>` }
+
+const contact = ({ x, own }) => {
+  const c = x.contact
+  return `<section class="intro middle"><h1>${c.h1}</h1><p class="lead">${c.p}</p></section>
+<div class="contact"><section class="box"><form ${sends(x, 'message')}><h2 class="full">${c.formH}</h2>
+<fieldset class="full kinds"><legend>${c.aboutH}</legend>${c.kinds.map(([h, p], i) => `<label><input type="radio" name="topic" value="${['new', 'support', 'partner'][i]}"${i ? '' : ' checked'}><span><b>${h}</b><small>${p}</small></span></label>`).join('')}</fieldset>
+${person(x, false)}${field(x, 'school', { need: false, more: 'autocomplete="organization"' })}${field(x, 'message', { label: c.message, area: true })}${ending(x, c.send)}</form>${done(c)}<noscript><p class="tip important">${x.form.noScript}</p></noscript></section>
+<aside><section><h2>${c.quickH}</h2>${reach(x)}</section><section class="see"><h2>${c.demoH}</h2><p>${c.demoP}</p><a class="button" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a></section></aside></div>`
+}
+
+const demo = ({ x, own }) => {
+  const d = x.demo
+  return `<div class="booking" data-booking="${safe(APP_URL)}api/public/demo-times" data-none="${safe(d.none)}" data-failed="${safe(x.form.failed)}" data-taken="${safe(d.taken)}">
+<section class="what"><h1>${d.h1}</h1><p>${d.p}</p><ul>${['Clock', 'Video', 'Globe'].map((i, n) => `<li>${icon(i)}<span>${n ? d.facts[n] : d.facts[0].replace('{n}', '<span data-minutes>30</span>')}</span></li>`).join('')}</ul><h2>${d.seeH}</h2><ul>${d.see.map((s) => `<li>${icon('Check')}<span>${s}</span></li>`).join('')}</ul></section>
+<section class="act"><ol class="stage">${d.steps.map((s, i) => `<li${i ? '' : ' aria-current="step"'}><b>${i + 1}</b><span>${s}</span></li>`).join('')}</ol>
+<p class="problem" role="alert" data-word hidden></p>
+<div data-stage="0"><p class="wait" role="status">${d.loading}</p><div class="when" hidden><div><h2 id="day-h">${d.dayH}</h2><div class="month"><button type="button" aria-label="${safe(d.before)}">${icon('ChevronLeft')}</button><b aria-live="polite"></b><button type="button" aria-label="${safe(d.after)}">${icon('ChevronRight')}</button></div><div class="days" role="group" aria-labelledby="day-h"></div></div>
+<div class="free"><h2 id="time-h">${d.timeH}</h2><p data-day>${d.pick}</p><div class="times" role="group" aria-labelledby="time-h"></div><button type="button" class="button main" data-next disabled>${d.next}</button></div></div><p class="other">${x.contact.call}: <a href="tel:${CONTACT.phone.replaceAll(' ', '')}">${CONTACT.phone}</a> <a href="${own}contact.html">${x.ui.contact}</a></p></div>
+<div data-stage="1" hidden><p class="chosen">${icon('CalendarCheck')}<span><small>${d.chosen}</small><b data-chosen></b></span><button type="button" data-back>${d.change}</button></p>
+<form ${sends(x, 'demo')}><h2 class="full" tabindex="-1">${d.detailsH}</h2>${person(x, true)}${field(x, 'school', { more: 'autocomplete="organization"' })}${field(x, 'city', { more: 'autocomplete="address-level2"' })}${field(x, 'message', { label: d.message, area: true, need: false })}${ending(x, d.send)}</form></div>
+${done(d, '<p><b data-chosen></b></p>')}<noscript><p class="tip important">${x.form.noScript}</p>${reach(x)}</noscript></section></div>`
 }
 
 const guide = ({ x, own }) => {
@@ -148,7 +189,7 @@ ${t.note ? `<p class="tip important">${icon('TriangleAlert')}<span><b>${x.ui.not
 
 rmSync(DIST, { recursive: true, force: true })
 mkdirSync(new URL('assets/fonts/', DIST), { recursive: true })
-for (const f of ['style.css', 'site.js']) cpSync(here(`./${f}`), new URL(`assets/${f}`, DIST))
+for (const f of ['style.css', 'site.js', 'who.js']) cpSync(here(`./${f}`), new URL(`assets/${f}`, DIST))
 cpSync(here('../web/public/icon.svg'), new URL('assets/icon.svg', DIST))
 cpSync(here('./pictures/'), new URL('assets/pictures/', DIST), { recursive: true })
 const font = (name) => cpSync(new URL(import.meta.resolve(name)), new URL(`assets/fonts/${name.split('/').at(-1)}`, DIST))
@@ -158,6 +199,9 @@ for (const lang of Object.keys(texts)) {
   page(lang, 'index.html', { title: texts[lang].home.title, active: 'index.html', body: home })
   page(lang, 'about.html', { title: texts[lang].about.title, active: 'about.html', body: about })
   page(lang, 'guide.html', { title: texts[lang].guide.title, active: 'guide.html', body: guide })
+  page(lang, 'contact.html', { title: texts[lang].contact.title, active: 'contact.html', body: contact })
+  page(lang, 'demo.html', { title: texts[lang].demo.title, active: 'demo.html', body: demo })
   for (const g of Object.keys(GUIDES)) page(lang, `guides/${g}.html`, { title: `${texts[lang].roles[g].name} ${texts[lang].ui.handbook}`, active: 'guide.html', body: role(g), wide: true, phone: g === 'driver' })
 }
 console.log(`Website made in site/dist, in ${Object.keys(texts).length} languages.`)
+if (!CONTACT_IS_REAL) console.warn('The phone number, email and address on the website are placeholders. Change CONTACT in site/config.mjs before the public sees it.')

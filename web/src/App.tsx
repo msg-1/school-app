@@ -22,6 +22,7 @@ import { Home } from './pages/Home'
 import { Marks } from './pages/Marks'
 import { ChildAttendance, ChildDetails, ChildDiary, ChildFees, ChildHolidays, ChildTimetable, ParentHome } from './pages/Parent'
 import { Platform } from './pages/Platform'
+import { Enquiries } from './pages/Enquiries'
 import { Promote } from './pages/Promote'
 import { Receipt } from './pages/Receipt'
 import { PrintReports, Reports, StudentReports } from './pages/Reports'
@@ -102,6 +103,9 @@ const PARENT: Item[] = [
   { to: '/my/details', label: 'Admission details', does: '', show: () => true, page: ChildDetails },
 ]
 
+/** Tells the public website, which shares this address, that this person already uses the app. It then hides Contact and Book a live demo. */
+const member = (yes: boolean) => { try { yes ? localStorage.setItem('member', 'yes') : localStorage.removeItem('member') } catch { /* storage is off */ } }
+
 export function App() {
   const [me, setMe] = useState<Me | null>()
   const [error, setError] = useState<ApiError>()
@@ -109,10 +113,11 @@ export function App() {
   const reload = useCallback(async () => {
     try {
       setMe(await api<Me>('GET', '/auth/me'))
+      member(true)
       setError(undefined)
       known.current = true
     } catch (e) {
-      if ((e as ApiError).status === 401) setMe(null)
+      if ((e as ApiError).status === 401) { setMe(null); member(false) }
       // A lost connection must not take away the page someone is typing in.
       else if (!known.current) setError(e as ApiError)
     }
@@ -158,7 +163,7 @@ function Shell() {
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [pathname])
   const [params] = useSearchParams()
   const groups: Group[] = [
-    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'Add schools and their heads.', items: [{ to: '/platform', label: 'Schools', does: 'Schools on this install', show: () => true, page: Platform }] }] : []),
+    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'Add schools and their heads.', items: [{ to: '/platform', label: 'Schools', does: 'Schools on this install', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }] }] : []),
     ...(me.school ? GROUPS : []),
     ...(me.children.length ? [{ label: me.roles.length ? 'As a parent' : '', about: 'Everything about your own children.', items: PARENT }] : []),
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.show(me)) })).filter((g) => g.items.length)

@@ -67,6 +67,7 @@ describe('roles', () => {
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
     'GET /platform/schools': [], 'POST /platform/schools': [],
+    'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
     'GET /permissions': admin, 'PUT /permissions': admin,
     'GET /school': admin, 'PUT /school': admin, 'GET /years': sections, 'POST /years': admin, 'POST /years/:id/start': admin,
@@ -135,7 +136,7 @@ describe('roles', () => {
   test('nothing works without logging in', async () => {
     const nobody = await client(w.base)
     for (const [route, allowed] of Object.entries(ROUTES)) {
-      if (route === 'POST /auth/login' || route.includes('/update-link')) continue
+      if (route === 'POST /auth/login' || route.includes('/update-link') || route.includes(' /public/')) continue
       const [method, path] = route.split(' ') as [string, string]
       assert.equal((await nobody(method, path.replace(/:\w+/g, NOWHERE), method === 'GET' ? undefined : {})).status, 401, `${route} ${allowed}`)
     }

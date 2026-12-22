@@ -37,13 +37,13 @@ for (const l of Object.keys(LANGUAGES)) test(`${LANGUAGES[l]} says everything En
 test('every link and picture of the website exists', () => {
   const dist = new URL('./dist/', import.meta.url)
   const pages = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith('.html'))
-  assert.equal(pages.length, 9 * Object.keys(LANGUAGES).length)
+  assert.equal(pages.length, 11 * Object.keys(LANGUAGES).length)
   for (const f of pages) {
     const at = new URL(f, dist)
     const html = readFileSync(at, 'utf8')
     assert.ok(!html.includes('undefined') && !/\*\*|__/.test(html), `${f} has a hole in it`)
     for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
-      if (/^(\/|https?:)/.test(link)) continue
+      if (/^(\/|https?:|tel:|mailto:)/.test(link)) continue
       const to = new URL(link, at)
       assert.ok(existsSync(new URL(to.pathname, 'file:')), `${f} links to ${link}`)
       if (to.hash) assert.ok(html.includes(`id="${to.hash.slice(1)}"`), `${f} has no ${to.hash}`)
