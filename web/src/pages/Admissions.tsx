@@ -4,6 +4,7 @@ import { api, phoneText, today } from '../api'
 import { Page, Problem, Select, TemporaryPassword, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { type FormField, StudentForm } from './StudentForm'
 import { useSections } from './Students'
+import { readRows } from '../paste'
 
 type Password = { name: string; phone: string; password: string }
 
@@ -45,13 +46,6 @@ function One({ options }: { options: { value: string; label: string }[] }) {
       {password && <TemporaryPassword name={`${password.name}’s parent`} login={phoneText(password.phone)} password={password.password} onClose={() => setPassword(null)} />}
     </div>
   )
-}
-
-/** Reads rows copied from Excel or a CSV: admission number, first name, last name, phone. */
-export function readRows(text: string) {
-  return text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split(l.includes('\t') ? '\t' : ',').map((c) => c.trim().replace(/^"(.*)"$/, '$1')))
-    .filter((c, i) => i > 0 || !/^(adm|s\.? ?no|serial|roll)/i.test(c[0]!))
-    .map(([admissionNo = '', firstName = '', lastName = '', phone = '']) => ({ admissionNo, firstName, lastName, phone }))
 }
 
 function Many({ options }: { options: { value: string; label: string }[] }) {
