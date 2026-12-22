@@ -43,6 +43,8 @@ The server checks every permission; hiding a menu item is never the only protect
 
 A separate platform owner adds schools and their first admin. That role does not open student records.
 
+A school has one head, who can see and change everything (the `admin` role in the code). Making someone else the head takes the role from the one before, who must keep another role.
+
 ## Screens
 
 Items marked **(G)** still need their exact behaviour confirmed with a real school. Items marked **(New)** are the additions.
@@ -167,7 +169,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 - A day shows as a holiday only if it is in the holiday list. An unmarked school day shows “Not taken”.
 - A student present in any session counts as present for that day.
-- Teachers mark today only. Admins can correct past dates, and each correction is logged.
+- Staff are marked P, H, A or L. On a holiday nobody is marked unless they came.
+- Teachers mark today only. The head can correct past dates, and each correction is logged.
 - Days before joining or after leaving show “Not enrolled”.
 
 ### Batches and year end
@@ -176,6 +179,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Each due must be collected, waived or carried forward before a student is promoted.
 - A closed batch is read-only.
 - A student with dues cannot exit.
+- A past student’s details and TC number can still be edited, and they can use the self-update QR code. Their last day changes only by bringing them back and recording the exit again.
 
 ### Transport
 

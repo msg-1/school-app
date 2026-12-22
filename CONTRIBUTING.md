@@ -10,6 +10,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 
 ## Rules that must hold
 - **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@ParentOnly`, `@Public`). A route with none is refused.
+- **The `admin` role is shown as "Head".** A school has one, and `takeOver` in `staff/staff.service.ts` moves it.
 - **`"own"` access must be filtered** by `ctx.staffId` in the service.
 - **Parent routes (`/my/...`) check the child** through `forChild` in `parents/parents.ts`.
 - **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins and the student's own parents.

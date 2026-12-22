@@ -1,4 +1,4 @@
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, Pencil, Trash2, X } from 'lucide-react'
 import { type ComponentType, createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type Me } from './api'
@@ -232,6 +232,14 @@ export function Side({ title, onClose, children }: { title: string; onClose: () 
 }
 /** The same form when it is all that the pane shows. */
 export const Alone = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => <Page title={title}><Closing value={onClose}>{children}</Closing></Page>
+
+/** A form that stays on the page, above or in the place of what it changes. */
+export const Entry = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => <section className="entry"><h2>{title}</h2><Closing value={onClose}>{children}</Closing></section>
+/** Edit and delete, at the end of a row. */
+export const Tools = ({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) => <>
+  <button className="icon" title="Edit" aria-label={`Edit ${name}`} onClick={onEdit}><Pencil /></button>
+  <button className="icon" title="Delete" aria-label={`Delete ${name}`} onClick={onDelete}><Trash2 /></button>
+</>
 
 /** Shows how much is waiting to be saved. Nothing is kept until Save. */
 export function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; busy: boolean; onSave: () => void; onCancel: () => void }) {

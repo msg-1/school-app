@@ -123,7 +123,7 @@ export class AttendanceService {
     if (date > today) throw new AppError(409, 'TOO_EARLY', 'You cannot take attendance for a day that has not come yet.')
     if (date < b.starts_on || date > b.ends_on) throw new AppError(409, 'OUT_OF_YEAR', 'This day is outside the academic year.')
     if (ctx.access.attendance === 'own' && date < addDays(today, -s.attendanceLateDays))
-      throw new AppError(403, 'TOO_LATE', 'It is too late to change this day. Ask an admin to correct it.')
+      throw new AppError(403, 'TOO_LATE', 'It is too late to change this day. Ask the head to correct it.')
     if (number > s.sessionsPerDay) throw new AppError(409, 'NO_SESSION', 'Your school does not take attendance that many times a day.')
     const off = (await this.daysOff(q, [date]))[date]
     if (off) throw new AppError(409, 'DAY_OFF', off === 'Weekly off' ? 'This is a weekly day off.' : `This day is a holiday: ${off}. If school was open, change the holiday first.`)

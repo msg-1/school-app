@@ -18,7 +18,7 @@ const School = z
   .object({
     name: text('the school name'),
     pack: z.enum(Object.keys(PACKS) as [Pack, ...Pack[]], { error: 'Choose a starting pack.' }),
-    firstName: text("the admin's first name", 60),
+    firstName: text("the head’s first name", 60),
     lastName: optionalText(60),
     phone: phone.nullish().transform((v) => v ?? null),
     email: email.nullish().transform((v) => v ?? null),

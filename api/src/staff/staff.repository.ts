@@ -40,12 +40,13 @@ export class StaffRepository {
     await q.rows('delete from staff_roles where staff_id = $1', [staffId])
     await q.rows('insert into staff_roles select $1, $2, unnest($3::text[])', [schoolId, staffId, roles])
   }
-  /** One staff change at a time per school, so checks such as "is another admin left?" stay true until it is saved. */
+  /** One staff change at a time per school, so checks such as "is there still a head?" stay true until it is saved. */
   lock(q: Tx) {
     return q.rows('select id from schools for update')
   }
-  async otherActiveAdmins(q: Tx, exceptId: string) {
-    return (await q.rows(`select s.id from staff s join staff_roles r on r.staff_id = s.id where r.role = 'admin' and s.is_active and s.id <> $1`, [exceptId])).length
+  /** Anyone else who is the head now. */
+  heads(q: Tx, exceptId: string | null) {
+    return q.rows(`${SELECT} where s.is_active and s.id is distinct from $1 and exists (select 1 from staff_roles r where r.staff_id = s.id and r.role = 'admin')`, [exceptId])
   }
   /** Buses this person drives or looks after, now or on a changed day, in a role they would no longer have. */
   buses(q: Tx, id: string, roles: string[]) {

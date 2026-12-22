@@ -104,6 +104,15 @@ describe('admissions', () => {
     assert.equal((await c.parent('GET', `/my/${c.ids[0]}/details`)).status, 403)
     assert.equal((await ok(admin('GET', '/students?state=past&find=Tara'))).total, 1)
     assert.deepEqual(await code(admin('POST', `/students/${c.ids[0]}/exit`, { on: today, tcNo: 'TC-1', reason: 'x' })), [409, 'HAS_LEFT'])
+    // The TC number can be corrected later. The last day of someone who had a section cannot.
+    const fix = (id: string, body: object) => admin('PUT', `/students/${id}/exit`, { on: today, tcNo: 'TC-9', reason: 'Moved city', ...body })
+    await ok(fix(c.ids[0]!, {}))
+    assert.equal((await ok(admin('GET', `/students/${c.ids[0]}`))).tc_no, 'TC-9')
+    assert.deepEqual(await code(fix(c.ids[0]!, { on: '2026-06-02' })), [409, 'HAD_SECTION'])
+    assert.equal((await fix(c.ids[1]!, {})).status, 404)
+    const past = await ok(admin('POST', '/students/past', { firstName: 'Old', admissionNo: 'OLD-X', joinedOn: '2010-06-01', exitedOn: '2015-04-30', tcNo: '', exitReason: '' }))
+    assert.equal((await fix(past.id, { on: '2009-01-01' })).status, 400)
+    await ok(fix(past.id, { on: '2014-04-30' }))
     await ok(admin('POST', `/students/${c.ids[0]}/return`))
     // Back in the same section on the same day still counts as one student.
     await ok(admin('POST', `/students/${c.ids[0]}/section`, { batchId: c.batchId, from: today }))
@@ -145,12 +154,12 @@ describe('parents', () => {
     }
   })
   test('a parent who works here cannot have their password reset through the child', async () => {
-    const boss = await ok(admin('POST', '/staff', { firstName: 'Boss', phone: '9000055555', roles: ['admin'] }))
+    const boss = await ok(admin('POST', '/staff', { firstName: 'Boss', phone: '9000055555', roles: ['teacher'] }))
     const s = await ok(admin('POST', '/students', student({ phone: '9000055555' })))
     assert.equal(s.password, null)
     assert.deepEqual(await code(admin('POST', `/students/${s.id}/reset-password`)), [409, 'SHARED_LOGIN'])
     const me = await ok((await firstLogin(w.base, '9000055555', boss.temporaryPassword))('GET', '/auth/me'))
-    assert.deepEqual([me.roles, me.children.length], [['admin'], 1])
+    assert.deepEqual([me.roles, me.children.length], [['teacher'], 1])
   })
   test('a link shows only empty fields, works once, and changes nothing until accepted', async () => {
     const c = await classroom(w, w.a, 'Link', ['Riya'])

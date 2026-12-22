@@ -153,7 +153,7 @@ export class StudentsService {
     return this.db.tx(ctx, async (q) => {
       const old = await this.repo.find(q, id)
       if (!old) throw notFound('student')
-      const d = readDetails(await this.form(q, isAdmin(ctx)), b.details, true)
+      const d = readDetails(await this.form(q, isAdmin(ctx)), b.details, !old.exited_on)
       if (Object.keys(d.errors).length) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', d.errors)
       // Keeps what this person cannot see, and hidden fields.
       const details = { ...old.details, ...d.values }
@@ -205,6 +205,19 @@ export class StudentsService {
       await this.repo.setExit(q, id, on, tcNo, reason)
       await this.repo.removeLinks(q, id)
       await audit(q, ctx, 'recorded the exit of', 'student', id, { name: s.name, section: s.section }, { left: on, tcNo, reason })
+    })
+  }
+  /** Corrects what was written about an exit. The last day of a student who was in a section also ends their fees and attendance, so that is not changed here. */
+  changeExit(ctx: SchoolCtx, id: string, on: string, tcNo: string, reason: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.repo.find(q, id)
+      if (!s?.exited_on) throw notFound('past student')
+      if (on !== s.exited_on) {
+        if (await this.repo.wasEnrolled(q, id)) throw new AppError(409, 'HAD_SECTION', 'To change the last day, bring the student back and record the exit again.')
+        if (on < s.joined_on || on > (await this.repo.today(q))) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', { on: 'Choose a day after they joined, up to today.' })
+      }
+      await this.repo.setExit(q, id, on, tcNo, reason)
+      await audit(q, ctx, 'corrected the exit of', 'student', id, { name: s.name, left: s.exited_on, tcNo: s.tc_no, reason: s.exit_reason }, { left: on, tcNo, reason })
     })
   }
   /** Undoes an exit made by mistake. The student then needs a section again. */
@@ -282,7 +295,7 @@ export class StudentsService {
       const p = s && (await this.repo.pending(q, id))
       if (!p) throw new AppError(404, 'NOT_FOUND', 'There is nothing waiting for review.')
       if (!isAdmin(ctx) && Object.keys(p.changes).some((k) => PRIVATE.has(k)))
-        throw new AppError(403, 'NOT_ALLOWED', 'These details include caste, religion or government IDs, so an admin must review them.')
+        throw new AppError(403, 'NOT_ALLOWED', 'These details include caste, religion or government IDs, so the head must review them.')
       if (accept) {
         const { email, address, ...details } = p.changes
         const now = { ...s, email: email ?? s.email, address: address ?? s.address, details: { ...s.details, ...details } }

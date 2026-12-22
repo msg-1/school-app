@@ -65,6 +65,9 @@ export async function person(w: World, admin: Client, roles: string[]) {
   return { id: r.id as string, email, as: await firstLogin(w.base, email, r.temporaryPassword) }
 }
 
+/** Makes someone a head beside the one a school has. Schools made before the rule of one head can have two. */
+export const alsoHead = (w: World, id: string) => w.db.query(`insert into staff_roles select school_id, id, 'admin' from staff where id = $1 on conflict do nothing`, [id])
+
 /** A section with a class teacher, its students, and one parent who has logged in. */
 export async function classroom(w: World, school: World['a'], name: string, students: string[]) {
   const teacher = await person(w, school.admin, ['teacher'])

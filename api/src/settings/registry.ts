@@ -48,7 +48,7 @@ const number = (max: number) => z.int().min(0).max(max)
 const textOf = (options: { value: string }[]) => z.enum(options.map((o) => o.value) as [string, ...string[]])
 const PLANS = [{ value: 'monthly', label: 'Monthly' }, { value: 'quarterly', label: 'Quarterly' }, { value: 'term', label: 'Two terms' }, { value: 'yearly', label: 'Once a year' }]
 const JOINING = [{ value: 'rest', label: 'Only from the month they join' }, { value: 'all', label: 'The whole year' }]
-const APPROVERS = [{ value: 'admin', label: 'Admins only' }, { value: 'everyone', label: 'Everyone who can change fees' }]
+const APPROVERS = [{ value: 'admin', label: 'Only the head' }, { value: 'everyone', label: 'Everyone who can change fees' }]
 const LATE_FEES = [{ value: 'none', label: 'No late fee' }, { value: 'once', label: 'Once for each fee' }, { value: 'day', label: 'For each day' }, { value: 'month', label: 'For each month' }]
 const ENTRY_DAYS = [{ value: 0, label: 'The same day only' }, { value: 1, label: '1 day back' }, { value: 7, label: '7 days back' }, { value: 31, label: '31 days back' }]
 const RECEIPTS = [{ value: 'plain', label: '00012' }, { value: 'letter', label: 'R-00012' }, { value: 'year', label: '2026-27/00012' }]
@@ -103,7 +103,7 @@ export const SETTINGS = {
   attendanceLateDays: {
     group: 'Attendance',
     label: 'How late can a teacher take or correct it?',
-    help: 'Admins can always correct any past day.',
+    help: 'The head can always correct any past day.',
     input: { kind: 'choice', options: LATE_DAYS },
     check: oneOf(LATE_DAYS),
     start: 0,
@@ -246,7 +246,7 @@ export const SETTINGS = {
   entryLateDays: {
     group: 'Accounts',
     label: 'How far back can money be entered?',
-    help: 'Admins can enter any past day.',
+    help: 'The head can enter any past day.',
     input: { kind: 'choice', options: ENTRY_DAYS },
     check: oneOf(ENTRY_DAYS),
     start: 7,

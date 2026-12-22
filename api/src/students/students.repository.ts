@@ -63,6 +63,9 @@ export class StudentsRepository {
       [id, b.firstName, b.lastName, b.phone, b.email, b.address, b.admissionNo, b.joinedOn, JSON.stringify(b.details)],
     )
   }
+  async wasEnrolled(q: Tx, id: string) {
+    return !!(await q.one('select 1 from enrolments where student_id = $1 limit 1', [id]))
+  }
   setExit(q: Tx, id: string, on: string | null, tcNo: string, reason: string) {
     return q.rows('update students set exited_on = $2, tc_no = $3, exit_reason = $4 where id = $1', [id, on, tcNo, reason])
   }

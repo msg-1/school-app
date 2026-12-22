@@ -48,7 +48,7 @@ export type Me = {
 }
 
 export const ROLE_NAMES: Record<string, string> = {
-  admin: 'Admin', teacher: 'Teacher', accountant: 'Accountant', transport_manager: 'Transport manager', driver: 'Driver', attendant: 'Bus attendant',
+  admin: 'Head', teacher: 'Teacher', accountant: 'Accountant', transport_manager: 'Transport manager', driver: 'Driver', attendant: 'Bus attendant',
 }
 export const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 export const moment = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })

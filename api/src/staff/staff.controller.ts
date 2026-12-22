@@ -15,6 +15,8 @@ const Staff = z
     email: email.nullish().transform((v) => v ?? null),
     roles: z.array(z.enum(ROLES)).min(1, 'Choose at least one role.').transform((v) => [...new Set(v)]),
     isActive: z.boolean().default(true),
+    // Agrees that whoever is the head now stops being it.
+    handOver: z.boolean().default(false),
   })
   .refine(contact, contactMessage)
 

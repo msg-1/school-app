@@ -82,7 +82,7 @@ export class SettingsService {
   }
 
   setPermission(ctx: SchoolCtx, role: Role, area: Area, access: Level) {
-    if (role === 'admin') throw new AppError(400, 'ADMIN_FIXED', 'The admin role always has full access, so nobody can lock the school out.')
+    if (role === 'admin') throw new AppError(400, 'ADMIN_FIXED', 'The head always has full access, so nobody can lock the school out.')
     if (!(AREAS[area].allowed as readonly Level[]).includes(access)) throw new AppError(400, 'INVALID_INPUT', 'This level is not available here.')
     return this.db.tx(ctx, async (q) => {
       const before = roleAccess(role, area, (await this.repo.overrides(q)) as Override[])

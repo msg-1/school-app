@@ -104,7 +104,7 @@ export class ExamsService {
   }
   private checkOpen(p: Row) {
     if (p.status === 'passed') throw new AppError(409, 'BATCH_CLOSED', 'This year is over, so its marks cannot be changed.')
-    if (p.is_published) throw new AppError(409, 'PUBLISHED', `The report cards of ${p.section} are published. An admin must take them back before marks can change.`)
+    if (p.is_published) throw new AppError(409, 'PUBLISHED', `The report cards of ${p.section} are published. The head must take them back before marks can change.`)
   }
   updatePaper(ctx: SchoolCtx, id: string, theoryMax: number, internalMax: number) {
     return this.db.tx(ctx, async (q) => {

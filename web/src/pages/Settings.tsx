@@ -100,7 +100,7 @@ function Permissions() {
   return (
     <section>
       <h2>What each role can do</h2>
-      <p className="hint">Each choice saves straight away and applies at once. The admin role always has full access, so nobody can lock the school out. Someone with several roles gets the widest access.</p>
+      <p className="hint">Each choice saves straight away and applies at once. The head always has full access, so nobody can lock the school out. Someone with several roles gets the widest access.</p>
       <Problem error={error ?? save.error} />
       {data && (
         <div className="scroll" tabIndex={0} role="region" aria-label="Permissions table">

@@ -38,7 +38,7 @@ export function Marks() {
   )
   return (
     <Page title={`${p.subject}, ${p.section}`} note={<><Link to={`/exams/${p.exam_id}`}>{p.exam}</Link>. {p.teacher || 'No teacher'}.</>}>
-      {p.is_published && <p className="notice">Report cards are published, so these marks are locked. An admin can take the cards back.</p>}
+      {p.is_published && <p className="notice">Report cards are published, so these marks are locked. The head can take the cards back.</p>}
       {!p.is_published && !p.can_enter && <p className="notice">Only the teacher of this subject and the office can enter these marks.</p>}
       {!list.length && <div className="empty"><p>Nobody takes this subject yet.</p></div>}
       {list.length > 0 && <>

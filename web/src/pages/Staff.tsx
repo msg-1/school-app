@@ -17,6 +17,7 @@ export function Staff() {
   const go = useNavigate()
   const rows = data?.filter((p) => (!role || p.roles.includes(role)) && `${nameOf(p)} ${p.phone} ${p.email}`.toLowerCase().includes(find.trim().toLowerCase()))
   const person = data?.find((p) => p.id === id)
+  const head = data?.find((p) => p.is_active && p.id !== id && p.roles.includes('admin'))
   const roles = (p: Person) => p.roles.map((r) => ROLE_NAMES[r]).join(', ')
   return (
     <Page title="Staff" note={data && `${data.filter((p) => p.is_active).length} active`} action={can && <Link className="button main" to="/staff/new"><Plus />Add staff</Link>}>
@@ -27,30 +28,45 @@ export function Staff() {
         </>}
         empty={data?.length ? 'Nobody matches. Try a shorter name or all roles.' : 'No staff yet.'}
         item={(p) => ({ title: nameOf(p), note: roles(p), mark: !p.is_active ? 'Switched off' : p.must_change_password && 'Has not logged in' })}>
-        {data && (id === 'new' ? can && <Edit person={null} onDone={() => {}} onPassword={(m, made) => { setMade(m); go(`/staff/${made}`) }} />
+        {data && (id === 'new' ? can && <Edit person={null} head={head} onDone={() => {}} onPassword={(m, made) => { setMade(m); go(`/staff/${made}`) }} />
           : !person ? <p className="faint">This person is not on the list.</p>
-          : can ? <Edit person={person} onDone={reload} onPassword={(m) => { setMade(m); void reload() }} />
-          : <Page title={nameOf(person)}><Facts rows={[['Roles', roles(person)], ['Phone', phoneText(person.phone)], ['Email', person.email], ['Qualification', person.qualification]]} /></Page>)}
+          : can ? <Edit person={person} head={head} onDone={reload} onPassword={(m) => { setMade(m); void reload() }} />
+          : <Page title={nameOf(person)}><Facts rows={[['Roles', roles(person)], ['Phone', phoneText(person.phone)], ['Email', person.email], ['Qualification', person.qualification], ['Status', person.is_active ? 'Active' : 'Switched off']]} /></Page>)}
       </Split>
       {made && <TemporaryPassword {...made} onClose={() => setMade(undefined)} />}
     </Page>
   )
 }
 
-function Edit({ person, onDone, onPassword }: { person: Person | null; onDone: () => void; onPassword: (m: { name: string; login: string; password: string | null }, id: string) => void }) {
+/** `head` is whoever else is the head now. */
+function Edit({ person, head, onDone, onPassword }: { person: Person | null; head?: Person; onDone: () => void; onPassword: (m: { name: string; login: string; password: string | null }, id: string) => void }) {
   const go = useNavigate()
   const Frame = person ? Page : Alone
   const [v, set] = useState({
     firstName: person?.first_name ?? '', lastName: person?.last_name ?? '', qualification: person?.qualification ?? '',
-    phone: person?.phone ?? '', email: person?.email ?? '', roles: person?.roles ?? ['teacher'], isActive: person?.is_active ?? true,
+    phone: phoneText(person?.phone ?? null), email: person?.email ?? '', roles: person?.roles ?? ['teacher'], isActive: person?.is_active ?? true,
   })
   const [resetting, setResetting] = useState(false)
+  const [taking, setTaking] = useState(false)
   const s = useSave()
   const toast = useToast()
   const { me } = useMe()
   const isAdmin = me.roles.includes('admin')
   const text = (k: 'firstName' | 'lastName' | 'qualification' | 'phone' | 'email', label: string, more = {}) => <Text label={label} value={v[k]} error={s.fields[k]} onChange={(x) => set({ ...v, [k]: x })} {...more} />
   const login = v.phone || v.email
+  const wasHead = person?.is_active && person.roles.includes('admin')
+  const willBeHead = v.isActive && v.roles.includes('admin')
+  const send = (handOver: boolean) => s.run(async () => {
+    setTaking(false)
+    if (person) {
+      await api('PUT', `/staff/${person.id}`, { ...v, handOver })
+      toast('Changes saved')
+      onDone()
+    } else {
+      const r = await api('POST', '/staff', { ...v, handOver })
+      onPassword({ name: v.firstName, login, password: r.temporaryPassword }, r.id)
+    }
+  })
   if (resetting)
     return (
       <Confirm title="Reset password?" action="Reset password" danger={false} onClose={() => setResetting(false)} onYes={async () => {
@@ -63,27 +79,23 @@ function Edit({ person, onDone, onPassword }: { person: Person | null; onDone: (
     <Frame title={person ? nameOf(person) : 'Add staff'} onClose={() => go('/staff')}>
       <Form busy={s.busy} error={s.error} save={person ? 'Save changes' : 'Add staff'}
         extra={person && <button type="button" onClick={() => setResetting(true)}><KeyRound />Reset password</button>}
-        onSubmit={() => s.run(async () => {
-          if (person) {
-            await api('PUT', `/staff/${person.id}`, v)
-            toast('Changes saved')
-            onDone()
-          } else {
-            const r = await api('POST', '/staff', v)
-            onPassword({ name: v.firstName, login, password: r.temporaryPassword }, r.id)
-          }
-        })}>
+        onSubmit={() => (head && willBeHead && !wasHead ? setTaking(true) : void send(false))}>
         <div className="pair">{text('firstName', 'First name')}{text('lastName', 'Last name')}</div>
         <div className="pair">{text('phone', 'Phone', { type: 'tel', help: 'Used to log in.' })}{text('email', 'Email', { type: 'email', help: 'Also works for logging in.' })}</div>
-        {text('qualification', 'Qualification')}
+        <div className="pair">{text('qualification', 'Qualification')}
+          <div className="field"><b>Status</b>
+            <label className="toggle"><input type="checkbox" role="switch" disabled={!person} checked={v.isActive} onChange={(e) => set({ ...v, isActive: e.target.checked })} />{v.isActive ? 'Active' : 'Switched off'}</label>
+            <small>{person ? 'Switch off when someone leaves. They cannot log in, and their records stay.' : 'New staff start as active.'}</small></div>
+        </div>
         <fieldset className="checks"><legend>Roles</legend>
           {Object.entries(ROLE_NAMES).map(([k, label]) => (
             <label key={k}><input type="checkbox" disabled={k === 'admin' && !isAdmin} checked={v.roles.includes(k)} onChange={(e) => set({ ...v, roles: e.target.checked ? [...v.roles, k] : v.roles.filter((r) => r !== k) })} />{label}</label>
           ))}
+          <small>The head can see and change everything. A school has one head.</small>
           {s.fields.roles && <small className="bad">{s.fields.roles}</small>}
         </fieldset>
-        {person && <label className="switch"><input type="checkbox" checked={v.isActive} onChange={(e) => set({ ...v, isActive: e.target.checked })} /><span><b>Works here</b><small>Switch off when someone leaves. They cannot log in, and their records stay.</small></span></label>}
       </Form>
+      {taking && <Confirm title={`Make ${v.firstName} the head?`} action="Make head" onClose={() => setTaking(false)} onYes={() => send(true)}>{nameOf(head!)} is the head now. They keep their other roles, but can no longer see or change everything. This happens at once.</Confirm>}
     </Frame>
   )
 }

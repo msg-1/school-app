@@ -32,6 +32,7 @@ input[type=checkbox], input[type=radio] { width: 1.2rem; height: 1.2rem; min-hei
 input:disabled, select:disabled { background: var(--desk); color: var(--soft); }
 .field { display: grid; align-content: start; gap: .2rem; margin-block: 0 1rem; }
 .field label, legend { font-weight: 500; }
+.field, .field input { min-width: 0; }
 .field input, .field select, .field textarea { width: 100%; }
 .bad { color: var(--margin); font-weight: 500; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); column-gap: 1rem; }
@@ -258,8 +259,36 @@ dialog h3 { margin-top: 1.4rem; }
 .roll button[aria-pressed=true] b { color: #7d1218; font-weight: 700; }
 .roll small { display: block; }
 .stick { position: sticky; bottom: -1.4rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-inline: -.2rem; padding: .8rem .2rem; background: var(--sheet); border-top: 1px solid var(--rule); }
-.staff-day li { display: grid; grid-template-columns: minmax(9rem, 1fr) 9rem minmax(8rem, 1.4fr); align-items: center; gap: .6rem; padding-block: .35rem; border-bottom: 1px solid var(--rule); }
-.staff-day .absent, .staff-day .leave, .staff-day .half { background: var(--note); }
+.staff-day li { display: grid; grid-template-columns: minmax(9rem, 1fr) auto minmax(8rem, 1.4fr); align-items: center; gap: .6rem; padding-block: .35rem; border-bottom: 1px solid var(--rule); }
+.staff-day { max-width: 70rem; }
+/* One letter in a square for each status. The chosen one is filled with its colour. */
+.letters { display: flex; gap: .4rem; }
+.letters label, .letters-key b { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 2px solid var(--of); border-radius: 4px; color: var(--of); font-weight: 700; }
+.letters label { position: relative; cursor: pointer; }
+.letters input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.letters label:has(:checked) { background: var(--of); color: #fff; }
+.letters label:has(:focus-visible) { outline: 3px solid var(--school); outline-offset: 2px; }
+.letters label:has(:disabled) { cursor: default; }
+.letters label:has(:disabled):not(:has(:checked)) { opacity: .35; }
+:is(.letters, .letters-key) .present { --of: #1b7442; }
+:is(.letters, .letters-key) .half { --of: #b04a00; }
+:is(.letters, .letters-key) .absent { --of: #b71c25; }
+:is(.letters, .letters-key) .leave { --of: #5b3a9e; }
+.letters-key { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; margin-block: 1rem; }
+.letters-key li { display: flex; align-items: center; gap: .5rem; }
+.letters-key b { width: 1.9rem; height: 1.9rem; background: var(--of); color: #fff; }
+.letters-key strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.toggle { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; cursor: pointer; }
+.toggle input { appearance: none; position: relative; width: 3rem; height: 1.6rem; margin: 0; padding: 0; border: 0; border-radius: 1rem; background: #7a859c; cursor: inherit; }
+.toggle input::after { content: ''; position: absolute; top: .2rem; left: .2rem; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #fff; }
+.toggle input:checked { background: #1b7442; }
+.toggle input:checked::after { left: 1.6rem; }
+.field > b { font-weight: 500; }
+.exited { margin-top: 0; border-left: 5px solid #d9a400; }
+.holidays > li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem .3rem; border-bottom: 1px solid var(--rule); }
+.holidays > li > span { display: flex; }
+.holidays .entry { flex: 1; }
+.holidays small { align-self: center; }
 .week th small, .slot small { display: block; }
 .week th, .week td { min-width: 7rem; }
 .week td.off, .week th.off { min-width: 4rem; }
@@ -568,7 +597,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .summary :is(th, td):nth-child(3) { padding-left: 0; }
   .line { grid-auto-flow: row; min-height: 0; padding-block: .6rem; }
   .setting, .class, .stops > li { grid-template-columns: minmax(0, 1fr); }
-  .staff-day li { grid-template-columns: 1fr 9rem; }
+  .staff-day li { grid-template-columns: minmax(0, 1fr) auto; }
   .receipt { padding: .9rem; }
   .marks > div { grid-template-columns: 1fr 1fr 1fr; }
   .marks > div > :first-child { grid-column: 1 / -1; }

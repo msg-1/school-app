@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, clockOf, day, monthName, phoneText, shortDay, today } from '../api'
 import { rupees, toPaise, typed } from '../money'
-import { Closing, Confirm, Facts, Field, Form, Page, Problem, Select, Split, Tabs, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Entry, Facts, Field, Form, Page, Problem, Select, Split, Tabs, Text, Tools, useCan, useLoad, useSave, useToast } from '../ui'
 import { Pager, useSettled } from './Students'
 
 const RIDES: Record<string, string> = { both: 'Both ways', pickup: 'Pickup only', drop: 'Drop only' }
@@ -42,14 +42,9 @@ function useEntry() {
   const [entry, set] = useState<{ id?: string; turn: number }>({ turn: 0 })
   return { id: entry.id, key: `${entry.id}/${entry.turn}`, edit: (id: string) => set({ id, turn: entry.turn + 1 }), close: () => set({ turn: entry.turn + 1 }) }
 }
-const Entry = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => <section className="entry"><h2>{title}</h2><Closing value={onClose}>{children}</Closing></section>
 
 /** To and fro for a round trip, one arrow for one way. */
 const Ways = ({ both, label }: { both: boolean; label: string }) => <span className="ways-icon" title={label}>{both ? <ArrowLeftRight aria-label={label} /> : <ArrowRight aria-label={label} />}</span>
-const Tools = ({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) => <>
-  <button className="icon" title="Edit" aria-label={`Edit ${name}`} onClick={onEdit}><Pencil /></button>
-  <button className="icon" title="Delete" aria-label={`Delete ${name}`} onClick={onDelete}><Trash2 /></button>
-</>
 const Search = ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => <input type="search" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} />
 /** A short list needs no search. */
 const MANY = 8

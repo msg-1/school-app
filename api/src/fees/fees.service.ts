@@ -28,7 +28,7 @@ export class FeesService {
   }
   async checkApprover(q: Tx, ctx: SchoolCtx) {
     if (await this.canApprove(q, ctx)) return
-    throw new AppError(403, 'NEEDS_ADMIN', 'Only an admin can do this at your school.')
+    throw new AppError(403, 'NEEDS_ADMIN', 'Only the head can do this at your school.')
   }
   /** Money cannot be dated in the future, nor too far back except by an admin. */
   async checkDay(q: Tx, ctx: SchoolCtx, on: string) {
@@ -36,7 +36,7 @@ export class FeesService {
     const late = (await this.settings.values(q)).entryLateDays as number
     if (on > today) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { paidOn: 'This day has not come yet.' })
     if (!ctx.roles.includes('admin') && Date.parse(today) - Date.parse(on) > late * 86_400_000)
-      throw new AppError(400, 'INVALID_INPUT', `Only an admin can enter money from more than ${late} days ago.`, { paidOn: 'This is too long ago.' })
+      throw new AppError(400, 'INVALID_INPUT', `Only the head can enter money from more than ${late} days ago.`, { paidOn: 'This is too long ago.' })
   }
   async syncStudents(q: Tx, ids: string[], busFrom: string | null = null) {
     await this.repo.sync(q, ids, await this.settings.values(q), busFrom)

@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { renderSVG } from 'uqr'
 import { api, day, moment, phoneText, today } from '../api'
-import { Confirm, Dialog, Facts, Form, Panel, Problem, Select, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Dialog, Facts, Form, Panel, Problem, Select, Side, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { Conversation, DiaryRow, useDiary } from './Diary'
 import { FeeAccount } from './StudentFees'
 import { type FormField, StudentForm } from './StudentForm'
 import { useSections } from './Students'
 
 const canAll = (level: string) => ['view', 'edit'].includes(level)
-type Open = 'section' | 'exit' | 'return' | 'reset' | 'link'
+type Open = 'section' | 'exit' | 'change-exit' | 'return' | 'reset' | 'link'
 
 /** One student, beside the list. Each part opens and closes. */
 export function Student({ id }: { id: string }) {
@@ -49,26 +49,31 @@ export function Student({ id }: { id: string }) {
     )
   if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note="Private: only this parent and the school can read it" onBack={() => setDiary(false)} />
   const groups = [...new Set(form.data.map((f) => f.group))]
-  const teaches = s.class_teacher_id === me.staffId
   const here = !s.exited_on
+  const teaches = s.class_teacher_id === me.staffId
   return (
     <>
-      <header className="who"><h2>{s.name}</h2><p>Admission number {s.admission_no}. {s.exited_on ? `Left on ${day(s.exited_on)}.` : s.section ? `${s.section}, ${s.year}.` : 'No section yet.'}</p></header>
+      <header className="who"><h2>{s.name}</h2><p>Admission number {s.admission_no}. {!here ? 'Past student.' : s.section ? `${s.section}, ${s.year}.` : 'No section yet.'}</p></header>
+      {!here && <p className="notice exited"><b>{s.name} left the school on {day(s.exited_on)}.</b> {s.tc_no ? <>TC number <b>{s.tc_no}</b>.</> : 'No TC number was entered.'}{s.exit_reason && ` Reason: ${s.exit_reason}.`}</p>}
       {s.pending && <Review s={s} onDone={reload} />}
       <Panel title="Student profile" start>
         <Facts rows={[['First name', s.first_name], ['Last name', s.last_name], ['Parent’s phone', phoneText(s.phone)], ['Email', s.email], ['Address', s.address]]} />
-        <p className="actions after">{can && here && <button className="main" onClick={() => setEditing(true)}>Change details</button>}{(canAll(me.access.exams) || (me.access.exams === 'own' && teaches)) && <Link className="button" to={`/students/${s.id}/reports`}>Report cards</Link>}</p>
+        <p className="actions after">{can && <button className="main" onClick={() => setEditing(true)}>Edit details</button>}{(canAll(me.access.exams) || (me.access.exams === 'own' && teaches)) && <Link className="button" to={`/students/${s.id}/reports`}>Report cards</Link>}</p>
       </Panel>
       <Panel title="Admission details">
         <Facts rows={[['Admission number', s.admission_no], ['Joining date', day(s.joined_on)]]} />
         {groups.map((g) => <div key={g}><h4>{g}</h4><Facts rows={form.data!.filter((f) => f.group === g).map((f) => [f.label, f.date && s.details[f.key] ? day(s.details[f.key]) : s.details[f.key]])} /></div>)}
-        {can && here && <p className="actions after"><button onClick={() => setEditing(true)}>Change details</button></p>}
+        {can && <p className="actions after"><button onClick={() => setEditing(true)}>Edit details</button></p>}
       </Panel>
-      {can && here && <Panel title="QR code for missing details" note="The parent fills them in">
-        <p>Show the QR code to the parent, or send them the link. They fill in only what is empty, and you check it before it is saved. It works for 48 hours, without a login.</p>
+      {!here && <Panel title="Exit details" note={day(s.exited_on)}>
+        <Facts rows={[['Last day', day(s.exited_on)], ['TC number', s.tc_no], ['Reason', s.exit_reason]]} />
+        {can && <p className="actions after"><button onClick={() => setOpen('change-exit')}>Edit exit details</button><button onClick={() => setOpen('return')}>Bring back</button></p>}
+      </Panel>}
+      {can && <Panel title="Self-update QR code" note="For the student or parent">
+        <p>Show the QR code to the student or parent, or send them the link. They fill in only what is empty, and you check it before it is saved. It works for 48 hours, without a login.</p>
         <p className="after"><button className="main" onClick={() => setOpen('link')}><QrCode />Make QR code</button></p>
       </Panel>}
-      <Panel title="Section" note={s.section ?? 'None yet'}>
+      <Panel title={here ? 'Section' : 'Sections they were in'} note={here ? (s.section ?? 'None yet') : undefined}>
         {s.history.length ? <Facts rows={s.history.map((h: any) => [`${h.section}, ${h.year}`, `${day(h.from_date)} to ${h.to_date ? day(h.to_date) : 'now'}`])} /> : <p className="faint">No section yet.</p>}
         {can && here && <p className="after"><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button></p>}
       </Panel>
@@ -78,16 +83,14 @@ export function Student({ id }: { id: string }) {
       </Panel>}
       {me.access.fees !== 'none' && <Panel title="Fees and payments"><FeeAccount id={s.id} /></Panel>}
       {here && me.access.diary !== 'none' && <DiaryRow note="Private: only this parent and the school" onOpen={() => setDiary(true)} />}
-      {s.exited_on ? <Panel title="Leaving the school" start>
-        <Facts rows={[['Last day', day(s.exited_on)], ['TC number', s.tc_no], ['Reason', s.exit_reason]]} />
-        {can && <p className="after"><button onClick={() => setOpen('return')}>Bring back</button></p>}
-      </Panel> : can && <Panel title="Exit student">
+      {here && can && <Panel title="Exit student">
         <p>Use this when {s.first_name} leaves the school. Records stay in Alumni, and the parent’s login stops working for this student.</p>
         <p className="after"><button onClick={() => setOpen('exit')}>Record exit</button></p>
       </Panel>}
 
       {open === 'section' && <ChangeSection s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Section saved'); close() }} />}
       {open === 'exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast(`${s.name} is now in Alumni`); go(`/alumni/${s.id}`) }} />}
+      {open === 'change-exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Exit details saved'); close() }} />}
       {open === 'return' && <Confirm title={`Bring ${s.name} back?`} action="Bring back" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { await api('POST', `/students/${s.id}/return`); toast('Choose a section for them next'); close() }}>Use this when an exit was recorded by mistake or they rejoin. The exit details are cleared, but stay in the audit log.</Confirm>}
       {open === 'reset' && <Confirm title="Reset parent’s password?" action="Reset password" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setPassword(await api('POST', `/students/${s.id}/reset-password`)); setOpen(undefined) }}>They are logged out everywhere and get a temporary password.</Confirm>}
       {open === 'link' && <AskParent s={s} onClose={() => setOpen(undefined)} />}
@@ -104,7 +107,7 @@ function Review({ s, onDone }: { s: any; onDone: () => Promise<void> }) {
     <section className="review"><h2>Details to review</h2>
       <p>Sent {s.pending.byLogin ? 'by the parent after logging in' : 'through the link you shared'}, {moment(s.pending.submitted_at)}. Nothing changes until you accept.</p>
       <Facts rows={s.pending.changes.map((c: any) => [c.label, c.to])} />
-      {s.pending.hidden && <p className="hint">Some details are private, so an admin must review these.</p>}
+      {s.pending.hidden && <p className="hint">Some details are private, so the head must review these.</p>}
       <Problem error={save.error} />
       {!s.pending.hidden && <p className="actions after"><button className="main" disabled={save.busy} onClick={() => answer(true)}>Accept</button><button disabled={save.busy} onClick={() => answer(false)}>Reject</button></p>}
     </section>
@@ -126,19 +129,21 @@ export function ChangeSection({ s, onClose, onDone }: { s: any; onClose: () => v
   )
 }
 
+/** Records an exit, or corrects one. */
 function Exit({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
-  const [v, set] = useState({ on: today(), tcNo: '', reason: '' })
+  const old = !!s.exited_on
+  const [v, set] = useState({ on: s.exited_on ?? today(), tcNo: s.tc_no, reason: s.exit_reason })
   const save = useSave()
   return (
-    <Dialog title={`${s.name} is leaving`} onClose={onClose}>
-      <Form busy={save.busy} error={save.error} save="Record exit" onSubmit={() => save.run(async () => { await api('POST', `/students/${s.id}/exit`, v); onDone() })}>
+    <Side title={old ? 'Edit exit details' : `${s.name} is leaving`} onClose={onClose}>
+      <Form busy={save.busy} error={save.error} save={old ? 'Save exit details' : 'Record exit'} onSubmit={() => save.run(async () => { await api(old ? 'PUT' : 'POST', `/students/${s.id}/exit`, v); onDone() })}>
         <div className="pair">
-          <Text label="Last day" type="date" max={today()} value={v.on} error={save.fields.on} onChange={(on) => set({ ...v, on })} />
+          <Text label="Last day" type="date" disabled={old && s.history.length > 0} help={old && s.history.length ? 'To change this day, bring the student back and record the exit again.' : undefined} max={today()} value={v.on} error={save.fields.on} onChange={(on) => set({ ...v, on })} />
           <Text label="TC number" value={v.tcNo} error={save.fields.tcNo} onChange={(tcNo) => set({ ...v, tcNo })} />
         </div>
         <Text label="Reason" value={v.reason} error={save.fields.reason} onChange={(reason) => set({ ...v, reason })} />
       </Form>
-    </Dialog>
+    </Side>
   )
 }
 
@@ -147,14 +152,14 @@ function AskParent({ s, onClose }: { s: any; onClose: () => void }) {
   const save = useSave()
   const toast = useToast()
   return (
-    <Dialog title="Ask parent for missing details" onClose={onClose}>
+    <Dialog title="Self-update QR code" onClose={onClose}>
       {url ? <>
-        <p>Let the parent scan this, or send them the link. It works once, for 48 hours.</p>
+        <p>Let the student or parent scan this, or send them the link. It works once, for 48 hours.</p>
         <div className="qr" role="img" aria-label="QR code with the link" dangerouslySetInnerHTML={{ __html: renderSVG(url) }} />
         <p className="link">{url}</p>
         <footer><button className="main" onClick={() => navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast('Could not copy. Select the link instead.'))}>Copy link</button></footer>
       </> : <>
-        <p>Makes a QR code and a link where the parent fills in the empty fields. They see only {s.first_name}’s first name and the school’s name, never the details you already have. You check what they send before it is saved.</p>
+        <p>Makes a QR code and a link where the student or parent fills in the empty fields. They see only {s.first_name}’s first name and the school’s name, never the details you already have. You check what they send before it is saved.</p>
         <p className="hint">Anyone with the link can use it, so send it only to the parent. A new link stops the old one.</p>
         <Problem error={save.error} />
         <footer><button className="main" disabled={save.busy} onClick={() => save.run(async () => setUrl(location.origin + (await api('POST', `/students/${s.id}/link`)).path))}>Make QR code</button></footer>

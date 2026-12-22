@@ -5,7 +5,7 @@ import { CONTROLLERS } from '../app.js'
 import { yearDates } from '../academics/academics.service.js'
 import { toPhone } from '../common/validate.js'
 import { client, DEMO_PASSWORD, firstLogin, login, type Client } from '../demo.js'
-import { ok, person, start, type World } from './setup.js'
+import { alsoHead, ok, person, start, type World } from './setup.js'
 
 let w: World
 before(async () => { w = await start() })
@@ -79,7 +79,7 @@ describe('roles', () => {
     'GET /audit': admin,
     'GET /students': sections, 'GET /students/form': sections, 'GET /students/export': sections, 'GET /students/:id': sections,
     'GET /students/electives/:batchId': sections, 'PUT /students/electives/:batchId': sections, 'POST /students': sections, 'POST /students/bulk': sections,
-    'POST /students/past': admin, 'PUT /students/:id': admin, 'POST /students/:id/section': admin, 'POST /students/:id/exit': admin, 'POST /students/:id/return': admin,
+    'POST /students/past': admin, 'PUT /students/:id': admin, 'POST /students/:id/section': admin, 'POST /students/:id/exit': admin, 'PUT /students/:id/exit': admin, 'POST /students/:id/return': admin,
     'POST /students/:id/reset-password': admin, 'POST /students/:id/link': admin, 'POST /students/:id/review': admin,
     'GET /update-link/:token': 'open', 'POST /update-link/:token': 'open',
     'GET /attendance/sections': teaching, 'GET /attendance/summary': teaching, 'GET /attendance/:batchId': teaching,
@@ -121,7 +121,8 @@ describe('roles', () => {
   })
   test('each role can use exactly its own routes', async () => {
     for (const role of all) {
-      const { as } = await person(w, w.a.admin, [role])
+      const { id, as } = await person(w, w.a.admin, [role === 'admin' ? 'teacher' : role])
+      if (role === 'admin') await alsoHead(w, id)
       for (const [route, allowed] of Object.entries(ROUTES)) {
         if (allowed === 'open') continue
         const [method, path] = route.split(' ') as [string, string]
@@ -150,7 +151,8 @@ describe('roles', () => {
   })
   test('a permission change applies at once, and staff access never leads to admin', async () => {
     const p = await person(w, w.a.admin, ['accountant'])
-    const boss = await person(w, w.a.admin, ['admin'])
+    const boss = await person(w, w.a.admin, ['teacher'])
+    await alsoHead(w, boss.id)
     assert.equal((await p.as('GET', '/staff')).status, 403)
     await ok(w.a.admin('PUT', '/permissions', { role: 'accountant', area: 'staff', access: 'edit' }))
     assert.equal((await p.as('GET', '/staff')).status, 200)
@@ -167,7 +169,8 @@ describe('roles', () => {
 
 describe('login', () => {
   test('a temporary password opens nothing until it is changed', async () => {
-    const r = await ok(w.a.admin('POST', '/staff', { firstName: 'New', phone: '98765 43210', roles: ['admin'] }))
+    const r = await ok(w.a.admin('POST', '/staff', { firstName: 'New', phone: '98765 43210', roles: ['teacher'] }))
+    await alsoHead(w, r.id)
     const c = await login(w.base, '+91 98765-43210', r.temporaryPassword)
     assert.deepEqual(await code(c('GET', '/staff')), [403, 'CHANGE_PASSWORD'])
     assert.equal((await c('POST', '/auth/change-password', { current: r.temporaryPassword, next: 'weak' })).status, 400)
@@ -225,7 +228,8 @@ describe('staff', () => {
     const [me] = (await ok(w.b.admin('GET', '/staff'))).filter((s: any) => s.roles.includes('admin'))
     const down = (s: any) => ({ firstName: s.first_name, email: s.email, roles: ['teacher'] })
     assert.deepEqual(await code(w.b.admin('PUT', `/staff/${me.id}`, down(me))), [409, 'LAST_ADMIN'])
-    const second = await person(w, w.b.admin, ['admin'])
+    const second = await person(w, w.b.admin, ['teacher'])
+    await alsoHead(w, second.id)
     const both = await Promise.all([
       second.as('PUT', `/staff/${me.id}`, down(me)),
       w.b.admin('PUT', `/staff/${second.id}`, { firstName: 'S', email: second.email, roles: ['teacher'] }),
@@ -234,7 +238,26 @@ describe('staff', () => {
     const { rows } = await w.db.query(`select 1 from staff_roles where school_id = $1 and role = 'admin'`, [w.b.id])
     assert.equal(rows.length, 1)
     // Put the first admin back for the tests that follow.
-    await w.db.query(`insert into staff_roles select school_id, id, 'admin' from staff where id = $1 on conflict do nothing`, [me.id])
+    await alsoHead(w, me.id)
+  })
+  test('one head: a new one takes over only when agreed, and the old one keeps other roles', async () => {
+    const [me, ...rest] = (await ok(w.b.admin('GET', '/staff'))).filter((s: any) => s.roles.includes('admin')).sort((a: any, b: any) => a.first_name.localeCompare(b.first_name) || 0)
+    const mine = (await ok(w.b.admin('GET', '/auth/me'))).staffId
+    const others = [me, ...rest].map((s: any) => s.id).filter((id) => id !== mine)
+    await w.db.query(`delete from staff_roles where role = 'admin' and staff_id = any($1)`, [others])
+    const old = (await ok(w.b.admin('GET', '/staff'))).find((s: any) => s.id === mine)
+    const keep = { firstName: old.first_name, phone: old.phone, email: old.email }
+    const next = await person(w, w.b.admin, ['teacher'])
+    const rise = (more = {}) => w.b.admin('PUT', `/staff/${next.id}`, { firstName: 'Next', email: next.email, roles: ['admin'], ...more })
+    await w.db.query(`delete from staff_roles where staff_id = $1 and role <> 'admin'`, [mine])
+    assert.deepEqual([await code(rise()), await code(rise({ handOver: true }))], [[409, 'HEAD_TAKEN'], [409, 'NEEDS_ROLE']])
+    await ok(w.b.admin('PUT', `/staff/${mine}`, { ...keep, roles: ['admin', 'accountant'] }))
+    await ok(rise({ handOver: true }))
+    const now = await ok(next.as('GET', '/staff'))
+    assert.deepEqual([now.find((s: any) => s.id === mine).roles, now.filter((s: any) => s.roles.includes('admin')).map((s: any) => s.id)], [['accountant'], [next.id]])
+    assert.equal((await w.b.admin('GET', '/staff')).status, 403)
+    await w.db.query(`delete from staff_roles where staff_id = $1`, [next.id])
+    await alsoHead(w, mine)
   })
   test('a teacher with sections cannot be switched off', async () => {
     const t = await person(w, w.a.admin, ['teacher'])

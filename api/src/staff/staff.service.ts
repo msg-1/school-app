@@ -10,7 +10,7 @@ import { StaffRepository } from './staff.repository.js'
 
 export type StaffInput = {
   firstName: string; lastName: string; qualification: string
-  phone: string | null; email: string | null; roles: Role[]; isActive: boolean
+  phone: string | null; email: string | null; roles: Role[]; isActive: boolean; handOver: boolean
 }
 const view = (s: Row) => ({ name: `${s.first_name} ${s.last_name}`.trim(), qualification: s.qualification, phone: s.phone, email: s.email, roles: s.roles, active: s.is_active })
 
@@ -28,6 +28,8 @@ export class StaffService {
     const password = temporaryPassword()
     const hash = await hashPassword(password)
     return this.db.tx(ctx, async (q) => {
+      await this.repo.lock(q)
+      if (b.roles.includes('admin')) await this.takeOver(q, ctx, null, b)
       const { userId, isNew } = await this.findOrAddUser(q, b, hash)
       const id = await this.repo.add(q, ctx.schoolId, userId, b)
       await this.repo.setRoles(q, ctx.schoolId, id, b.roles)
@@ -36,7 +38,7 @@ export class StaffService {
     })
   }
 
-  /** Also used when a new school's first admin is added. */
+  /** Also used when a new school's head is added. */
   async findOrAddUser(q: Tx, b: { phone: string | null; email: string | null }, hash: string) {
     const found = await this.repo.findUser(q, b.phone, b.email)
     if (found.length > 1) throw new AppError(409, 'DUPLICATE', 'This phone and email belong to two different people.')
@@ -53,9 +55,10 @@ export class StaffService {
       const old = await this.repo.find(q, id)
       if (!old) throw notFound('staff member')
       if (old.roles.includes('admin') || b.roles.includes('admin')) this.mustBeAdmin(ctx)
-      const losesAdmin = old.is_active && old.roles.includes('admin') && !(b.isActive && b.roles.includes('admin'))
-      if (losesAdmin && !(await this.repo.otherActiveAdmins(q, id)))
-        throw new AppError(409, 'LAST_ADMIN', 'This is the only admin. Give another person the admin role first.')
+      const [was, will] = [old.is_active && old.roles.includes('admin'), b.isActive && b.roles.includes('admin')]
+      if (was && !will && !(await this.repo.heads(q, id)).length)
+        throw new AppError(409, 'LAST_ADMIN', 'A school always needs a head. Make another person the head first.')
+      if (will && !was) await this.takeOver(q, ctx, id, b)
       const stopsTeaching = !b.isActive || !b.roles.includes('teacher')
       const teaching = stopsTeaching ? await this.repo.teaching(q, id) : []
       if (teaching.length)
@@ -86,9 +89,21 @@ export class StaffService {
     return { temporaryPassword: password }
   }
 
-  /** Stops someone with staff access from making themselves, or a friend, an admin. */
+  /** A school has one head. A new one takes the role from the person who has it now, who keeps their other roles. */
+  private async takeOver(q: Tx, ctx: SchoolCtx, id: string | null, b: StaffInput) {
+    for (const h of await this.repo.heads(q, id)) {
+      const name = view(h).name
+      if (!b.handOver) throw new AppError(409, 'HEAD_TAKEN', `${name} is the head. A school has one head.`)
+      const roles = h.roles.filter((r: string) => r !== 'admin')
+      if (!roles.length) throw new AppError(409, 'NEEDS_ROLE', `Give ${name} another role too, such as Teacher. Then try again.`)
+      await this.repo.setRoles(q, ctx.schoolId, h.id, roles)
+      await audit(q, ctx, 'changed', 'staff', h.id, view(h), { ...view(h), roles })
+    }
+  }
+
+  /** Stops someone with staff access from making themselves, or a friend, the head. */
   private mustBeAdmin(ctx: SchoolCtx) {
-    if (!ctx.roles.includes('admin')) throw new AppError(403, 'NOT_ALLOWED', 'Only an admin can add, change or reset another admin.')
+    if (!ctx.roles.includes('admin')) throw new AppError(403, 'NOT_ALLOWED', 'Only the head can do this.')
   }
 
   /** Stops one school from taking over a login that another school also uses. */

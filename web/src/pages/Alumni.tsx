@@ -36,8 +36,8 @@ function Add({ onDone }: { onDone: () => void }) {
   return (
     <Alone title="Add past student" onClose={() => go('/alumni')}>
       <Form busy={s.busy} error={s.error} save="Add past student" onSubmit={() => s.run(async () => { await api('POST', '/students/past', v); toast('Past student added'); onDone() })}>
-        <p className="hint">For students who left before your school used this app.</p>
-        <div className="pair">{box('firstName', 'First name')}{box('lastName', 'Last name')}{box('admissionNo', 'Admission number')}{box('phone', 'Phone', { type: 'tel' })}
+        <p className="hint">For students who left before your school used this app. Everyone else comes here by themselves when you record their exit.</p>
+        <div className="pair">{box('firstName', 'First name')}{box('lastName', 'Last name')}{box('admissionNo', 'Admission number')}{box('phone', 'Phone', { type: 'tel' })}{box('email', 'Email', { type: 'email' })}{box('address', 'Address')}
           {box('joinedOn', 'Joined on', { type: 'date' })}{box('exitedOn', 'Left on', { type: 'date' })}{box('tcNo', 'TC number')}{box('exitReason', 'Reason')}</div>
       </Form>
     </Alone>
