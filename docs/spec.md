@@ -168,7 +168,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - A form for part of a record opens as one more column on the right. A phone shows one part at a time.
 - A page with unsaved changes asks before it is left.
 - A tour (`web/src/Tour.tsx`) dims the page and explains one part at a time: the menu and each of its groups, the dashboard, alerts, the guide and the account. It is made from the person’s own menu. It opens by itself once for each person, on whatever device they use first (`users.tour_seen`), and after that only from the yellow icon on top.
-- The website (`site/`) is separate from the app: Home, About, Guide and one guide for each role. Each topic has numbered steps, and the same numbers point at the place in a picture of the real screen, for a computer and for a phone. Button names stay in English in every language, because the app is in English.
+- The website (`site/`) is separate from the app: Home, About, Guide and one guide for each role. Each guide is a handbook: what to do first, then its topics. Each topic says why it is needed, where it is in the menu, and its numbered steps. Selecting a step marks its place. The words are formal and simple. Each topic has numbered steps, and the same numbers point at the place in a picture of the real screen, for a computer and for a phone. Button names stay in English in every language, because the app is in English.
 - The dashboard shows a box with what to set up next, or where to start, that can be closed, then quick actions for every page the person can use.
 - Attendance marks use a colour and a letter together, so they also read in print and without colour.
 

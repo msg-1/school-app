@@ -22,6 +22,22 @@ if (views.length) show(store.get('pictures') ?? 'auto')
 for (const b of views) b.addEventListener('click', () => { show(b.dataset.view); store.set('pictures', b.dataset.view) })
 document.querySelector('.print')?.addEventListener('click', () => { for (const i of all('img')) i.loading = 'eager'; Promise.all(all('img').map((i) => i.decode().catch(() => {}))).then(() => print()) })
 
+// A step shows its own place in the picture, and dims the others.
+for (const step of all('[data-step]')) {
+  const topic = step.closest('article')
+  const point = (on) => { topic.classList.toggle('pointed', on); for (const s of topic.querySelectorAll('.spot')) s.classList.toggle('on', on && s.dataset.at === step.dataset.step); for (const s of topic.querySelectorAll('[data-step]')) s.setAttribute('aria-pressed', on && s === step) }
+  step.tabIndex = 0
+  step.setAttribute('role', 'button')
+  step.addEventListener('mouseenter', () => point(true))
+  // After a tap the page moves away from under the mouse, so the chosen step stays marked.
+  step.addEventListener('mouseleave', () => { if (document.activeElement !== step) point(false) })
+  step.addEventListener('focus', () => point(true))
+  step.addEventListener('blur', () => point(false))
+  const go = () => { point(true); const spot = [...topic.querySelectorAll('.spot.on')].find((s) => s.offsetParent); const r = spot?.getBoundingClientRect(); if (r && (r.top < 90 || r.bottom > innerHeight)) spot.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
+  step.addEventListener('click', go)
+  step.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } })
+}
+
 // Marks the topic being read in the list beside it.
 const links = new Map(all('.guide aside a').map((a) => [a.hash.slice(1), a]))
 const list = document.querySelector('.guide aside details')

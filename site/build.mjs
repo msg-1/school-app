@@ -95,30 +95,33 @@ const about = ({ x, own, pic }) => {
 
 const guide = ({ x, own }) => {
   const g = x.guide
-  return `<section class="intro"><span class="pill">${g.pill}</span><h1>${g.h1}</h1><p class="lead">${g.p}</p></section>
+  return `<section class="intro middle"><span class="pill">${g.pill}</span><h1>${g.h1}</h1><p class="lead">${g.p}</p></section>
 <section>${roles(x, own)}</section>
-<section class="note">${tile('Lightbulb', 4)}<div><h2>${g.beforeH}</h2><ol>${g.before.map((p) => `<li>${rich(p)}</li>`).join('')}</ol></div></section>
-<section><h2>${g.wordsH}</h2><dl class="words">${g.words.map(([w, p]) => `<div><dt>${w}</dt><dd>${p}</dd></div>`).join('')}</dl></section>
-<section class="asks"><h2>${g.askH}</h2>${g.ask.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</section>`
+<section class="note">${tile('Lightbulb', 4)}<div><h2>${g.beforeH}</h2><ol>${g.before.map((p, i) => `<li>${i + 1}. ${rich(p)}</li>`).join('')}</ol></div></section>
+<section class="box" id="words"><h2>${icon('BookOpen')} ${g.wordsH}</h2><p class="lead">${g.wordsP}</p><dl class="words">${g.words.map(([w, p], i) => `<div><dt>${i + 1}. ${w}</dt><dd>${p}</dd></div>`).join('')}</dl></section>
+<section id="asks" class="middle"><h2>${g.askH}</h2><dl class="words">${g.ask.map(([q, a]) => `<div><dt>${q}</dt><dd>${rich(a)}</dd></div>`).join('')}</dl></section>`
 }
 
 /** One picture with its numbers. The numbers are not part of the picture, so every language uses the same one. */
-const figure = (s, kind, pic, alt) => `<div class="screen ${kind}" style="--w:${s.width}px"><img src="${pic(s.file)}" width="${s.width}" height="${s.height}" alt="${safe(alt)}" loading="lazy">${Object.entries(s.at).map(([n, [l, t, w, h]]) => `<span class="spot c${n}${l < 4 ? ' in' : ''}${t < 3 ? ' low' : ''}" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%"><b>${n}</b></span>`).join('')}</div>`
+const figure = (s, kind, pic, alt) => `<div class="screen ${kind}" style="--w:${s.width}px"><img src="${pic(s.file)}" width="${s.width}" height="${s.height}" alt="${safe(alt)}" loading="lazy">${Object.entries(s.at).map(([n, [l, t, w, h]]) => `<span data-at="${n}" class="spot c${n}${l < 4 ? ' in' : ''}${t < 3 ? ' low' : ''}" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%"><b>${n}</b></span>`).join('')}</div>`
 const role = (name) => ({ x, own, pic }) => {
-  const { topics } = GUIDES[name]
+  const { topics, first } = GUIDES[name]
   const r = x.roles[name]
-  return `<div class="guide"><aside><details open><summary>${icon('List')}${x.ui.onThis}</summary><nav aria-label="${x.ui.onThis}"><ol><li class="zero"><a href="#start">${x.ui.start}</a></li>${topics.map((t) => `<li><a href="#${t}">${x.topics[t].t}</a></li>`).join('')}</ol></nav></details></aside>
-<div class="topics"><header class="intro"><p><a href="${own}guide.html">${icon('ArrowLeft')}${x.ui.all}</a></p><h1>${r.name}</h1><p class="lead">${r.does}</p>
-<div class="tools"><span role="group" aria-label="${x.ui.view}">${x.ui.view}: ${[['auto', 'MonitorSmartphone'], ['computer', 'Monitor'], ['phone', 'Smartphone']].map(([v, i]) => `<button data-view="${v}" aria-pressed="${v === 'auto'}">${icon(i)}${x.ui[v]}</button>`).join('')}</span><button class="print">${icon('Printer')}${x.ui.print}</button></div></header>
-<article id="start"><h2>${tile('Flag', 3)}${x.ui.start}</h2><ol class="first">${x.first[name].map((s) => `<li>${rich(s)}</li>`).join('')}</ol></article>
+  return `<header class="banner"><p><a class="button" href="${own}guide.html">${icon('ArrowLeft')}${x.ui.all}</a>
+<span class="views" role="group" aria-label="${x.ui.view}">${[['auto', 'MonitorSmartphone'], ['phone', 'Smartphone'], ['computer', 'Monitor']].map(([v, i]) => `<button data-view="${v}" aria-pressed="${v === 'auto'}">${icon(i)}${x.ui[v]}</button>`).join('')}</span><button class="print">${icon('Printer')}${x.ui.print}</button></p>
+<span class="pill">${icon(GUIDES[name].icon)}${r.name} ${x.ui.handbook}</span><h1>${r.name}: ${x.ui.full}</h1><p class="lead">${r.does}</p></header>
+<div class="guide"><aside><details open><summary>${icon('List')}${x.ui.onThis}</summary><nav aria-label="${x.ui.onThis}"><ol><li class="zero"><a href="#start">${x.ui.start}</a></li>${topics.map((t) => `<li><a href="#${t}">${x.topics[t].t}</a></li>`).join('')}</ol></nav></details></aside>
+<div class="topics"><article id="start"><h2><span class="number">${icon('Flag')}</span>${x.first[name].h}</h2><p>${x.first[name].p}</p>
+<ol class="first">${x.first[name].s.map(([h, t], n) => `<li><b>${n + 1}</b><span><a href="#${first[n]}">${h}</a> ${rich(t)}</span></li>`).join('')}</ol></article>
 ${topics.map((id, i) => {
     const t = x.topics[id]
-    const { page: at, where = WHERE[at], icon: ic } = TOPICS[id]
-    return `<article id="${id}"${at ? ` data-page="${at}"` : ''}><h2>${tile(ic, i % 6)}<span><small>${i + 1}</small> ${t.t}</span></h2>
+    const { page: at, where = WHERE[at] } = TOPICS[id]
+    return `<article id="${id}"${at ? ` data-page="${at}"` : ''}><h2><span class="number">${i + 1}</span>${t.t}</h2>
 <p class="why"><b>${x.ui.why}:</b> ${rich(t.w)}</p>${where ? `<p class="where">${icon('MapPin')}${[x.ui.menu, ...where].map((w) => `<span>${safe(w)}</span>`).join(icon('ChevronRight'))}</p>` : ''}
-<ol class="steps">${t.s.map((s, n) => `<li class="c${n + 1}"><b>${n + 1}</b><span>${rich(s)}</span></li>`).join('')}</ol>
+<ol class="steps">${t.s.map((s, n) => `<li><div class="c${n + 1}" data-step="${n + 1}"><b>${n + 1}</b><span>${rich(s)}</span></div></li>`).join('')}</ol>
 ${pictures[id].map((v) => ['computer', 'phone'].map((k) => (v[k].length ? `<figure class="${k}-only">${v[k].map((s) => figure(s, k, pic, `${x.ui.alt}: ${t.t}`)).join('')}</figure>` : '')).join('')).join('')}
-${t.tip ? `<p class="tip">${icon('Lightbulb')}<span><b>${x.ui.tip}:</b> ${rich(t.tip)}</span></p>` : ''}</article>`
+<p class="caption">${rich(t.c)}</p>
+${t.note ? `<p class="tip important">${icon('TriangleAlert')}<span><b>${x.ui.note}:</b> ${rich(t.note)}</span></p>` : ''}${t.tip ? `<p class="tip">${icon('Lightbulb')}<span><b>${x.ui.tip}:</b> ${rich(t.tip)}</span></p>` : ''}</article>`
   }).join('\n')}
 <p><a href="#main">${x.ui.top}</a></p></div></div>`
 }
@@ -135,6 +138,6 @@ for (const lang of Object.keys(texts)) {
   page(lang, 'index.html', { title: texts[lang].home.title, active: 'index.html', body: home })
   page(lang, 'about.html', { title: texts[lang].about.title, active: 'about.html', body: about })
   page(lang, 'guide.html', { title: texts[lang].guide.title, active: 'guide.html', body: guide })
-  for (const g of Object.keys(GUIDES)) page(lang, `guides/${g}.html`, { title: texts[lang].roles[g].name, active: 'guide.html', body: role(g), wide: true, phone: g === 'driver' })
+  for (const g of Object.keys(GUIDES)) page(lang, `guides/${g}.html`, { title: `${texts[lang].roles[g].name} ${texts[lang].ui.handbook}`, active: 'guide.html', body: role(g), wide: true, phone: g === 'driver' })
 }
 console.log(`Website made in site/dist, in ${Object.keys(texts).length} languages.`)

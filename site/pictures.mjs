@@ -39,6 +39,13 @@ const indiaToday = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().sl
 async function prepare() {
   const parent = await ask('80000 10001', 'get', '/auth/me')
   await ask('80000 10001', 'post', `/my/${parent.children[0].id}/leave`, { from: indiaToday(), to: indiaToday(), reason: 'Fever' }).catch(() => {})
+  // A discount and a waiver, so that the list of concessions has something to show.
+  const students = await ask('admin@demo.test', 'get', '/students')
+  for (const [i, kind, percent, reason] of [[8, 'discount', 10, 'Brother in Class 4'], [11, 'waiver', 100, 'Approved by the management']]) {
+    const s = students.rows[i]
+    const { charges } = await ask('admin@demo.test', 'get', `/fees/students/${s.id}`)
+    await ask('admin@demo.test', 'post', `/fees/students/${s.id}/reductions`, { kind, percent, reason, chargeIds: [charges.findLast((c) => c.due_paise > 0).id] }).catch(() => {})
+  }
   // A chapter and a test of the teacher's own.
   const [teacher, admin] = ['farida@demo.test', 'admin@demo.test']
   const batch = (await ask(teacher, 'get', '/batches'))[0]

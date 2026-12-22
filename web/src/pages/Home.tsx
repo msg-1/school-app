@@ -98,7 +98,7 @@ function QuickGuide({ steps, onClose }: { steps?: Step[]; onClose: () => void })
         <p>Good places to start:</p>
         <ul className="steps">{DAILY.flatMap((to) => pages.filter((p) => p.to === to)).slice(0, 4).map((p) => <li key={p.to}><Link to={p.to}><b>{p.label}</b><small>{p.does}</small></Link></li>)}</ul>
       </>}
-      <p className="after"><a href={guideUrl(me)} target="_blank" rel="noreferrer">Open the guide, with pictures</a></p>
+      <p className="after"><a href={guideUrl(me)} target="_blank" rel="noreferrer">Open the user guide</a></p>
     </section>
   )
 }
