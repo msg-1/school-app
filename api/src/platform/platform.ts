@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { Body, Controller, Get, Injectable, Post } from '@nestjs/common'
+import { Body, Controller, Get, Injectable, Param, Post } from '@nestjs/common'
 import { z } from 'zod'
 import { AcademicsRepository } from '../academics/academics.repository.js'
 import { yearDates } from '../academics/academics.service.js'
 import { audit } from '../audit/audit.service.js'
+import { AuthRepository } from '../auth/auth.repository.js'
 import { type Ctx, Who } from '../common/context.js'
 import { Db, type Tx } from '../common/db.js'
+import { notFound } from '../common/errors.js'
 import { PlatformOwner } from '../common/guard.js'
 import { hashPassword, temporaryPassword } from '../common/passwords.js'
 import { contact, contactMessage, email, optionalText, phone, text, Valid } from '../common/validate.js'
@@ -46,6 +48,7 @@ export class PlatformService {
     private settings: SettingsRepository,
     private staff: StaffRepository,
     private staffService: StaffService,
+    private auth: AuthRepository,
   ) {}
 
   schools(ctx: Ctx) {
@@ -72,6 +75,20 @@ export class PlatformService {
       return { id: schoolId, temporaryPassword: isNew ? password : null }
     })
   }
+
+  /** For a head who forgot their password, since nobody in the school can reset it. The school sees this in its audit log. */
+  async resetHead(ctx: Ctx, schoolId: string) {
+    const password = temporaryPassword()
+    const hash = await hashPassword(password)
+    const inSchool = { ...ctx, schoolId }
+    return this.db.tx(inSchool, async (q) => {
+      const [head] = await this.staff.heads(q, null)
+      if (!head) throw notFound('school')
+      await this.auth.setPassword(q, head.user_id, hash, true)
+      await audit(q, inSchool, 'password reset', 'staff', head.id, null, { name: `${head.first_name} ${head.last_name}`.trim() })
+      return { name: `${head.first_name} ${head.last_name}`.trim(), phone: head.phone, email: head.email, temporaryPassword: password }
+    })
+  }
 }
 
 @Controller('platform/schools')
@@ -84,5 +101,9 @@ export class PlatformController {
   @Post() @PlatformOwner()
   add(@Who() ctx: Ctx, @Body(new Valid(School)) b: SchoolInput) {
     return this.service.addSchool(ctx, b)
+  }
+  @Post(':id/reset-head') @PlatformOwner()
+  resetHead(@Who() ctx: Ctx, @Param('id') schoolId: string) {
+    return this.service.resetHead(ctx, schoolId)
   }
 }

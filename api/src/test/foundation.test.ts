@@ -50,6 +50,17 @@ describe('schools are kept apart', () => {
     assert.equal((await w.a.admin('POST', '/batches', { name: 'Z', standardId: w.a.classes[0].id, yearId: w.a.year.id, classTeacherId: staff.id })).status, 400)
     assert.equal((await w.a.admin('POST', '/auth/school', { schoolId: w.b.id })).status, 403)
   })
+  test('the platform owner gives a head who forgot it a new password, and the school sees that', async () => {
+    const s = await ok(w.owner('POST', '/platform/schools', { name: 'Forgetful', pack: 'small', firstName: 'Head', email: 'forgot@test.test' }))
+    const head = await firstLogin(w.base, 'forgot@test.test', s.temporaryPassword)
+    const r = await ok(w.owner('POST', `/platform/schools/${s.id}/reset-head`))
+    assert.deepEqual([r.name, r.email], ['Head', 'forgot@test.test'])
+    assert.equal((await head('GET', '/auth/me')).status, 401)
+    const again = await firstLogin(w.base, 'forgot@test.test', r.temporaryPassword)
+    const [entry] = await ok(again('GET', '/audit'))
+    assert.deepEqual([entry.action, entry.who], ['password reset', 'Platform owner'])
+    assert.equal((await again('POST', `/platform/schools/${w.b.id}/reset-head`)).status, 403)
+  })
   test('the platform owner cannot open school records', async () => {
     for (const path of ['/staff', '/school', '/batches', '/audit', '/settings']) assert.equal((await w.owner('GET', path)).status, 403, path)
   })
@@ -66,7 +77,7 @@ describe('roles', () => {
   const crew = ['admin', 'transport_manager', 'driver', 'attendant']
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
-    'GET /platform/schools': [], 'POST /platform/schools': [],
+    'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [],
     'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
     'GET /permissions': admin, 'PUT /permissions': admin,

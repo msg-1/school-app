@@ -334,12 +334,12 @@ export function TemporaryPassword({ name, login, password, onClose }: { name: st
     <Dialog title={password ? 'Give this password to them' : 'They can log in now'} onClose={onClose}>
       {password ? (
         <>
-          <p>{name} logs in with <b>{login}</b> and this temporary password, then chooses their own. It is shown only once.</p>
+          <p>{name} logs in with <b>{login}</b> and this temporary password, then chooses their own. The app does not send it. Tell them, or copy it into a message. It is shown only once.</p>
           <p className="password">{password}</p>
         </>
       ) : <p>{name} already has a login from another school. They use <b>{login}</b> and their usual password.</p>}
       <footer>
-        {password && <button onClick={() => navigator.clipboard.writeText(password).then(() => toast('Password copied'), () => toast('Could not copy. Write it down instead.'))}>Copy password</button>}
+        {password && <button onClick={() => navigator.clipboard.writeText(`${location.origin}\nLogin: ${login}\nTemporary password: ${password}`).then(() => toast('Copied. Paste it into a message to them.'), () => toast('Could not copy. Write it down instead.'))}>Copy login details</button>}
         <button className="main" onClick={onClose}>Done</button>
       </footer>
     </Dialog>

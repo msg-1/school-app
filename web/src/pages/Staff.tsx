@@ -83,6 +83,7 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
         onSubmit={() => (head && willBeHead && !wasHead ? setTaking(true) : void send(false))}>
         <div className="pair">{text('firstName', 'First name')}{text('lastName', 'Last name')}</div>
         <div className="pair">{text('phone', 'Phone', { type: 'tel', help: 'Used to log in.' })}{text('email', 'Email', { type: 'email', help: 'Also works for logging in.' })}</div>
+        {!person && <p className="hint">When you save, the app makes a temporary password and shows it to you once. Give it to them.</p>}
         <div className="pair">{text('qualification', 'Qualification')}
           <div className="field"><b>Status</b>
             <label className="toggle"><input type="checkbox" role="switch" disabled={!person} checked={v.isActive} onChange={(e) => set({ ...v, isActive: e.target.checked })} />{v.isActive ? 'Active' : 'Switched off'}</label>
