@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FIELDS } from '../students/fields.js'
 
 /**
  * Every setting a school admin can change. Adding an entry here is all it takes:
@@ -9,7 +10,7 @@ export type SettingDef = {
   label: string
   help: string
   /** How the screen shows it. */
-  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour'; options: { value: string; label: string }[] }
+  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] }
   check: z.ZodType
   start: unknown
 }
@@ -37,6 +38,14 @@ const COLOURS = [
   { value: '#2f3640', label: 'Slate' },
 ]
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((label, i) => ({ value: String(i), label }))
+const fieldOptions = FIELDS.map((f) => ({ value: f.key, label: f.label }))
+const someOf = (options: { value: string }[]) => z.array(z.enum(options.map((o) => o.value) as [string, ...string[]])).transform((v) => [...new Set(v)])
+const oneOf = (options: { value: number }[]) => z.literal(options.map((o) => o.value))
+const SESSIONS = [1, 2, 3, 4].map((n) => ({ value: n, label: n === 1 ? 'Once a day' : `${n} times a day` }))
+const LATE_DAYS = [{ value: 0, label: 'The same day only' }, { value: 1, label: '1 day later' }, { value: 2, label: '2 days later' }, { value: 7, label: '7 days later' }]
+const LOW = [{ value: 0, label: 'Do not warn' }, ...[60, 65, 70, 75, 80, 85, 90].map((n) => ({ value: n, label: `Below ${n}%` }))]
+
 export const SETTINGS = {
   modules: {
     group: 'Modules',
@@ -61,6 +70,62 @@ export const SETTINGS = {
     input: { kind: 'choice', options: monthOptions },
     check: month,
     start: 4,
+  },
+  weeklyOff: {
+    group: 'Academic year',
+    label: 'Weekly days off',
+    help: 'Attendance and the timetable skip these days.',
+    input: { kind: 'many', options: WEEKDAYS },
+    check: someOf(WEEKDAYS).refine((v) => v.length < 7),
+    start: ['0'],
+  },
+  sessionsPerDay: {
+    group: 'Attendance',
+    label: 'How often is attendance taken?',
+    help: 'A student marked present in only some sessions counts as a half day.',
+    input: { kind: 'choice', options: SESSIONS },
+    check: oneOf(SESSIONS),
+    start: 1,
+  },
+  attendanceLateDays: {
+    group: 'Attendance',
+    label: 'How late can a teacher take or correct it?',
+    help: 'Admins can always correct any past day.',
+    input: { kind: 'choice', options: LATE_DAYS },
+    check: oneOf(LATE_DAYS),
+    start: 0,
+  },
+  lowAttendance: {
+    group: 'Attendance',
+    label: 'Warn about low attendance',
+    help: 'These students are highlighted in the register.',
+    input: { kind: 'choice', options: LOW },
+    check: oneOf(LOW),
+    start: 75,
+  },
+  admissionRequired: {
+    group: 'Admission form',
+    label: 'Must be filled in',
+    help: 'Name, phone, admission number and joining date are always required. Bulk admission skips these.',
+    input: { kind: 'many', options: fieldOptions },
+    check: someOf(fieldOptions),
+    start: [],
+  },
+  admissionHidden: {
+    group: 'Admission form',
+    label: 'Hide these fields',
+    help: 'Hidden fields keep any details already saved.',
+    input: { kind: 'many', options: fieldOptions },
+    check: someOf(fieldOptions),
+    start: [],
+  },
+  customFields: {
+    group: 'Admission form',
+    label: 'Your own fields',
+    help: 'Such as House or Mother tongue.',
+    input: { kind: 'names', options: [] },
+    check: z.array(z.object({ id: z.string().regex(/^own_[a-z0-9]{6,12}$/), label: z.string().trim().min(1).max(60) })).max(20),
+    start: [],
   },
   colour: {
     group: 'Look',

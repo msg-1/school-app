@@ -55,6 +55,8 @@ export class AcademicsService {
       const y = await this.repo.year(q, id)
       if (!y) throw notFound('academic year')
       if (y.status !== 'future') throw new AppError(409, 'YEAR_ORDER', `${y.name} has already started.`)
+      // Promotion comes with the fees stage. Until then this stops students being stranded in a locked section.
+      if (await this.repo.studyingNow(q)) throw new AppError(409, 'STUDENTS_LEFT', 'Students are still in this year’s sections. Move or promote them first.')
       await this.repo.makeCurrent(q, id)
       await audit(q, ctx, 'started', 'academic year', id, null, { name: y.name })
     })
@@ -152,7 +154,12 @@ export class AcademicsService {
   removeBatch(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
       const old = await this.openBatch(q, ctx, id)
-      await this.repo.removeBatch(q, id)
+      try {
+        await this.repo.removeBatch(q, id)
+      } catch (e) {
+        if ((e as { code?: string }).code !== '23503') throw e
+        throw new AppError(409, 'IN_USE', 'Students, attendance or diary notes belong to this section, so it cannot be removed.')
+      }
       await audit(q, ctx, 'removed', 'section', id, { name: `${old.standard} ${old.name}`, year: old.year }, null)
     })
   }

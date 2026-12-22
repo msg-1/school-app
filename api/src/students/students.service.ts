@@ -1,0 +1,327 @@
+import { Injectable } from '@nestjs/common'
+import { audit } from '../audit/audit.service.js'
+import { AuthRepository } from '../auth/auth.repository.js'
+import type { SchoolCtx } from '../common/context.js'
+import { Db, type Row, type Tx } from '../common/db.js'
+import { AppError, notFound } from '../common/errors.js'
+import { hashPassword, temporaryPassword } from '../common/passwords.js'
+import { hashToken, newToken } from '../common/session.js'
+import { SettingsService } from '../settings/settings.service.js'
+import { StaffRepository } from '../staff/staff.repository.js'
+import { StaffService } from '../staff/staff.service.js'
+import { FIELDS, type FormField, formFields, readDetails } from './fields.js'
+import { type Search, StudentsRepository } from './students.repository.js'
+
+export type StudentInput = {
+  firstName: string; lastName: string; phone: string | null; email: string; address: string
+  admissionNo: string; joinedOn: string; details: Record<string, unknown>
+}
+export type BulkRow = { firstName: string; lastName: string; phone: string | null; admissionNo: string }
+type Password = { name: string; phone: string; password: string }
+
+const PAGE = 50
+const PRIVATE = new Set(FIELDS.filter((f) => f.private).map((f) => f.key))
+const isAdmin = (ctx: SchoolCtx) => ctx.roles.includes('admin')
+/** What a parent may fill in from home, besides the admission fields. */
+const CONTACT: Record<string, string> = { email: 'Email', address: 'Address' }
+
+/** The audit log is open to more people than caste, religion or government IDs are, so it only notes that they changed. */
+const forLog = (b: Row) => ({
+  name: `${b.firstName ?? b.first_name} ${b.lastName ?? b.last_name}`.trim(),
+  phone: b.phone, email: b.email, address: b.address, admissionNo: b.admissionNo ?? b.admission_no, joinedOn: b.joinedOn ?? b.joined_on,
+  ...Object.fromEntries(Object.entries(b.details as Row).filter(([k, v]) => v && !PRIVATE.has(k))),
+})
+const privateChanged = (a: Row, b: Row) => [...PRIVATE].filter((k) => (a[k] ?? '') !== (b[k] ?? ''))
+
+const dayBefore = (d: string) => new Date(Date.parse(d) - 86_400_000).toISOString().slice(0, 10)
+
+@Injectable()
+export class StudentsService {
+  constructor(
+    private db: Db,
+    private repo: StudentsRepository,
+    private settings: SettingsService,
+    private staff: StaffRepository,
+    private staffService: StaffService,
+    private auth: AuthRepository,
+  ) {}
+
+  private ownOnly = (ctx: SchoolCtx) => (ctx.access.students === 'own' ? ctx.staffId : null)
+
+  /** The form as this person may see it. */
+  async form(q: Tx, showPrivate: boolean): Promise<FormField[]> {
+    return formFields(await this.settings.values(q)).filter((f) => showPrivate || !f.private)
+  }
+  getForm(ctx: SchoolCtx) {
+    return this.db.tx(ctx, (q) => this.form(q, isAdmin(ctx)))
+  }
+
+  async list(ctx: SchoolCtx, s: Omit<Search, 'staffId'>) {
+    return { ...(await this.db.tx(ctx, (q) => this.repo.list(q, { ...s, staffId: this.ownOnly(ctx) }, PAGE))), size: PAGE }
+  }
+
+  get(ctx: SchoolCtx, id: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.repo.find(q, id, this.ownOnly(ctx))
+      if (!s) throw notFound('student')
+      const fields = await this.form(q, isAdmin(ctx))
+      const g = await this.repo.guardian(q, id)
+      const p = ctx.access.students === 'edit' ? await this.repo.pending(q, id) : null
+      return {
+        ...s,
+        details: Object.fromEntries(fields.map((f) => [f.key, s.details[f.key] ?? ''])),
+        parent: g ? { phone: g.phone, hasLoggedIn: !g.must_change_password } : null,
+        history: await this.repo.history(q, id),
+        pending: p && {
+          submitted_at: p.submitted_at, byLogin: p.by_login,
+          changes: this.describe(p.changes, s, fields).filter((c) => isAdmin(ctx) || !PRIVATE.has(c.key)),
+          hidden: !isAdmin(ctx) && Object.keys(p.changes).some((k) => PRIVATE.has(k)),
+        },
+      }
+    })
+  }
+  private describe(changes: Row, s: Row, fields: FormField[]) {
+    return Object.entries(changes).map(([key, to]) => ({
+      key, to, label: CONTACT[key] ?? fields.find((f) => f.key === key)?.label ?? FIELDS.find((f) => f.key === key)?.label ?? 'Removed field',
+      from: key in CONTACT ? s[key] : (s.details[key] ?? ''),
+    }))
+  }
+
+  /** Returns temporary passwords only for parents who had no login. */
+  async admit(ctx: SchoolCtx, b: StudentInput, batchId: string | null) {
+    const { ids, passwords } = await this.admitAll(ctx, [b], batchId, true)
+    return { id: ids[0], password: passwords[0] ?? null }
+  }
+  async bulkAdmit(ctx: SchoolCtx, batchId: string, joinedOn: string, rows: BulkRow[]) {
+    const { ids, passwords } = await this.admitAll(ctx, rows.map((r) => ({ ...r, email: '', address: '', joinedOn, details: {} })), batchId, false)
+    return { added: ids.length, passwords }
+  }
+
+  private async admitAll(ctx: SchoolCtx, list: StudentInput[], batchId: string | null, single: boolean) {
+    // Hashing is slow on purpose, so it is done before the database is held up.
+    const phones = [...new Set(list.map((b) => b.phone).filter((p) => p !== null))]
+    const made = new Map(await Promise.all(phones.map(async (p) => { const password = temporaryPassword(); return [p, { password, hash: await hashPassword(password) }] as const })))
+    return this.db.tx(ctx, async (q) => {
+      const batch = batchId ? await this.openBatch(q, ctx, batchId) : null
+      if (!batch && ctx.access.students === 'own') throw new AppError(403, 'NOT_ALLOWED', 'Choose your own section. Only the class teacher or the office can admit students.')
+      const fields = await this.form(q, isAdmin(ctx))
+      const ids: string[] = []
+      const passwords: Password[] = []
+      for (const [i, b] of list.entries()) {
+        const d = readDetails(fields, b.details, single)
+        if (Object.keys(d.errors).length) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', d.errors)
+        const id = await this.repo.add(q, ctx.schoolId, { ...b, details: d.values }).catch((e) => {
+          if (single || (e as { constraint?: string }).constraint !== 'students_admission_no') throw e
+          throw new AppError(409, 'DUPLICATE', `Row ${i + 1}: admission number ${b.admissionNo} is already used. Nobody was admitted.`)
+        })
+        if (batch) await this.repo.enrol(q, ctx.schoolId, id, batch.id, this.firstDay(batch, b.joinedOn))
+        if (b.phone) {
+          const m = made.get(b.phone)!
+          const { userId, isNew } = await this.staffService.findOrAddUser(q, { phone: b.phone, email: null }, m.hash)
+          await this.repo.setGuardian(q, ctx.schoolId, id, userId)
+          if (isNew) passwords.push({ name: `${b.firstName} ${b.lastName}`.trim(), phone: b.phone, password: m.password })
+        }
+        await audit(q, ctx, 'admitted', 'student', id, null, { ...forLog({ ...b, details: d.values }), section: batch?.section })
+        ids.push(id)
+      }
+      return { ids, passwords }
+    })
+  }
+
+  /** Someone who left before this app was used: a record only, with no section or login. */
+  addPast(ctx: SchoolCtx, b: StudentInput & { exitedOn: string; tcNo: string; exitReason: string }) {
+    if (b.exitedOn < b.joinedOn) throw new AppError(400, 'INVALID_INPUT', 'They cannot leave before they joined.', { exitedOn: 'This is before the joining date.' })
+    return this.db.tx(ctx, async (q) => {
+      const id = await this.repo.add(q, ctx.schoolId, { ...b, details: {} })
+      await audit(q, ctx, 'added', 'past student', id, null, { ...forLog({ ...b, details: {} }), left: b.exitedOn, tcNo: b.tcNo })
+      return { id }
+    })
+  }
+
+  async update(ctx: SchoolCtx, id: string, b: StudentInput) {
+    const password = temporaryPassword()
+    const hash = await hashPassword(password)
+    return this.db.tx(ctx, async (q) => {
+      const old = await this.repo.find(q, id)
+      if (!old) throw notFound('student')
+      const d = readDetails(await this.form(q, isAdmin(ctx)), b.details, true)
+      if (Object.keys(d.errors).length) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', d.errors)
+      // Keeps what this person cannot see, and hidden fields.
+      const details = { ...old.details, ...d.values }
+      await this.repo.update(q, id, { ...b, details })
+      let made: Password | null = null
+      if (b.phone !== old.phone && !old.exited_on) {
+        const u = b.phone ? await this.staffService.findOrAddUser(q, { phone: b.phone, email: null }, hash) : null
+        await this.repo.setGuardian(q, ctx.schoolId, id, u?.userId ?? null)
+        if (u?.isNew) made = { name: old.name, phone: b.phone!, password }
+      }
+      const secret = privateChanged(old.details, details)
+      await audit(q, ctx, 'changed', 'student', id, forLog(old), { ...forLog({ ...b, details }), ...(secret.length && { privateFieldsChanged: secret }) })
+      return { password: made }
+    })
+  }
+
+  changeSection(ctx: SchoolCtx, id: string, batchId: string, from: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.present(q, id)
+      if (s.batch_id === batchId) throw new AppError(409, 'SAME_SECTION', 'They are already in this section.')
+      const batch = await this.openBatch(q, ctx, batchId)
+      const start = this.firstDay(batch, from)
+      if (await this.repo.markedOnOrAfter(q, id, start)) throw new AppError(409, 'ALREADY_MARKED', 'Attendance is already saved for that day. Choose a later day.')
+      if (s.enrolment_id && start <= s.section_from) await this.repo.moveEnrolment(q, s.enrolment_id, batchId)
+      else {
+        if (s.enrolment_id) await this.repo.closeEnrolment(q, id, dayBefore(start))
+        await this.repo.enrol(q, ctx.schoolId, id, batchId, start)
+      }
+      await audit(q, ctx, 'changed', 'student section', id, { name: s.name, section: s.section }, { section: batch.section, from: start })
+    })
+  }
+
+  exit(ctx: SchoolCtx, id: string, on: string, tcNo: string, reason: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.present(q, id)
+      if (on > (await this.repo.today(q))) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { on: 'This day has not come yet.' })
+      if (on < (s.section_from ?? s.joined_on)) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { on: `Choose ${s.section_from ?? s.joined_on} or later.` })
+      await this.repo.closeEnrolment(q, id, on)
+      await this.repo.setExit(q, id, on, tcNo, reason)
+      await this.repo.removeLinks(q, id)
+      await audit(q, ctx, 'recorded the exit of', 'student', id, { name: s.name, section: s.section }, { left: on, tcNo, reason })
+    })
+  }
+  /** Undoes an exit made by mistake. The student then needs a section again. */
+  bringBack(ctx: SchoolCtx, id: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.repo.find(q, id)
+      if (!s?.exited_on) throw notFound('past student')
+      await this.repo.setExit(q, id, null, '', '')
+      await audit(q, ctx, 'brought back', 'student', id, { left: s.exited_on, tcNo: s.tc_no, reason: s.exit_reason }, { name: s.name })
+    })
+  }
+
+  async resetParentPassword(ctx: SchoolCtx, id: string) {
+    const password = temporaryPassword()
+    const hash = await hashPassword(password)
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.present(q, id)
+      const g = await this.repo.guardian(q, id)
+      if (!g) throw new AppError(409, 'NO_LOGIN', 'Add a phone number first. The parent logs in with it.')
+      // A parent who works here could be an admin, so their password is reset only from the staff list.
+      if (g.is_staff || (await this.staff.isShared(q, g.user_id, ctx.schoolId)))
+        throw new AppError(409, 'SHARED_LOGIN', 'This parent also uses their login as staff or at another school, so you cannot reset it here.')
+      await this.auth.setPassword(q, g.user_id, hash, true)
+      await audit(q, ctx, 'password reset', 'parent of student', id, null, { name: s.name })
+      return { name: s.name, phone: g.phone, password }
+    })
+  }
+
+  async createLink(ctx: SchoolCtx, id: string) {
+    const token = newToken()
+    await this.db.tx(ctx, async (q) => {
+      const s = await this.repo.find(q, id)
+      if (!s) throw notFound('student')
+      await this.repo.removeLinks(q, id)
+      await this.repo.addLink(q, hashToken(token), ctx.schoolId, id)
+      await audit(q, ctx, 'made an update link for', 'student', id, null, { name: s.name })
+    })
+    return { path: `/update/${token}` }
+  }
+  /** Opens a link without a login. It shows the first name and the empty fields, never what is already saved. */
+  async openLink(token: string) {
+    return this.withLink(token, async (q, s) => ({ firstName: s.first_name, school: (await this.auth.schoolName(q))!.name, fields: await this.missing(q, s) }))
+  }
+  async submitByLink(token: string, values: Record<string, unknown>) {
+    await this.withLink(token, async (q, s) => {
+      await this.submit(q, s, values, null)
+      await this.repo.removeLinks(q, s.id)
+    })
+  }
+  private async withLink<T>(token: string, work: (q: Tx, s: Row) => Promise<T>) {
+    const target = await this.db.tx(null, (q) => this.repo.linkTarget(q, hashToken(token)))
+    if (!target) throw new AppError(404, 'LINK_OVER', 'This link has expired or was already used. Ask the school for a new one.')
+    return this.db.tx({ schoolId: target.school_id, isPlatformOwner: false }, async (q) => {
+      const s = await this.repo.find(q, target.student_id)
+      if (!s) throw notFound('student')
+      return work(q, s)
+    })
+  }
+  /** Fields a parent can still fill in. Details the school has already checked stay locked. */
+  async missing(q: Tx, s: Row): Promise<FormField[]> {
+    const contact = Object.entries(CONTACT).filter(([k]) => !s[k]).map(([key, label]) => ({ key, label, group: 'Contact', required: false }))
+    return [...contact, ...(await this.form(q, true)).filter((f) => !s.details[f.key])]
+  }
+  async submit(q: Tx, s: Row, input: Record<string, unknown>, userId: string | null) {
+    const { values, errors } = readDetails(await this.missing(q, s), input, false)
+    if (Object.keys(errors).length) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', errors)
+    const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v))
+    if (!Object.keys(filled).length) throw new AppError(400, 'INVALID_INPUT', 'Fill in at least one field.')
+    await this.repo.submit(q, s.school_id, s.id, filled, userId)
+  }
+
+  review(ctx: SchoolCtx, id: string, accept: boolean) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.repo.find(q, id)
+      const p = s && (await this.repo.pending(q, id))
+      if (!p) throw new AppError(404, 'NOT_FOUND', 'There is nothing waiting for review.')
+      if (!isAdmin(ctx) && Object.keys(p.changes).some((k) => PRIVATE.has(k)))
+        throw new AppError(403, 'NOT_ALLOWED', 'These details include caste, religion or government IDs, so an admin must review them.')
+      if (accept) {
+        const { email, address, ...details } = p.changes
+        const now = { ...s, email: email ?? s.email, address: address ?? s.address, details: { ...s.details, ...details } }
+        await this.repo.update(q, id, { firstName: s.first_name, lastName: s.last_name, phone: s.phone, admissionNo: s.admission_no, joinedOn: s.joined_on, email: now.email, address: now.address, details: now.details })
+        await audit(q, ctx, 'accepted details for', 'student', id, forLog(s), { ...forLog(now), privateFieldsChanged: privateChanged(s.details, now.details) })
+      } else await audit(q, ctx, 'rejected details for', 'student', id, null, { name: s.name })
+      await this.repo.review(q, p.id, accept ? 'accepted' : 'rejected', ctx.userId)
+    })
+  }
+
+  electives(ctx: SchoolCtx, batchId: string) {
+    return this.db.tx(ctx, async (q) => {
+      await this.openBatch(q, ctx, batchId)
+      return { subjects: await this.repo.electives(q, batchId), students: await this.repo.electiveChoices(q, batchId) }
+    })
+  }
+  setElective(ctx: SchoolCtx, batchId: string, studentId: string, subjectId: string, on: boolean) {
+    return this.db.tx(ctx, async (q) => {
+      const b = await this.openBatch(q, ctx, batchId)
+      await this.repo.setElective(q, ctx.schoolId, batchId, studentId, subjectId, on)
+      const s = await this.repo.find(q, studentId)
+      const subject = (await this.repo.electives(q, batchId)).find((x) => x.id === subjectId)
+      if (!s || !subject) throw notFound('elective')
+      await audit(q, ctx, 'changed', 'elective', studentId, null, { name: s.name, section: b.section, subject: subject.name, takes: on })
+    })
+  }
+
+  /** Opens in Excel. */
+  exportCsv(ctx: SchoolCtx) {
+    return this.db.tx(ctx, async (q) => {
+      const fields = await this.form(q, isAdmin(ctx))
+      const rows = await this.repo.export(q, this.ownOnly(ctx))
+      // A leading = + - or @ would run as a formula in Excel. Phone numbers start with +, so they are written without it.
+      const cell = (v: unknown) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`
+      const head = ['Admission number', 'First name', 'Last name', 'Class', 'Section', 'Year', 'Phone', 'Email', 'Address', 'Joining date', ...fields.map((f) => f.label)]
+      const lines = rows.map((r) => [r.admission_no, r.first_name, r.last_name, r.class, r.section, r.year, r.phone?.slice(3), r.email, r.address, r.joined_on, ...fields.map((f) => r.details[f.key])])
+      await audit(q, ctx, 'exported', 'student list', ctx.schoolId, null, { students: rows.length })
+      return '\ufeff' + [head, ...lines].map((l) => l.map(cell).join(',')).join('\r\n')
+    })
+  }
+
+  private async present(q: Tx, id: string) {
+    const s = await this.repo.find(q, id)
+    if (!s) throw notFound('student')
+    if (s.exited_on) throw new AppError(409, 'HAS_LEFT', `${s.name} has left the school.`)
+    return s
+  }
+  private async openBatch(q: Tx, ctx: SchoolCtx, id: string) {
+    const b = await this.repo.batch(q, id)
+    if (!b) throw notFound('section')
+    if (b.status === 'passed') throw new AppError(409, 'BATCH_CLOSED', 'This year is over, so its sections cannot be changed.')
+    if (ctx.access.students === 'own' && b.class_teacher_id !== ctx.staffId) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can do this.')
+    if (ctx.access.students === 'view') throw new AppError(403, 'NOT_ALLOWED', 'Your role can see students but not change them.')
+    return b
+  }
+  /** Joining before the year began counts from the first day of the year. */
+  private firstDay(batch: Row, joined: string) {
+    if (joined > batch.ends_on) throw new AppError(400, 'INVALID_INPUT', 'This day is after the section’s year ends.', { joinedOn: 'After the year ends.', from: 'After the year ends.' })
+    return joined < batch.starts_on ? (batch.starts_on as string) : joined
+  }
+}
