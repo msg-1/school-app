@@ -16,6 +16,10 @@ for (const a of all('[data-lang]')) a.addEventListener('click', () => { store.se
 const button = document.querySelector('.menu')
 button.addEventListener('click', () => { const open = button.getAttribute('aria-expanded') !== 'true'; button.setAttribute('aria-expanded', open); document.body.classList.toggle('open', open) })
 
+// The bar about a live demo. Once closed, it stays away until the browser is closed.
+const close = document.querySelector('.invite button')
+if (close) { close.hidden = false; close.addEventListener('click', () => { document.documentElement.classList.add('no-invite'); try { sessionStorage.setItem('no-invite', 'yes') } catch { /* storage is off */ } }) }
+
 // Buttons that show one of several panels.
 for (const box of all('[data-tabs]')) {
   const [bar, ...panels] = box.children

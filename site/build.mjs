@@ -48,7 +48,7 @@ ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${t
 </div></header>
 <main id="main">
 ${body({ x, up, own, pic: (f) => `${up}assets/pictures/${f}` })}
-</main>
+</main>${['index.html', 'about.html', 'guide.html'].includes(file) ? `\n${invite(x, own)}` : ''}
 <footer><div class="in">
 <div><b>${safe(NAME)}</b><p>${x.ui.tagline}. ${x.ui.footer}</p><p>© ${new Date().getFullYear()} ${safe(NAME)}</p></div>
 <div><b>${x.ui.pages}</b>${nav.map(([f, t]) => `<a href="${own}${f}">${t}</a>`).join('')}<a href="${safe(APP_URL)}">${x.ui.app}</a></div>
@@ -69,8 +69,8 @@ const roles = (x, own) => `<ul class="cards roles">${Object.entries(GUIDES).map(
 
 const buttons = (x, own, more = '') => `<p class="buttons"><a class="button main public" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><a class="button go" href="${safe(APP_URL)}">${x.ui.app}</a><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a>${more}</p>`
 const head = (d, cls = '') => `<header class="head ${cls}">${d.pill ? `<span class="pill">${d.pill}</span>` : ''}<h2>${d.h}</h2>${d.p ? `<p class="lead">${d.p}</p>` : ''}</header>`
-/** Asks a visitor to book or to write. People who already use the app do not see it. */
-const invite = (x, own) => `<section class="box end public"><h2>${x.invite.h}</h2><p class="lead">${x.invite.p}</p><p class="buttons"><a class="button main" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><a class="button" href="${own}contact.html">${icon('Mail')}${x.ui.contact}</a></p></section>`
+/** Stays at the bottom of the window until the end of the page. People who already use the app do not see it. */
+const invite = (x, own) => `<aside class="invite public" aria-label="${x.ui.book}"><div class="in"><p><b>${x.invite.h}</b><span>${x.invite.p}</span></p><a class="button main" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><button aria-label="${x.invite.close}" hidden>${icon('X')}</button></div></aside>`
 /** Buttons that show one of several panels. Without JavaScript every panel is shown. */
 const tabs = (names, panels, label) => `<div class="tabs" data-tabs><div role="group" aria-label="${safe(label)}">${names.map((n, i) => `<button aria-pressed="${i === 0}">${n}</button>`).join('')}</div>${panels.map((p) => `<div class="panel">${p}</div>`).join('')}</div>`
 const rupees = (n) => `₹${n.toLocaleString('en-IN')}`
@@ -103,8 +103,7 @@ ${cards(h.bus.cards, ['Smartphone', 'MapPin', 'Building2'])}<p class="tip import
 <section id="does">${head(h.does, 'middle')}${cards(h.does.cards, ['CalendarCheck', 'ReceiptIndianRupee', 'MessageSquare', 'CalendarRange', 'FilePenLine', 'Award', 'Network', 'ArrowUpRight'])}</section>
 <section class="box">${head(h.access, 'middle')}${tabs(h.access.roles.map(([n]) => n), h.access.roles.map(([n, t], i) => `<p>${t}</p><div class="screen ${pages[i][1]}">${shot([first(...pages[i])], pic, `${x.ui.alt}: ${n}`)}</div>`), h.access.h)}</section>
 <section>${head(h.compare, 'middle')}<div class="scroll"><table><thead><tr>${h.compare.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${h.compare.rows.map((r) => `<tr><th scope="row">${r[0]}</th><td data-label="${h.compare.cols[1]}">${r[1]}</td><td data-label="${h.compare.cols[2]}">${icon('Check')}<span>${r[2]}</span></td></tr>`).join('')}</tbody></table></div></section>
-<section>${head(h.learn, 'middle')}<ul class="cards roles">${h.learn.cards.map(([t, p, a], i) => `<li><a href="${[`${own}about.html`, `${own}guide.html`, safe(APP_URL)][i]}">${tile(['Info', 'BookOpen', 'LogIn'][i], i)}<h3>${t}</h3><p>${p}</p><small><b>${a} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul></section>
-${invite(x, own)}`
+<section>${head(h.learn, 'middle')}<ul class="cards roles">${h.learn.cards.map(([t, p, a], i) => `<li><a href="${[`${own}about.html`, `${own}guide.html`, safe(APP_URL)][i]}">${tile(['Info', 'BookOpen', 'LogIn'][i], i)}<h3>${t}</h3><p>${p}</p><small><b>${a} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul></section>`
 }
 
 const about = ({ x, own, pic }) => {
@@ -115,8 +114,7 @@ const about = ({ x, own, pic }) => {
 <section class="box"><h2>${a.yearH}</h2><ol class="year">${a.year.map(([h, p]) => `<li><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol></section>
 <section id="safe"><h2>${a.safeH}</h2>${cards(a.safe, ['School', 'Eye', 'Lock', 'ReceiptText', 'History', 'KeyRound'])}</section>
 <section class="note">${tile('Info', 4)}<div><h2>${a.notH}</h2><ul class="dots">${a.not.map((p) => `<li>${p}</li>`).join('')}</ul></div></section>
-<section class="end"><h2>${a.endH}</h2><p class="lead">${a.endP}</p><p class="buttons"><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a></p></section>
-${invite(x, own)}`
+<section class="end"><h2>${a.endH}</h2><p class="lead">${a.endP}</p><p class="buttons"><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a></p></section>`
 }
 
 /** A box of a form, with the message that shows when it is filled in wrongly. */

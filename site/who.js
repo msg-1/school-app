@@ -3,4 +3,5 @@
 try {
   if (location.hash.startsWith('#/')) sessionStorage.setItem('member', 'yes')
   if (localStorage.getItem('member') || sessionStorage.getItem('member')) document.documentElement.classList.add('member')
+  if (sessionStorage.getItem('no-invite')) document.documentElement.classList.add('no-invite')
 } catch { /* storage is off */ }

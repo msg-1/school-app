@@ -133,7 +133,7 @@ export default {
     doneH: 'Your demo is booked',
     doneP: 'We will call or email you to confirm, and send the link before the demo. To change the time, contact us.',
   },
-  invite: { h: 'See the app in a live demo', p: 'A 30-minute online meeting. Choose a date and a time that suit you.' },
+  invite: { h: 'Would you like to see how the app fits the daily work of your school?', p: 'Book a live demo. We show you the app online and answer your questions.', close: 'Close' },
   guide: {
     title: 'Role-based user guides',
     pill: 'Role-based, step-by-step handbooks',
