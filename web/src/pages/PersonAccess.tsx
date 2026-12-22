@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { addDays, api, type Area, type Level, moment, ROLE_NAMES, today } from '../api'
 import { Confirm, Dialog, Form, Problem, Search, Select, type Sort, sorted, Text, useLoad, useSave, useToast, useUnsaved } from '../ui'
-import { LEVELS } from './Settings'
+import { LevelHelp, LEVELS } from './Settings'
 
 type Given = { areas: Partial<Record<Area, Level>>; starts_at: string; ends_at: string | null; started: boolean } | null
 type Person = { id: string; name: string; roles: string[]; byRole: Record<Area, Level>; full: Given; areas: Given }
@@ -72,6 +72,7 @@ function One({ p, reload, onBack }: { p: Person; reload: () => Promise<void>; on
       <p className="actions after"><button className={p.full ? '' : 'main'} onClick={() => setAsking('give')}>{p.full ? 'Change the time' : 'Give full access'}</button>{p.full && <button onClick={() => setAsking('stop')}>Stop full access</button>}</p>
       <h3>Only some pages</h3>
       <p className="hint">Give this person more or less than their role on a page. Others with that role stay as they are. “(role)” marks what the role gives.</p>
+      <LevelHelp />
       <Problem error={list.error} />
       {list.data && <Form busy={s.busy} error={s.error} save="Save access" disabled={!changed} onSubmit={() => s.run(async () => { await api('PUT', `/permissions/people/${p.id}/areas`, { areas, ...period(time) }); toast('Access saved'); await reload() })}>
         <table className="roles"><tbody>{list.data.areas.map((a) => (

@@ -111,6 +111,7 @@ describe('roles', () => {
   const crew = ['admin', 'transport_manager', 'driver', 'attendant']
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
+    'POST /problems': 'open', 'POST /problems/screen': 'open', 'GET /platform/problems': [], 'PUT /platform/problems/:id': [],
     'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [], 'GET /platform/schools/:id': [], 'PUT /platform/schools/:id': [], 'DELETE /platform/schools/:id': [], 'DELETE /platform/students/:id': [], 'DELETE /platform/staff/:id': [], 'DELETE /platform/messages/:id': [], 'POST /platform/schools/:id/open': [], 'POST /platform/schools/leave': [], 'GET /platform/password-requests': [], 'POST /platform/password-requests': [],
     'POST /platform/logins/find': [], 'POST /platform/logins/reset': [],
     'POST /public/forgot-password': 'open', 'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],

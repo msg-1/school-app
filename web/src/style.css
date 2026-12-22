@@ -777,3 +777,7 @@ dialog > div + .field, dialog > p + form { margin-top: .9rem; }
 .person .roles .on th { font-weight: 600; }
 .person .quiet { display: inline-flex; align-items: center; gap: .35rem; }
 @media (max-width: 40rem) { .person .roles { table-layout: fixed; } .person .roles td { width: 10.7rem; } }
+.request .said { margin: .3rem 0 .8rem; white-space: pre-line; overflow-wrap: anywhere; }
+.request pre { overflow-x: auto; margin: .6rem 0 0; font-size: var(--t-s); }
+.request details { margin-top: .8rem; }
+ul.explain + .tabs { margin-top: 1rem; }

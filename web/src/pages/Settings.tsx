@@ -101,6 +101,16 @@ export function History({ s, can, onClose, onUndone }: { s: Setting; can: boolea
 
 export const LEVELS: Record<Level, string> = { none: 'No access', own: 'Own only', view: 'Can see', edit: 'Can change' }
 
+/** What the four levels mean, for whoever chooses between them. */
+export const LevelHelp = () => (
+  <ul className="explain">
+    <li><b>No access:</b> the page is not in their menu.</li>
+    <li><b>Own only:</b> just their own sections, subjects or bus, not the whole school.</li>
+    <li><b>Can see:</b> everything in the school, but they change nothing.</li>
+    <li><b>Can change:</b> they see, add and edit everything.</li>
+  </ul>
+)
+
 export function Permissions() {
   const { data, error, reload } = useLoad<{ roles: string[]; areas: { area: string; label: string; allowed: Level[]; access: Record<string, Level> }[] }>('/permissions')
   const [role, setRole] = useState('teacher')
@@ -110,6 +120,7 @@ export function Permissions() {
     <section>
       <h2>Who can do what</h2>
       <p className="hint">Choose a role to see what it can open. Each choice saves straight away and applies at once. The head always has full access. Someone with several roles gets the widest access.</p>
+      <LevelHelp />
       <Problem error={error ?? save.error} />
       {data && <>
         <Tabs label="Role" value={role} onChange={setRole} options={data.roles.filter((r) => r !== 'admin').map((r) => ({ value: r, label: ROLE_NAMES[r]! }))} />

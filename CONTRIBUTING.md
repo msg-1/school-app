@@ -40,7 +40,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | A grade, percentage or rank is wrong | `exams/marks.ts` |
 | A stop is marked wrongly, or an arrival time is off | `transport/run.ts` |
 | Data is missing or slow | the module's `*.repository.ts` |
-Every error shows a request ID. Search the server log and the `audit_log` table for it.
+Every error shows a request ID. Search the server log and the `audit_log` table for it. Failures are also on the platform owner's page Problems (`platform/problems.ts`, `web/src/Crash.tsx`). An expected refusal must be an `AppError`, or it counts as a failure. Never put what someone typed into the message of another error.
 
 ## A new ready-made board
 Add its name to `BOARDS` and its classes to `TEMPLATES` in `api/src/academics/templates.ts`. School settings shows it.

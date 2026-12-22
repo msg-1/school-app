@@ -72,7 +72,7 @@ export function Problem({ error }: { error?: ApiError | null }) {
   return (
     <p className="problem" role="alert">
       {error.message}
-      {error.status >= 500 && error.requestId && <small> Quote number {error.requestId} when you report this.</small>}
+      {error.status >= 500 && error.requestId && <small> Number {error.requestId}.</small>}
     </p>
   )
 }

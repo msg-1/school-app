@@ -39,6 +39,7 @@ import { EnquiriesController, EnquiriesRepository, EnquiriesService } from './en
 import { LoginsRepository, PasswordRequests, RequestsController, RequestsService } from './platform/requests.js'
 import { DeleteController, DeleteService } from './platform/delete.js'
 import { PlatformController, PlatformLoginsController, PlatformRepository, PlatformService } from './platform/platform.js'
+import { ProblemsController, ProblemsService } from './platform/problems.js'
 import { PromotionController, PromotionRepository, PromotionService } from './promotion/promotion.js'
 import { PersonalController, PersonalService } from './settings/personal.js'
 import { SettingsController } from './settings/settings.controller.js'
@@ -55,7 +56,7 @@ import { TripsController, TripsRepository, TripsService } from './transport/trip
 import { TimetableController, TimetableRepository, TimetableService } from './timetable/timetable.js'
 
 export const CONTROLLERS = [
-  AuthController, ForgotController, RequestsController, PlatformController, PlatformLoginsController, DeleteController, EnquiriesController, SettingsController, PersonalController, AcademicsController, StaffController, HolidaysController, AuditController,
+  AuthController, ForgotController, RequestsController, PlatformController, PlatformLoginsController, DeleteController, ProblemsController, EnquiriesController, SettingsController, PersonalController, AcademicsController, StaffController, HolidaysController, AuditController,
   StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
   FeesController, AccountsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController, TransportController, TripsController,
 ]
@@ -64,7 +65,7 @@ export const CONTROLLERS = [
   controllers: CONTROLLERS,
   providers: [
     { provide: APP_GUARD, useClass: AccessGuard },
-    Db, AuthService, AuthRepository, ForgotService, LoginsRepository, PasswordRequests, RequestsService, PlatformService, PlatformRepository, DeleteService, EnquiriesService, EnquiriesRepository, SettingsService, SettingsRepository, PersonalService,
+    Db, AuthService, AuthRepository, ForgotService, LoginsRepository, PasswordRequests, RequestsService, PlatformService, PlatformRepository, DeleteService, ProblemsService, EnquiriesService, EnquiriesRepository, SettingsService, SettingsRepository, PersonalService,
     AcademicsService, AcademicsRepository, StaffService, StaffRepository, HolidaysService, HolidaysRepository, AuditService,
     StudentsService, StudentsRepository, AttendanceService, AttendanceRepository, TimetableService, TimetableRepository,
     DiaryService, DiaryRepository, NotificationsService, ParentsService,
@@ -84,7 +85,7 @@ export async function createApp() {
     next()
   })
   app.setGlobalPrefix('api')
-  app.useGlobalFilters(new ErrorFilter())
+  app.useGlobalFilters(new ErrorFilter(app.get(ProblemsService)))
   // In production one server gives out both the screens and the data.
   const web = resolve(import.meta.dirname, '../../web/dist')
   const site = resolve(import.meta.dirname, '../../site/dist')

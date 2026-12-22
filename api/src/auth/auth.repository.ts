@@ -72,8 +72,8 @@ export class AuthRepository {
   }
   /** What waits for the platform owner. */
   async waiting(q: Tx) {
-    return (await q.one<{ passwords: number; enquiries: number }>(
-      `select (select count(distinct r.user_id)::int from password_requests r join schools k on k.id = r.school_id and k.is_on where r.status = 'waiting') as passwords, (select count(*)::int from enquiries where status = 'new') as enquiries`))!
+    return (await q.one<{ passwords: number; enquiries: number; problems: number }>(
+      `select (select count(distinct r.user_id)::int from password_requests r join schools k on k.id = r.school_id and k.is_on where r.status = 'waiting') as passwords, (select count(*)::int from enquiries where status = 'new') as enquiries, (select count(*)::int from problems where fixed_at is null) as problems`))!
   }
   /** Until when they have the head's access. Empty when the head must stop it. */
   async standsUntil(q: Tx, staffId: string) {

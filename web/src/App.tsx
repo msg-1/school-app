@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError, type Area, type Me, moment, ROLE_NAMES } from './api'
@@ -23,6 +23,7 @@ import { Marks } from './pages/Marks'
 import { ChildAttendance, ChildDetails, ChildDiary, ChildFees, ChildHolidays, ChildLogin, ChildTimetable, ParentHome } from './pages/Parent'
 import { Platform } from './pages/Platform'
 import { Enquiries } from './pages/Enquiries'
+import { Problems, ReportProblem } from './pages/Problems'
 import { ResetPassword } from './pages/ResetPassword'
 import { Promote } from './pages/Promote'
 import { Receipt } from './pages/Receipt'
@@ -39,6 +40,7 @@ import { Tests } from './pages/Tests'
 import { Timetable } from './pages/Timetable'
 import { Transport } from './pages/Transport'
 import { UpdateLink } from './pages/UpdateLink'
+import { Crash } from './Crash'
 import { applyTheme } from './theme'
 import { guideUrl } from './guide'
 import { Tour, tourFor } from './Tour'
@@ -163,13 +165,14 @@ function Shell() {
   const { me, reload } = useMe()
   const [open, setOpen] = useState(false)
   const [mini, setMini] = useState(wasMini)
+  const [reporting, setReporting] = useState(false)
   const resize = () => { setMini(!mini); try { localStorage.setItem(MINI, mini ? 'no' : 'yes') } catch { /* see above */ } }
   const { pathname } = useLocation()
   useLayoutEffect(() => applyTheme(me.school), [me.school])
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [pathname])
   const [params] = useSearchParams()
   const groups: Group[] = [
-    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'All schools, and what waits for you.', items: [{ to: '/platform', at: '/platform/:id?', label: 'Schools', does: 'Every school, and how to open one', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }, { to: '/reset-password', label: 'Passwords', does: 'Requests from schools', show: () => true, page: ResetPassword }] }] : []),
+    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'All schools, and what waits for you.', items: [{ to: '/platform', at: '/platform/:id?', label: 'Schools', does: 'Every school, and how to open one', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }, { to: '/reset-password', label: 'Passwords', does: 'Requests from schools', show: () => true, page: ResetPassword }, { to: '/problems', label: 'Problems', does: 'What failed, and what schools reported', show: () => true, page: Problems }] }] : []),
     ...(me.school ? GROUPS : []),
     ...(me.children.length ? [{ label: me.roles.length ? 'As a parent' : '', about: 'Everything about your own children.', items: PARENT.map((i) => ({ ...i, label: (me.isStudent && STUDENT_LABELS[i.to]) || i.label })) }] : []),
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.show(me)) })).filter((g) => g.items.length)
@@ -181,8 +184,8 @@ function Shell() {
   const [touring, setTouring] = useState(() => !!me.school && !me.isPlatformOwner && ['/', start].includes(pathname) && !me.tourSeen)
   const tour = () => { if (start && pathname !== start) go(start); setTouring(true) }
   const small = mini && !touring
-  const waits = (me.waiting?.passwords ?? 0) + (me.waiting?.enquiries ?? 0)
-  const badges: Record<string, number | undefined> = { '/reset-password': me.waiting?.passwords, '/enquiries': me.waiting?.enquiries }
+  const waits = (me.waiting?.passwords ?? 0) + (me.waiting?.enquiries ?? 0) + (me.waiting?.problems ?? 0)
+  const badges: Record<string, number | undefined> = { '/reset-password': me.waiting?.passwords, '/enquiries': me.waiting?.enquiries, '/problems': me.waiting?.problems }
   // Nobody else tells the platform owner that something came in, or closes the head's pages when the time is over.
   useEffect(() => {
     if (!me.isPlatformOwner && !me.standsIn) return
@@ -199,12 +202,13 @@ function Shell() {
         {me.school && !me.isPlatformOwner && <button className="tour-button" aria-label="Tour" title="Take a tour of the app" onClick={tour}><Compass /></button>}
         {me.school && <a className="help" href={guideUrl(me, pathname)} target="_blank" rel="noreferrer" aria-label="Guide, opens in a new tab"><BookOpen /><span>Guide</span><ExternalLink /></a>}
         {me.school && <NavLink className="bell" to="/alerts" aria-label={me.unread ? `Alerts, ${me.unread} new` : 'Alerts'}><Bell />{me.unread > 0 && <b>{me.unread > 99 ? '99+' : me.unread}</b>}</NavLink>}
-        {!me.school && me.waiting && <NavLink className="bell" to={me.waiting.passwords || !me.waiting.enquiries ? '/reset-password' : '/enquiries'} aria-label={waits ? `Waiting for you: ${waits}` : 'Nothing is waiting'}><Bell />{waits > 0 && <b>{waits > 99 ? '99+' : waits}</b>}</NavLink>}
+        {!me.school && me.waiting && <NavLink className="bell" to={['/reset-password', '/problems', '/enquiries'].find((x) => badges[x]) ?? '/reset-password'} aria-label={waits ? `Waiting for you: ${waits}` : 'Nothing is waiting'}><Bell />{waits > 0 && <b>{waits > 99 ? '99+' : waits}</b>}</NavLink>}
         <button className="me" popoverTarget="me" aria-label={`${me.name}, your account`}><CircleUser /><span>{me.name}</span><ChevronDown /></button>
         <div id="me" popover="auto" className="me-menu" onClick={(e) => e.currentTarget.hidePopover()}>
           <p><b>{me.name}</b><small className="under">{me.isPlatformOwner ? 'Platform owner' : me.roles.filter((r) => !me.standsIn || r !== 'admin').map((r) => ROLE_NAMES[r]).join(', ') || (me.isStudent ? 'Student' : 'Parent')}{me.standsIn && `, with the head’s access ${me.standsIn.until ? `until ${moment(me.standsIn.until)}` : 'for now'}`}</small></p>
           {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
           {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
+          {me.staffId && <button onClick={() => setReporting(true)}><LifeBuoy />Report a problem</button>}
           <Link to="/password"><KeyRound />Change password</Link>
           <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
         </div>
@@ -220,7 +224,7 @@ function Shell() {
         </nav>
       </aside>
       <main>
-        <MenuContext value={groups}><Routes>
+        <MenuContext value={groups}><Crash at={pathname}><Routes>
           {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.at ?? m.to} element={<m.page />} />)}
           {can('exams')(me) && <Route path="/exams/papers/:id" element={<Marks />} />}
           {can('exams')(me) && <Route path="/reports" element={<Reports />} />}
@@ -235,8 +239,9 @@ function Shell() {
           <Route path="/password" element={<ChangePassword />} />
           <Route path="/choose-school" element={<ChooseSchool />} />
           <Route path="*" element={start ? <Navigate to={start} replace /> : <p className="empty">{!me.paused ? 'Nothing is open to you here now. Ask your school office.' : me.paused.unpaid ? `${me.paused.name} is paused because its payment has not been received. Please contact us. Your records are safe, and everything opens again after the payment.` : `${me.paused.name} is paused for now. Ask your school office.`}</p>} />
-        </Routes></MenuContext>
+        </Routes></Crash></MenuContext>
       </main>
+      {reporting && <ReportProblem onClose={() => setReporting(false)} />}
       {touring && <Tour steps={tourFor(me, groups)} onMenu={setOpen} onClose={() => { setTouring(false); setOpen(false); if (!me.tourSeen) void api('POST', '/auth/tour-seen').then(reload, () => {}); window.scrollTo(0, 0); document.querySelector('aside')!.scrollTop = 0 }} />}
     </div>
   )

@@ -3,11 +3,11 @@
  * The words are in `text/`, one file for each language. After changing a screen of the app, run `npm run pictures -w site`.
  */
 export const GUIDES = {
-  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'student-login', 'student-logins', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'stand-in', 'style', 'password'] },
-  teacher: { icon: 'GraduationCap', first: ['login', 'my-sections', 'admit-many', 'my-timetable', 'attendance'], topics: ['login', 'attendance', 'leave', 'attendance-summary', 'diary', 'my-timetable', 'my-sections', 'student-logins', 'student-login', 'admit-many', 'tests', 'create-test', 'syllabus', 'marks', 'remarks', 'holidays-list', 'password'] },
-  accountant: { icon: 'Banknote', first: ['login', 'fees', 'accounts', 'receive'], topics: ['login', 'accounts', 'receive', 'receipt', 'discount', 'remind', 'salary', 'expense', 'waived', 'fees', 'holidays-list', 'password'] },
-  transport: { icon: 'Route', first: ['login', 'vehicles', 'routes', 'riders'], topics: ['login', 'vehicles', 'routes', 'riders', 'one-day', 'buses', 'holidays-list', 'password'] },
-  driver: { icon: 'Bus', first: ['login', 'trip-first', 'trip-daily', 'trip-end'], topics: ['login', 'trip-start', 'trip-first', 'trip-daily', 'trip-missed', 'trip-end', 'password'] },
+  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'student-login', 'student-logins', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'stand-in', 'style', 'report-problem', 'password'] },
+  teacher: { icon: 'GraduationCap', first: ['login', 'my-sections', 'admit-many', 'my-timetable', 'attendance'], topics: ['login', 'attendance', 'leave', 'attendance-summary', 'diary', 'my-timetable', 'my-sections', 'student-logins', 'student-login', 'admit-many', 'tests', 'create-test', 'syllabus', 'marks', 'remarks', 'holidays-list', 'report-problem', 'password'] },
+  accountant: { icon: 'Banknote', first: ['login', 'fees', 'accounts', 'receive'], topics: ['login', 'accounts', 'receive', 'receipt', 'discount', 'remind', 'salary', 'expense', 'waived', 'fees', 'holidays-list', 'report-problem', 'password'] },
+  transport: { icon: 'Route', first: ['login', 'vehicles', 'routes', 'riders'], topics: ['login', 'vehicles', 'routes', 'riders', 'one-day', 'buses', 'holidays-list', 'report-problem', 'password'] },
+  driver: { icon: 'Bus', first: ['login', 'trip-first', 'trip-daily', 'trip-end'], topics: ['login', 'trip-start', 'trip-first', 'trip-daily', 'trip-missed', 'trip-end', 'report-problem', 'password'] },
   parent: { icon: 'UsersRound', first: ['login', 'child', 'child-details', 'child-bus'], topics: ['login', 'child', 'child-bus', 'child-attendance', 'child-leave', 'child-diary', 'child-timetable', 'child-tests', 'child-reports', 'child-fees', 'child-details', 'child-login', 'holidays-list', 'password'] },
   student: { icon: 'Backpack', first: ['login', 'mine', 'mine-timetable', 'mine-diary'], topics: ['login', 'mine', 'mine-timetable', 'mine-diary', 'mine-tests', 'mine-reports', 'mine-attendance', 'mine-bus', 'holidays-list', 'password'] },
 }
@@ -86,6 +86,10 @@ export const TOPICS = {
     { as: HEAD, go: '/school/person', do: [async (p) => { await p.locator('.person .panel-row').nth(-2).click(); await b('Give full access')(p).click(); await p.getByRole('dialog').waitFor() }], at: { 3: l('For how long') } },
   ] },
   style: { page: '/school', views: [{ as: HEAD, go: '/school/colours-and-style', h: 1000, do: [async (p) => { await p.locator('.colours input').nth(3).check() }], at: { 1: c('.colours'), 2: c('.apply .main'), 3: c('.looks') } }] },
+  'report-problem': { page: '/', where: ['Your name', 'Report a problem'], views: [
+    { as: TEACHER, go: '/', do: [async (p) => { await p.locator('.top .me').click(); await p.waitForTimeout(200) }], h: 560, at: { 1: (p) => p.locator('#me').getByRole('button', { name: 'Report a problem' }) } },
+    { as: TEACHER, go: '/', do: [async (p) => { await p.locator('.top .me').click(); await p.locator('#me').getByRole('button', { name: 'Report a problem' }).click(); await p.getByLabel('What is wrong?').fill('The total of Class 6 A is not right.') }], h: 700, at: { 2: l('What is wrong?'), 3: b('Send') } },
+  ] },
   password: { page: '/password', views: [
     { as: TEACHER, go: '/', do: [async (p) => { await p.locator('.top .me').click(); await p.waitForTimeout(200) }], h: 560, at: { 1: (p) => p.locator('#me a[href="/password"]'), 4: (p) => p.locator('#me').getByRole('button', { name: 'Log out' }) } },
     { as: TEACHER, go: '/password', h: 620, at: { 2: (p) => p.locator('main .field').nth(1), 3: b('Change password') } },

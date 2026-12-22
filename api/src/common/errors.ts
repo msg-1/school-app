@@ -41,6 +41,9 @@ function translate(e: unknown): AppError | null {
     const status = e.getStatus()
     return new AppError(status, status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST', e.message)
   }
+  // The parts that read a request refuse a bad or too large one in their own way.
+  const http = e as { status?: number; expose?: boolean }
+  if (http.expose && http.status && http.status < 500) return new AppError(http.status, 'BAD_REQUEST', http.status === 413 ? 'This is too much to save at once. Send it in smaller parts.' : 'This request could not be read.')
   const pg = e as { code?: string; constraint?: string }
   if (pg.code === '23505') return new AppError(409, 'DUPLICATE', DUPLICATES[pg.constraint ?? ''] ?? 'This already exists.')
   if (pg.code === '23503') return new AppError(409, 'IN_USE', 'This is used elsewhere, or something it depends on was removed.')
@@ -50,15 +53,18 @@ function translate(e: unknown): AppError | null {
 
 @Catch()
 export class ErrorFilter implements ExceptionFilter {
+  /** `failed` tells the platform owner. */
+  constructor(private problems: { failed(req: AppRequest, error: unknown): void }) {}
   catch(error: unknown, host: ArgumentsHost) {
     const req = host.switchToHttp().getRequest<AppRequest>()
     const res = host.switchToHttp().getResponse<Response>()
     const known = translate(error)
     // Log the route pattern, never the body: bodies hold personal details.
     if (!known) console.error(JSON.stringify({ requestId: req.requestId, route: `${req.method} ${req.path}`, error: String((error as Error)?.stack ?? error) }))
+    if (!known || known.status >= 500) this.problems.failed(req, error)
     res.status(known?.status ?? 500).json({
       code: known?.code ?? 'SERVER_ERROR',
-      message: known?.message ?? 'Something went wrong on our side. Nothing was saved.',
+      message: known?.message ?? 'Something went wrong on our side. Nothing was saved. It is recorded for us, so you do not need to report it. Try again in a minute.',
       fields: known?.fields,
       requestId: req.requestId,
     })
