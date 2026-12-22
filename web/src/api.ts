@@ -30,7 +30,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 }
 
 export type Level = 'none' | 'own' | 'view' | 'edit'
-export type Area = 'school' | 'staff' | 'batches' | 'students' | 'attendance' | 'staff_attendance' | 'timetable' | 'diary' | 'tests' | 'exams' | 'fees' | 'accounts' | 'holidays' | 'settings' | 'audit'
+export type Area = 'school' | 'staff' | 'batches' | 'students' | 'attendance' | 'staff_attendance' | 'timetable' | 'diary' | 'tests' | 'exams' | 'fees' | 'accounts' | 'transport' | 'holidays' | 'settings' | 'audit'
 export type Child = { id: string; name: string; section: string | null }
 export type Me = {
   name: string
@@ -55,6 +55,10 @@ export const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).to
 /** Today in India, whatever the clock on this computer is set to. */
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 export const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10)
+/** The time of day in India, such as 7:32 am. */
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+/** The same for a saved time such as 07:32. */
+export const clockOf = (t: string) => clock(`2000-01-01T${t}:00+05:30`)
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 /** Shows +919876543210 as 98765 43210. */
 export const phoneText = (p: string | null) => p?.replace(/^\+91(\d{5})/, '$1 ') ?? ''

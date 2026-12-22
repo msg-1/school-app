@@ -14,6 +14,7 @@ import { FeesService } from '../fees/fees.service.js'
 import { ExamsService } from '../exams/exams.service.js'
 import { HolidaysRepository } from '../holidays/holidays.js'
 import { Answers, TestsService } from '../learning/tests.js'
+import { TripsService } from '../transport/trips.js'
 import { StudentsRepository } from '../students/students.repository.js'
 import { StudentsService } from '../students/students.service.js'
 import { TimetableRepository, TimetableService } from '../timetable/timetable.js'
@@ -40,6 +41,7 @@ export class ParentsService {
     private feesRepo: FeesRepository,
     private testsService: TestsService,
     private exams: ExamsService,
+    private trips: TripsService,
   ) {}
 
   private forChild<T>(ctx: ParentCtx, id: string, module: string | null, work: (q: Tx, child: Row) => Promise<T>) {
@@ -133,6 +135,9 @@ export class ParentsService {
   reports(ctx: ParentCtx, id: string) {
     return this.forChild(ctx, id, 'exams', (q) => this.exams.published(q, id))
   }
+  bus(ctx: ParentCtx, id: string) {
+    return this.forChild(ctx, id, 'transport', async (q) => ({ bus: await this.trips.forStudent(q, id) }))
+  }
   holidayList(ctx: ParentCtx) {
     return this.db.tx(ctx, async (q) => (await this.holidays.list(q)).map(({ added_by: _, ...h }) => h))
   }
@@ -192,6 +197,10 @@ export class ParentsController {
   @Get(':child/reports') @ParentOnly()
   reports(@Who() ctx: ParentCtx, @Param('child') child: string) {
     return this.service.reports(ctx, child)
+  }
+  @Get(':child/bus') @ParentOnly()
+  bus(@Who() ctx: ParentCtx, @Param('child') child: string) {
+    return this.service.bus(ctx, child)
   }
   @Get(':child/details') @ParentOnly()
   details(@Who() ctx: ParentCtx, @Param('child') child: string) {

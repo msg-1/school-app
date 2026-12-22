@@ -38,8 +38,8 @@ export class FeesService {
     if (!ctx.roles.includes('admin') && Date.parse(today) - Date.parse(on) > late * 86_400_000)
       throw new AppError(400, 'INVALID_INPUT', `Only an admin can enter money from more than ${late} days ago.`, { paidOn: 'This is too long ago.' })
   }
-  async syncStudents(q: Tx, ids: string[]) {
-    await this.repo.sync(q, ids, (await this.settings.values(q)).joinMidYear === 'all')
+  async syncStudents(q: Tx, ids: string[], busFrom: string | null = null) {
+    await this.repo.sync(q, ids, await this.settings.values(q), busFrom)
   }
 
   sections(ctx: SchoolCtx) {

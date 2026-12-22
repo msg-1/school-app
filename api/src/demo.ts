@@ -63,7 +63,7 @@ async function demo() {
   await must(admin('POST', '/structure/templates', { keys: ['pre-primary', 'primary', 'middle', 'secondary'] }))
   const people: [string, string, string, string[]][] = [
     ['Farida', 'Sheikh', 'M.A., B.Ed.', ['teacher']], ['Joseph', 'Pinto', 'M.Sc., B.Ed.', ['teacher']], ['Kavya', 'Iyer', 'B.A., B.Ed.', ['teacher']],
-    ['Harpreet', 'Gill', 'M.Com.', ['accountant']], ['Naveen', 'Das', '', ['transport_manager']], ['Ismail', 'Baig', '', ['driver']],
+    ['Harpreet', 'Gill', 'M.Com.', ['accountant']], ['Naveen', 'Das', '', ['transport_manager']], ['Ismail', 'Baig', '', ['driver']], ['Sunita', 'Pal', '', ['attendant']],
   ]
   const ids: string[] = []
   for (const [i, [firstName, lastName, qualification, roles]] of people.entries()) {
@@ -147,6 +147,19 @@ async function demo() {
   const { rows: pupils } = await must(admin('GET', `/reports?batch=${one.id}&exam=${exam.id}`))
   await must(admin('PUT', '/reports/remark', { batchId: one.id, examId: exam.id, studentId: pupils[0].id, remark: 'Cheerful and curious. Reads well aloud.' }))
   await must(admin('POST', '/reports/publish', { batchId: one.id, examId: exam.id }))
+  // Two buses. The first section rides on the first route.
+  const bus = async (name: string, plate: string, capacity: number, driverId: string | null, attendantId: string | null) => (await must(admin('POST', '/transport/vehicles', { name, plate, capacity, driverId, attendantId }))).id
+  const routes: [string, string, [string, number, number][]][] = [
+    ['Lake side', await bus('Bus 1', 'TS09 DM 0001', 24, ids[5]!, ids[6]!), [['Lake Road', 1400, 850], ['Garden Street', 1300, 800], ['Old Market', 1100, 700], ['Clock Tower', 900, 600]]],
+    ['Hill side', await bus('Bus 2', 'TS09 DM 0002', 12, null, null), [['Hill Top', 1600, 950], ['Water Tank', 1400, 850], ['Temple Corner', 1000, 650]]],
+  ]
+  for (const [i, [name, vehicleId, stops]] of routes.entries()) {
+    const r = await must(admin('POST', '/transport/routes', { name, vehicleId }))
+    const at: string[] = []
+    for (const [stop, both, one] of stops) at.push((await must(admin('POST', `/transport/routes/${r.id}/stops`, { name: stop, monthlyPaise: both * 100, oneWayPaise: one * 100 }))).id)
+    const { rows } = await must(admin('GET', `/students?batch=${tt.batches[i].id}`))
+    for (const [j, x] of rows.slice(0, 6).entries()) await must(admin('PUT', `/transport/students/${x.id}`, { stopId: at[(j + 1) % at.length], mode: ['both', 'both', 'pickup', 'both', 'drop'][j % 5], from: day(20) }))
+  }
   await must(admin('POST', '/diary', { body: 'The annual sports day is on 23 January. Parents are welcome from 9 am.' }))
   await must(admin('POST', '/diary', { batchId: tt.batches[0].id, body: 'Please send a water bottle and a cap every day this week.' }))
   const parent = await login(base, '8000010001', DEMO_PASSWORD)
@@ -155,7 +168,7 @@ async function demo() {
   await must(parent('POST', `/my/${me.children[0].id}/leave`, { from: day(-1), to: day(-2), reason: 'Family function' }))
   await must(parent('POST', `/my/${me.children[0].id}/details`, { values: { motherName: 'Leena Rao', address: '4 Garden Street, Hyderabad' } }))
   await app.close()
-  console.log(`Demo school is ready. Every login uses the password ${DEMO_PASSWORD}:\n  owner@demo.test (platform owner), admin@demo.test, farida@demo.test (teacher), harpreet@demo.test (accountant), 80000 10001 (parent)`)
+  console.log(`Demo school is ready. Every login uses the password ${DEMO_PASSWORD}:\n  owner@demo.test (platform owner), admin@demo.test, farida@demo.test (teacher), harpreet@demo.test (accountant), naveen@demo.test (transport manager), ismail@demo.test (driver), 80000 10001 (parent)`)
 }
 
 if (process.argv[1]?.endsWith('demo.js')) await demo()

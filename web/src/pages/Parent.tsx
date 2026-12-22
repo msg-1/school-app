@@ -31,6 +31,7 @@ export function ParentHome() {
             {uses('diary') && <Link className="button" to={`/my/diary?child=${c.id}`}>Diary</Link>}
             {uses('tests') && <Link className="button" to={`/my/tests?child=${c.id}`}>Tests</Link>}
             {uses('fees') && <Link className="button" to={`/my/fees?child=${c.id}`}>Fees</Link>}
+            {uses('transport') && <Link className="button" to={`/my/bus?child=${c.id}`}>Bus</Link>}
             {uses('timetable') && <Link className="button" to={`/my/timetable?child=${c.id}`}>Timetable</Link>}
           </p>
         </section>

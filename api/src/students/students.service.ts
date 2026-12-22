@@ -49,9 +49,9 @@ export class StudentsService {
     private fees: FeesRepository,
   ) {}
 
-  /** Charges the fees of the section the students are now in. */
+  /** Charges the fees of the section the students are now in, and their bus. */
   private async charge(q: Tx, ids: string[]) {
-    await this.fees.sync(q, ids, (await this.settings.values(q)).joinMidYear === 'all')
+    await this.fees.sync(q, ids, await this.settings.values(q))
   }
 
   private ownOnly = (ctx: SchoolCtx) => (ctx.access.students === 'own' ? ctx.staffId : null)
@@ -201,6 +201,7 @@ export class StudentsService {
       if (due > 0 && ctx.modules?.includes('fees') !== false && (await this.settings.values(q)).exitNeedsFees === 'yes')
         throw new AppError(409, 'DUES_LEFT', `${rupees(due)} is still to be paid. Collect or waive it first.`)
       await this.repo.endEnrolments(q, id, on)
+      await this.repo.endRide(q, id, on)
       await this.repo.setExit(q, id, on, tcNo, reason)
       await this.repo.removeLinks(q, id)
       await audit(q, ctx, 'recorded the exit of', 'student', id, { name: s.name, section: s.section }, { left: on, tcNo, reason })

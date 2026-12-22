@@ -24,6 +24,8 @@ export const AREAS = {
   exams: { label: 'Exams, marks and report cards', module: 'exams', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
   fees: { label: 'Fee structures and payments', module: 'fees', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit', accountant: 'edit' } },
   accounts: { label: 'Accounts, expenses and salaries', module: 'fees', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit', accountant: 'edit' } },
+  // "own" is the bus someone drives or looks after today.
+  transport: { label: 'Buses and trips', module: 'transport', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', transport_manager: 'edit', driver: 'own', attendant: 'own' } },
   holidays: {
     label: 'Holidays',
     allowed: ['none', 'view', 'edit'],
