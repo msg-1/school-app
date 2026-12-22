@@ -11,7 +11,7 @@ const MEMBER = `(e.to_date is null or e.to_date = y.ends_on)`
 export class ExamsRepository {
   exams(q: Tx, staffId: string | null) {
     return q.rows(
-      `select x.id, x.name, x.weight, x.year_id, y.name as year, y.status, (select count(distinct p.batch_id)::int from exam_papers p where p.exam_id = x.id) as sections,
+      `select x.id, x.name, x.weight, x.year_id, y.name as year, y.status, array(select distinct p.batch_id from exam_papers p where p.exam_id = x.id) as batches,
          (select count(*)::int from exam_papers p where p.exam_id = x.id) as papers
        from exams x join academic_years y on y.id = x.year_id
        where $1::uuid is null or exists (select 1 from exam_papers p join batches b on b.id = p.batch_id left join batch_subjects s on s.batch_id = p.batch_id and s.subject_id = p.subject_id

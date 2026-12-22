@@ -9,7 +9,7 @@ import { ChargeList } from './StudentFees'
 import { Details } from './StudentForm'
 import { Week } from './Timetable'
 
-function useChild() {
+export function useChild() {
   const { me } = useMe()
   const [params, setParams] = useSearchParams()
   const child = me.children.find((c) => c.id === params.get('child')) ?? me.children[0]!
@@ -29,6 +29,7 @@ export function ParentHome() {
           <p className="actions">
             {uses('attendance') && <Link className="button" to={`/my/attendance?child=${c.id}`}>Attendance and leave</Link>}
             {uses('diary') && <Link className="button" to={`/my/diary?child=${c.id}`}>Diary</Link>}
+            {uses('tests') && <Link className="button" to={`/my/tests?child=${c.id}`}>Tests</Link>}
             {uses('fees') && <Link className="button" to={`/my/fees?child=${c.id}`}>Fees</Link>}
             {uses('timetable') && <Link className="button" to={`/my/timetable?child=${c.id}`}>Timetable</Link>}
           </p>
