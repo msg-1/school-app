@@ -45,12 +45,14 @@ import { StaffService } from './staff/staff.service.js'
 import { StudentsController, UpdateLinkController } from './students/students.controller.js'
 import { StudentsRepository } from './students/students.repository.js'
 import { StudentsService } from './students/students.service.js'
+import { TransportController, TransportRepository, TransportService } from './transport/transport.js'
+import { TripsController, TripsRepository, TripsService } from './transport/trips.js'
 import { TimetableController, TimetableRepository, TimetableService } from './timetable/timetable.js'
 
 export const CONTROLLERS = [
   AuthController, PlatformController, SettingsController, AcademicsController, StaffController, HolidaysController, AuditController,
   StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
-  FeesController, AccountsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController,
+  FeesController, AccountsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController, TransportController, TripsController,
 ]
 
 @Module({
@@ -62,7 +64,7 @@ export const CONTROLLERS = [
     StudentsService, StudentsRepository, AttendanceService, AttendanceRepository, TimetableService, TimetableRepository,
     DiaryService, DiaryRepository, NotificationsService, ParentsService,
     FeesService, FeesRepository, AccountsService, AccountsRepository, PromotionService, PromotionRepository,
-    SyllabusService, SyllabusRepository, TestsService, TestsRepository, ExamsService, ExamsRepository,
+    SyllabusService, SyllabusRepository, TestsService, TestsRepository, ExamsService, ExamsRepository, TransportService, TransportRepository, TripsService, TripsRepository,
   ],
 })
 export class AppModule {}

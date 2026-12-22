@@ -83,6 +83,11 @@ export class StudentsRepository {
     await q.rows('delete from enrolments where student_id = $1 and from_date > $2', [studentId, lastDay])
     await q.rows('update enrolments set to_date = $2 where student_id = $1 and (to_date is null or to_date > $2)', [studentId, lastDay])
   }
+  /** Someone who leaves stops using the bus too. */
+  async endRide(q: Tx, studentId: string, lastDay: string) {
+    await q.rows('delete from riders where student_id = $1 and from_date > $2', [studentId, lastDay])
+    await q.rows('update riders set to_date = $2 where student_id = $1 and (to_date is null or to_date > $2)', [studentId, lastDay])
+  }
   /** Ends the open enrolment the day before, or on the day itself when leaving the school. */
   closeEnrolment(q: Tx, studentId: string, lastDay: string) {
     return q.rows('update enrolments set to_date = $2 where student_id = $1 and to_date is null', [studentId, lastDay])

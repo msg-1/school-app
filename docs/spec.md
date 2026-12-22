@@ -133,7 +133,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - An item never receives more than its due amount, so tuition money cannot settle an exam fee.
 - Payments, waivers and expenses are never edited or deleted. A mistake is corrected with a linked reversal.
 - Discounts cannot exceed the maximum percentage in the school’s settings.
-- Bus fee = the stop’s fee × the months from the start month to the end of the academic year. Pickup-only and drop-only use the one-way fee.
+- Bus fee = the stop’s fee × the months from the start month to the end of the academic year. Pickup-only and drop-only use the one-way fee. Each month is its own due, so it is paid, discounted and reported like any other fee.
+- When a stop changes during a month, that month keeps the earlier stop’s fee. A new fee for a stop applies from the current month, and paid months never change.
 - A waiver reduces the due amount but does not change the cash balance.
 - Saving the same payment twice, such as after a slow connection, records it once.
 
@@ -158,6 +159,9 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Evening order is the morning order reversed.
 - An override ends by itself after its date.
 - Tracking works while the driver keeps the page open and the phone unlocked.
+- Only the next two stops can be marked by the phone, so a bus passing near a later stop does not jump ahead. A stop that was missed shows as passed.
+- The transport manager sets up routes and watches trips. Only the bus’s own crew, or an admin, can run one.
+- A driver or attendant cannot be switched off while they are on a bus.
 
 ## Admin settings
 
@@ -230,7 +234,7 @@ Every table except schools, users and sessions carries a school ID, and the data
 | Timetable and diary | periods, timetable\_slots, diary\_messages, notifications |
 | Money | fee\_items, fee\_instalments, fee\_item\_students, student\_fees, payments, payment\_allocations, fee\_reductions (discounts and waivers), expenses (and salaries). Reversals are marked on the entry itself |
 | Learning | chapters, questions, tests, test\_questions, submissions, exams, exam\_marks, report\_cards |
-| Transport | vehicles, routes, stops, student\_stops, overrides, trips, trip\_stop\_events, missed\_students |
+| Transport | vehicles, routes, stops, riders (student, stop, from, to), route\_days (one-day changes), trips, trip\_stops, trip\_missed. Each month of bus use is a row in student\_fees |
 | Records | audit\_log, files, import\_jobs, settings, role\_permissions, custom\_fields, custom\_field\_values, message\_templates |
 
 - Money is stored as whole paise, never as decimals.
@@ -268,7 +272,7 @@ Version 1 is a modular monolith: one server app whose modules can later move out
 **Follow-up work and live updates**
 
 - Receipt and alert jobs are queued in the same database save as the payment, so a crash cannot lose them.
-- The driver’s phone sends its position about every 10 seconds, and parents’ screens refresh at the same pace. No separate live server is needed at first.
+- The driver’s phone sends its position about every 10 seconds. The server compares it with the next stops and does not save it. Parents’ screens refresh at the same pace. No separate live server is needed at first.
 
 ## Low-level design
 
@@ -298,7 +302,7 @@ Every module uses the same five kinds of class, so a fault is looked for in the 
 | Attendance | `POST /batches/:id/attendance`, `GET /attendance/summary`, `POST /leave-notices` |
 | Money | `GET /students/:id/fees`, `POST /payments`, `POST /payments/:id/reverse`, `POST /expenses`, `GET /accounts/:month` |
 | Tests | `POST /tests`, `POST /tests/:id/submissions`, `GET /tests/:id/results` |
-| Transport | `POST /trips`, `POST /trips/:id/position`, `POST /trips/:id/end`, `GET /my-bus` |
+| Transport | `POST /trips`, `POST /trips/:id/position`, `POST /trips/:id/stops/:stopId`, `POST /trips/:id/end`, `GET /trips`, `GET /my/:child/bus`, `GET /transport`, `PUT /transport/students/:id` |
 
 ## Security and privacy
 
@@ -309,7 +313,7 @@ The app holds children’s records, so these rules apply to every feature from s
 - Login uses secure cookies that page scripts cannot read.
 - All input is validated on the server, and file uploads are limited by type and size.
 - Parent update links are random, expire after 48 hours, and show only the fields that need filling.
-- A bus’s live position is visible only to that route’s parents and staff, and only during a trip.
+- A bus’s live position is never saved or shown. Parents of that route see which stops it has reached, and only during a trip.
 - Caste and religion are optional and visible only to admins and the child’s own parents.
 - Backups run daily, are encrypted, and are restored as a test before launch.
 - Passwords and keys stay out of the repository, and logs contain no personal details.
