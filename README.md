@@ -32,7 +32,7 @@ While changing screens, keep `npm start` running and use `npm run dev -w web` in
 ## The website and its guides
 `site/` makes plain HTML files in `site/dist`. The app shows them at `/site/`, and they can also stand on any web host: build them with `APP_URL=https://app.example.com npm run build -w site`. The product’s name is in `site/config.mjs`. So are the phone number, email and address that visitors see: **they are placeholders until you change them**, and the build says so.
 
-Contact us and Book a live demo are for visitors. People who are logged in to the app do not see them. What visitors send is saved in this app's database, and the platform owner reads it under Enquiries. No email is sent. These two forms work only when the website is on the same address as the app, at `/site/`. The days and times for a demo are in `DEMO` in `api/src/enquiries/enquiries.ts`.
+Contact us and Book a live demo are for visitors. On the guide pages, people who are logged in to the app do not see them. What visitors send is saved in this app's database, and the platform owner reads it under Enquiries. No email is sent. These two forms work only when the website is on the same address as the app, at `/site/`. The days and times for a demo are in `DEMO` in `api/src/enquiries/enquiries.ts`.
 
 - `topics.mjs`: which topics each guide has, and what each number points at.
 - `text/en.mjs`, `te.mjs`, `hi.mjs`: the words. All three must say the same things; the test checks it.

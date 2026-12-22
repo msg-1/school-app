@@ -103,7 +103,7 @@ const PARENT: Item[] = [
   { to: '/my/details', label: 'Admission details', does: '', show: () => true, page: ChildDetails },
 ]
 
-/** Tells the public website, which shares this address, that this person already uses the app. It then hides Contact and Book a live demo. */
+/** Tells the public website, which shares this address, that this person already uses the app. Its guides then hide Contact us and Book a live demo. */
 const member = (yes: boolean) => { try { yes ? localStorage.setItem('member', 'yes') : localStorage.removeItem('member') } catch { /* storage is off */ } }
 
 export function App() {

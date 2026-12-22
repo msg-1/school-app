@@ -69,7 +69,7 @@ const roles = (x, own) => `<ul class="cards roles">${Object.entries(GUIDES).map(
 
 const buttons = (x, own, more = '') => `<p class="buttons"><a class="button main public" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><a class="button go" href="${safe(APP_URL)}">${x.ui.app}</a><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a>${more}</p>`
 const head = (d, cls = '') => `<header class="head ${cls}">${d.pill ? `<span class="pill">${d.pill}</span>` : ''}<h2>${d.h}</h2>${d.p ? `<p class="lead">${d.p}</p>` : ''}</header>`
-/** Stays at the bottom of the window until the end of the page. People who already use the app do not see it. */
+/** Stays at the bottom of the window until the end of the page. On the guides, people who use the app do not see it. */
 const invite = (x, own) => `<aside class="invite public" aria-label="${x.ui.book}"><div class="in"><p><b>${x.invite.h}</b><span>${x.invite.p}</span></p><a class="button main" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><button aria-label="${x.invite.close}" hidden>${icon('X')}</button></div></aside>`
 /** Buttons that show one of several panels. Without JavaScript every panel is shown. */
 const tabs = (names, panels, label) => `<div class="tabs" data-tabs><div role="group" aria-label="${safe(label)}">${names.map((n, i) => `<button aria-pressed="${i === 0}">${n}</button>`).join('')}</div>${panels.map((p) => `<div class="panel">${p}</div>`).join('')}</div>`

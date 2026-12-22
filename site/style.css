@@ -31,7 +31,7 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 [hidden] { display: none !important; }
 button:disabled { opacity: .5; cursor: default; }
 button:hover, .button:hover { background: var(--desk); }
-/* People who already use the app do not see what is meant for visitors. */
+/* On the guides, people who use the app do not see what is meant for visitors. */
 .member .public, .no-invite .invite { display: none !important; }
 .main:is(.button), .member .go { color: #fff; background: var(--main); border-color: var(--main); }
 .main:is(.button):hover, .member .go:hover { filter: brightness(1.08); }
