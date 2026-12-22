@@ -270,7 +270,9 @@ dialog h3 { margin-top: 1.4rem; }
 .explain { padding: 1rem 1.2rem; background: var(--desk); border-radius: 4px; }
 .explain ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .8rem 2rem; counter-reset: step; }
 .explain h3::before { counter-increment: step; content: counter(step) '. '; }
-.explain > p { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid #8391ab; }
+.explain > ol { margin-top: .9rem; }
+.explain .path { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: 1.15rem; }
+.explain > ol + p { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid #8391ab; }
 .structure-bar { margin-block: 1.2rem .8rem; }
 .structure-bar input { flex: 1 1 18rem; max-width: none; }
 .node { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1.1rem; padding: .2rem .6rem; border: 1px solid var(--rule); border-radius: 4px; }
@@ -290,11 +292,15 @@ dialog h3 { margin-top: 1.4rem; }
 .subject-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .4rem 1rem; padding-block: .3rem; }
 .subject-rows label { display: flex; gap: .4rem; cursor: pointer; }
 .subject-rows { padding-bottom: 1rem; }
-.boards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; padding: .6rem .8rem; margin-top: .5rem; border: 1px solid #8391ab; border-radius: 4px; }
-.boards li label { display: flex; gap: .7rem; cursor: pointer; }
+.policy { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
+.tag { padding: .1rem .5rem; color: #fff; background: #566079; border-radius: 3px; }
+ul.explain { display: grid; gap: .3rem; margin-top: .6rem; }
+.boards > h3 { margin: 1.2rem 0 .4rem; }
+.boards > ul:not(.explain) li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; padding: .6rem .8rem; margin-top: .5rem; border: 1px solid #8391ab; border-radius: 4px; }
+.boards > ul:not(.explain) label { display: flex; gap: .7rem; cursor: pointer; }
 .boards small { display: block; }
 .boards { scroll-margin-top: calc(var(--bars) + 1.5rem); }
-.own { margin-top: 1.4rem; padding: 1rem 1.2rem; }
+.boards .own { margin-top: 1.4rem; padding: 1rem 1.2rem; }
 .staff-day { max-width: 70rem; }
 /* One letter in a square for each status. The chosen one is filled with its colour. */
 .letters { display: flex; gap: .4rem; }

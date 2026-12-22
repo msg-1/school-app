@@ -133,7 +133,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ### School setup
 
-- School settings: details, boards and streams, academic years. Year months and maximum discount are in Admin settings
+- School settings: details, preferences (months of the year, highest discount, active policy), boards and streams, academic years. Preferences are the same settings as in Admin settings
 - Academic structure: every board, class, subject and section in one place, with search, expand and collapse, and links to add each
 - Classes and subjects: a class is saved together with its subjects
 - Boards, classes and subjects, with ready-made CBSE sets and custom ones

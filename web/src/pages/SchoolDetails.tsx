@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api, count, day, names } from '../api'
-import { Confirm, Form, Page, Problem, Register, SaveBar, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Form, Page, Problem, Register, SaveBar, Select, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 export function SchoolDetails() {
   const { data, error } = useLoad('/school')
+  const { me } = useMe()
   return (
-    <Page title="School settings" note="Details, boards and school years.">
+    <Page title="School settings" note="Details, preferences, boards and school years.">
       <Problem error={error} />
       {data && <Details school={data} />}
+      {me.access.settings !== 'none' && <Preferences />}
       <Boards />
       <Years />
     </Page>
@@ -23,15 +25,51 @@ function Details({ school }: { school: any }) {
   const { reload } = useMe()
   const text = (k: keyof typeof v, label: string, more = {}) => <Text label={label} value={v[k]} disabled={!can} error={s.fields[k]} onChange={(x) => set({ ...v, [k]: x })} {...more} />
   const inside = <>
-    {text('name', 'School name')}
-    <div className="pair">{text('registrationNo', 'Registration number')}{text('phone', 'Office phone', { type: 'tel', help: 'Drivers and parents call this number.' })}</div>
-    {text('email', 'Office email', { type: 'email' })}
+    <div className="pair">{text('name', 'School name')}{text('registrationNo', 'Registration number')}</div>
+    <div className="pair">{text('phone', 'School phone', { type: 'tel', help: 'Drivers and parents call this number.' })}{text('email', 'School email', { type: 'email' })}</div>
     {text('address', 'Address')}
   </>
   return (
     <section><h2>School details</h2>
       <p className="hint">These appear on receipts and report cards.</p>
       {can ? <Form busy={s.busy} error={s.error} save="Save details" onSubmit={() => s.run(async () => { await api('PUT', '/school', v); toast('Details saved'); await reload() })}>{inside}</Form> : inside}
+    </section>
+  )
+}
+
+/** The rules most schools set first. They are the same settings as in Admin settings, so past changes and undo are there. */
+function Preferences() {
+  const { data, error, reload } = useLoad<any[]>('/settings')
+  const [changes, setChanges] = useState<Record<string, string>>({})
+  const s = useSave()
+  const toast = useToast()
+  const can = useCan('settings')
+  const of = (key: string) => data!.find((x) => x.key === key)
+  const now = (key: string) => changes[key] ?? String(of(key).value)
+  const month = (key: string) => of(key).input.options.find((o: any) => o.value === of(key).value).label
+  // The discount goes first, since it is the only one that can be refused.
+  const changed = data ? ['maxDiscount', 'yearStart', 'yearEnd'].filter((k) => now(k) !== String(of(k).value)) : []
+  const set = (key: string) => (v: string) => setChanges({ ...changes, [key]: v })
+  return (
+    <section><h2>School preferences</h2>
+      <Problem error={error} />
+      {data && <>
+        <p className="hint">Rules for the school year and for discounts.</p>
+        <Form busy={s.busy} error={s.error} save="Save preferences" disabled={!can || !changed.length} onSubmit={() => s.run(async () => {
+          for (const k of changed) await api('PUT', `/settings/${k}`, { value: changes[k] === '' ? null : Number(changes[k]) })
+          toast('Preferences saved')
+          await reload()
+          setChanges({})
+        })}>
+          <h3>Academic year</h3>
+          <div className="pair">{[['yearStart', 'Starts from'], ['yearEnd', 'Ends in']].map(([k, label]) => <Select key={k} label={label!} value={now(k!)} disabled={!can} onChange={set(k!)} options={of(k!).input.options.map((o: any) => ({ value: String(o.value), label: o.label }))} />)}</div>
+          <h3>Fees and discounts</h3>
+          <div className="pair"><Text label="Highest discount allowed (%)" type="number" min={0} max={100} step={1} value={now('maxDiscount')} disabled={!can} help="On each fee. Waivers have no limit." onChange={set('maxDiscount')} /></div>
+          <p className="hint">New months are used when you add the next year. The year that is running keeps its dates.</p>
+          <p className="after policy"><b>Active policy:</b><span className="yes">{month('yearStart')} to {month('yearEnd')}</span><span className="yes">Discounts up to {of('maxDiscount').value}%</span></p>
+        </Form>
+        <p className="after">More rules, past changes and undo are in <Link to="/settings">Admin settings</Link>.</p>
+      </>}
     </section>
   )
 }
@@ -57,12 +95,20 @@ function Boards() {
   const size = (x: any) => `${count(x.classes.length ?? x.classes, 'class', 'classes')}, ${count(x.subjects ?? x.classes.reduce((n: number, k: any) => n + k.subjects.length, 0), 'subject')}`
   const row = (x: any) => (
     <li key={x.id ?? x.key}><label><input type="checkbox" disabled={!can} checked={is(x)} onChange={(e) => setTicks({ ...ticks, [x.id ?? x.key]: e.target.checked })} /><span><b>{names(x)}</b><small>{size(x)}</small></span></label>
-      {x.key ? is(x) && <em className="mark">Added when you save</em> : is(x) ? <span className="yes">{x.template_key ? 'Added' : 'Your own'}</span> : <em className="mark">Stops after {x.last_year ?? year ?? 'this year'}</em>}</li>
+      {x.key ? is(x) && <em className="mark">Added when you save</em> : is(x) ? <span className={x.template_key ? 'yes' : 'tag'}>{x.template_key ? 'Added' : 'Your own'}</span> : <em className="mark">Stops after {x.last_year ?? year ?? 'this year'}</em>}</li>
   )
   return (
     <section id="boards" ref={box} className="boards"><h2>Boards and streams</h2>
       <Problem error={error} />
-      <p className="hint">Tick what your school runs. Each ready-made one comes with its classes and usual subjects, which you can change in <Link to="/classes">Classes and subjects</Link>. If you untick one, its sections go on until the end of this year, and no new ones can be made after that.</p>
+      <p className="hint">The parts of your school, such as Primary, State Board or Science.</p>
+      <ul className="explain">
+        <li><b>Ready-made:</b> tick one and save. Its classes and usual subjects are set up for you.</li>
+        <li><b>Your own:</b> add it below the list, then add its classes and subjects. You can rename any board in <Link to="/structure">Academic structure</Link>.</li>
+        <li><b>Stopping:</b> untick one and save. Its sections go on until the end of this year. No sections can be made under it for later years.</li>
+      </ul>
+      <p className="notice"><b>Next step:</b> check the classes and subjects of each board in <Link to="/classes">Classes and subjects</Link>.</p>
+      <h3>Boards you can run (CBSE)</h3>
+      <p className="policy"><span><span className="yes">Added</span> Runs in your school</span><span><em className="mark">Stops</em> No new sections from next year</span><span><span className="tag">Your own</span> You manage its classes and subjects</span></p>
       <ul>{data?.courses.map(row)}{data?.templates.map(row)}</ul>
       <Problem error={s.error} />
       {can && courses.length + ready.length > 0 && <SaveBar changes={courses.length + ready.length} busy={s.busy} onCancel={() => setTicks({})} onSave={() => s.run(async () => {
@@ -94,7 +140,6 @@ function Years() {
   return (
     <section>
       <h2>Academic years</h2>
-      <p className="hint">The months of the year and the highest discount are in <Link to="/settings">Admin settings</Link>.</p>
       <Problem error={s.error} />
       <Register rows={data} error={error} empty={<p>No academic year yet.</p>}>
         {(y) => <>

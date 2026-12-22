@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, ChevronRight, CirclePlus, Pencil, Plus } from 'lucide-react'
+import { ArrowRight, BookOpen, ChevronDown, ChevronRight, CirclePlus, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, count, names } from '../api'
@@ -21,19 +21,21 @@ export function Structure() {
   const isOpen = (id: string) => !!words || !closed.has(id)
   const opener = (id: string, label: React.ReactNode) => <button className="opener" aria-expanded={isOpen(id)} onClick={() => toggle(id)}>{isOpen(id) ? <ChevronDown /> : <ChevronRight />}{label}</button>
   return (
-    <Page title="Academic structure" note="Board or stream, then class, then section." action={(can || makes) && <div className="actions">
+    <Page title="Academic structure" note="Your whole school in one place." action={(can || makes) && <div className="actions">
       {can && <Link className="button" to="/school#boards"><CirclePlus />Add board or stream</Link>}
       {can && <Link className="button" to="/classes/new"><BookOpen />Add class</Link>}
       {makes && <Link className="button main" to="/sections/new"><Plus />Add section</Link>}
     </div>}>
       <Problem error={s.error ?? batches.error} />
       <div className="explain">
+        <p className="path"><b>Board / stream</b><ArrowRight aria-label="then" /><b>Class / grade</b><ArrowRight aria-label="then" /><b>Section / batch</b></p>
+        <p>Choose Edit subjects on a class to change what it studies. Add a section to start attendance and fees.</p>
         <ol>
-          <li><h3>Board or stream</h3><p>A part of the school, such as <b>Primary</b>, <b>State Board</b> or <b>Science</b>. You set it up once.</p></li>
-          <li><h3>Class or grade</h3><p>Belongs to a board, such as <b>Class 10</b>. It holds the <b>subjects</b>, so you do not enter them again each year.</p></li>
-          <li><h3>Section</h3><p>Belongs to a class for one year, such as <b>Class 10 A, 2026-27</b>. It has the <b>students, teachers, attendance and fees</b>.</p></li>
+          <li><h3>Board / stream (course)</h3><p>A part of the school, such as <b>CBSE</b>, <b>State Board</b> or <b>Primary</b>. You set it up once.</p></li>
+          <li><h3>Class / grade (standard)</h3><p>Belongs to a board, such as <b>Class 10</b> in Secondary. It holds the <b>subjects</b>, so you do not enter them again each year.</p></li>
+          <li><h3>Section / batch</h3><p>Belongs to a class for one year, such as <b>Class 10 A, 2026-27</b>. It has the <b>students, teachers, attendance and fees</b>.</p></li>
         </ol>
-        <p><b>How they link:</b> a board has many classes, and a class can have many sections. A new section gets the subjects of its class by itself. At the end of the year, students move from one section to the next.</p>
+        <p><b>How they link:</b> a board has many classes, and a class can have many sections, such as A, B or next year’s. A new section gets the subjects of its class by itself. At the end of the year, students move from one section to the next.</p>
       </div>
       <div className="filters structure-bar">
         <input type="search" aria-label="Find a board, class, section or subject" placeholder="Find a board, class, section or subject" value={find} onChange={(e) => setFind(e.target.value)} />
