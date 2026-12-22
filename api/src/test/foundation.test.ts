@@ -23,7 +23,7 @@ describe('schools are kept apart', () => {
   })
   test('the app login cannot see rows without naming a school, and only sees that school', async () => {
     const { rows: tables } = await w.db.query(`select table_name as t from information_schema.columns where column_name = 'school_id' and table_schema = 'public'`)
-    assert.ok(tables.length >= 27)
+    assert.ok(tables.length >= 35)
     for (const { t } of tables) {
       await w.appDb.query(`select set_config('app.school_id', '', false)`)
       assert.equal((await w.appDb.query(`select 1 from ${t}`)).rowCount, 0, `${t} is readable with no school`)
@@ -61,6 +61,7 @@ describe('roles', () => {
   const admin = ['admin']
   const sections = ['admin', 'teacher', 'accountant']
   const teaching = ['admin', 'teacher']
+  const money = ['admin', 'accountant']
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'GET /auth/me': 'open',
     'GET /platform/schools': [], 'POST /platform/schools': [],
@@ -85,6 +86,11 @@ describe('roles', () => {
     'GET /timetable': teaching, 'PUT /timetable/periods': admin, 'PUT /timetable/days': admin,
     'GET /diary': teaching, 'GET /diary/thread': teaching, 'POST /diary': teaching,
     'GET /notifications': 'open', 'POST /notifications/read': 'open',
+    'GET /fees/sections': money, 'GET /fees/items': money, 'POST /fees/items': money, 'POST /fees/copy': money, 'PUT /fees/items/:id': money, 'DELETE /fees/items/:id': money,
+    'GET /fees/dues': money, 'GET /fees/dues/export': money, 'POST /fees/remind': money, 'GET /fees/students/:id': money, 'PUT /fees/students/:id/items/:itemId': money,
+    'POST /fees/students/:id/reductions': money, 'POST /fees/reductions/:id/reverse': money, 'POST /payments': money, 'GET /payments/:id': money, 'POST /payments/:id/reverse': money,
+    'GET /accounts': money, 'GET /accounts/export': money, 'GET /accounts/salaries': money, 'POST /accounts/expenses': money, 'POST /accounts/salaries': money, 'POST /accounts/expenses/:id/reverse': money,
+    'GET /promotion/:id': admin, 'POST /promotion/:id': admin, 'GET /my/:child/fees': [], 'GET /my/:child/receipts/:id': [],
     'GET /my/holidays': [], 'GET /my/:child/attendance': [], 'POST /my/:child/leave': [], 'POST /my/:child/leave/:leaveId/cancel': [],
     'GET /my/:child/timetable': [], 'GET /my/:child/diary': [], 'POST /my/:child/diary': [], 'GET /my/:child/details': [], 'POST /my/:child/details': [],
   }
