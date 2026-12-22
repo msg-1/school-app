@@ -1,0 +1,71 @@
+import { Injectable } from '@nestjs/common'
+import type { Ctx } from '../common/context.js'
+import { Db } from '../common/db.js'
+import { AppError } from '../common/errors.js'
+import { checkPassword, hashPassword } from '../common/passwords.js'
+import { hashToken, newToken } from '../common/session.js'
+import { toPhone } from '../common/validate.js'
+import { SettingsService } from '../settings/settings.service.js'
+import { AuthRepository } from './auth.repository.js'
+
+@Injectable()
+export class AuthService {
+  constructor(private db: Db, private repo: AuthRepository, private settings: SettingsService) {}
+
+  /** Returns the session token to put in the cookie. */
+  async login(typed: string, password: string) {
+    const identifier = toPhone(typed) ?? typed.toLowerCase()
+    // shortcut: slows guesses per login name only, add a per-address limit at the proxy before public launch.
+    const locked = await this.db.tx(null, (q) => this.repo.countAttempt(q, identifier))
+    if (locked) throw new AppError(429, 'TOO_MANY_TRIES', 'Too many wrong passwords. Wait a few minutes, then try again.')
+    const user = await this.db.tx(null, (q) => this.repo.findLogin(q, identifier))
+    if (!(await checkPassword(user?.password_hash, password)) || !user)
+      throw new AppError(401, 'WRONG_LOGIN', 'The phone, email or password is wrong.')
+    const token = newToken()
+    await this.db.tx(null, async (q) => {
+      await this.repo.clearAttempts(q, identifier)
+      const schools = await this.repo.schools(q, user.id)
+      // With several schools, the person picks one after logging in.
+      await this.repo.createSession(q, hashToken(token), user.id, schools.length === 1 ? schools[0]!.id : null)
+    })
+    return token
+  }
+
+  logout(ctx: Ctx) {
+    return this.db.tx(null, (q) => this.repo.endSession(q, ctx.tokenHash))
+  }
+
+  async changePassword(ctx: Ctx, current: string, next: string) {
+    const stored = await this.db.tx(null, (q) => this.repo.passwordHash(q, ctx.userId))
+    if (!(await checkPassword(stored?.password_hash, current)))
+      throw new AppError(400, 'WRONG_PASSWORD', 'Your current password is wrong.', { current: 'This is not your current password.' })
+    if (current === next)
+      throw new AppError(400, 'SAME_PASSWORD', 'Choose a password you are not using now.', { next: 'Choose a different password.' })
+    const hash = await hashPassword(next)
+    await this.db.tx(null, (q) => this.repo.setPassword(q, ctx.userId, hash, false, ctx.tokenHash))
+  }
+
+  async chooseSchool(ctx: Ctx, schoolId: string) {
+    await this.db.tx(null, async (q) => {
+      const mine = await this.repo.schools(q, ctx.userId)
+      if (!mine.some((s) => s.id === schoolId)) throw new AppError(403, 'NOT_ALLOWED', 'You do not work at this school.')
+      await this.repo.useSchool(q, ctx.tokenHash, schoolId)
+    })
+  }
+
+  /** Everything the screens need to draw the right menu. The server still checks each request. */
+  me(ctx: Ctx) {
+    return this.db.tx(ctx, async (q) => {
+      const p = await this.repo.person(q, ctx.userId)
+      return {
+        name: p?.first_name ? `${p.first_name} ${p.last_name}`.trim() : (p?.email ?? p?.phone),
+        mustChangePassword: ctx.mustChangePassword,
+        isPlatformOwner: ctx.isPlatformOwner,
+        roles: ctx.roles,
+        access: ctx.access,
+        school: ctx.schoolId ? { id: ctx.schoolId, name: p?.school_name, ...(await this.settings.look(q)) } : null,
+        schools: await this.repo.schools(q, ctx.userId),
+      }
+    })
+  }
+}
