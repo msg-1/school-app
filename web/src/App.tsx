@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Banknote, Bell, BookOpen, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, GraduationCap, HandCoins, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, ReceiptIndianRupee, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
+import { ArrowRightLeft, Award, Banknote, Bell, BookMarked, BookOpen, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, FilePenLine, GraduationCap, HandCoins, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, ReceiptIndianRupee, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { api, ApiError, type Area, type Me, ROLE_NAMES } from './api'
@@ -10,17 +10,21 @@ import { Attendance } from './pages/Attendance'
 import { AttendanceSummary } from './pages/AttendanceSummary'
 import { Audit } from './pages/Audit'
 import { ChangePassword, ChooseSchool, Login } from './pages/Login'
+import { ChildReports, ChildTest, ChildTests } from './pages/ChildLearning'
 import { Classes } from './pages/Classes'
 import { Diary } from './pages/Diary'
+import { Exam, Exams } from './pages/Exams'
 import { Fees, SectionFees } from './pages/Fees'
 import { FeesDue } from './pages/FeesDue'
 import { Guide } from './pages/Guide'
 import { Holidays } from './pages/Holidays'
 import { Home } from './pages/Home'
+import { Marks } from './pages/Marks'
 import { ChildAttendance, ChildDetails, ChildDiary, ChildFees, ChildHolidays, ChildTimetable, ParentHome } from './pages/Parent'
 import { Platform } from './pages/Platform'
 import { Promote } from './pages/Promote'
 import { Receipt } from './pages/Receipt'
+import { PrintReports, Reports, StudentReports } from './pages/Reports'
 import { SchoolDetails } from './pages/SchoolDetails'
 import { Sections } from './pages/Sections'
 import { SettingsPage } from './pages/Settings'
@@ -30,6 +34,8 @@ import { Structure } from './pages/Structure'
 import { Student } from './pages/Student'
 import { StudentFees } from './pages/StudentFees'
 import { Students } from './pages/Students'
+import { SubjectSyllabus, Syllabus } from './pages/Syllabus'
+import { NewTest, TestResults, Tests } from './pages/Tests'
 import { Timetable } from './pages/Timetable'
 import { UpdateLink } from './pages/UpdateLink'
 import { MeContext, Problem, ToastArea, useMe } from './ui'
@@ -49,6 +55,8 @@ const GROUPS: { label: string; items: Item[] }[] = [
     { to: '/admissions', label: 'Admissions', icon: UserPlus, show: (me) => ['own', 'edit'].includes(me.access.students), page: Admissions },
     { to: '/attendance', label: 'Attendance', icon: CalendarCheck, show: can('attendance'), page: Attendance },
     { to: '/attendance-summary', label: 'Attendance summary', icon: ScrollText, show: can('attendance'), page: AttendanceSummary },
+    { to: '/tests', label: 'Tests', icon: FilePenLine, show: can('tests'), page: Tests },
+    { to: '/exams', label: 'Exams and report cards', icon: Award, show: can('exams'), page: Exams },
     { to: '/diary', label: 'Diary', icon: MessageSquare, show: can('diary'), page: Diary },
     { to: '/timetable', label: 'Timetable', icon: CalendarRange, show: can('timetable'), page: Timetable },
   ] },
@@ -64,6 +72,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   ] },
   { label: 'Setup and academics', items: [
     { to: '/holidays', label: 'Holidays', icon: CalendarDays, show: can('holidays'), page: Holidays },
+    { to: '/syllabus', label: 'Syllabus', icon: BookMarked, show: can('tests'), page: Syllabus },
     { to: '/structure', label: 'Academic structure', icon: Network, show: can('school'), page: Structure },
     { to: '/classes', label: 'Classes and subjects', icon: BookOpen, show: can('school'), page: Classes },
     { to: '/school', label: 'School details', icon: School, show: can('school'), page: SchoolDetails },
@@ -75,6 +84,8 @@ const PARENT: Item[] = [
   { to: '/my', label: 'My children', icon: House, show: () => true, page: ParentHome },
   { to: '/my/attendance', label: 'Attendance and leave', icon: CalendarCheck, show: usesModule('attendance'), page: ChildAttendance },
   { to: '/my/diary', label: 'Diary', icon: MessageSquare, show: usesModule('diary'), page: ChildDiary },
+  { to: '/my/tests', label: 'Tests', icon: FilePenLine, show: usesModule('tests'), page: ChildTests },
+  { to: '/my/reports', label: 'Report cards', icon: Award, show: usesModule('exams'), page: ChildReports },
   { to: '/my/fees', label: 'Fees and receipts', icon: ReceiptIndianRupee, show: usesModule('fees'), page: ChildFees },
   { to: '/my/timetable', label: 'Timetable', icon: CalendarRange, show: usesModule('timetable'), page: ChildTimetable },
   { to: '/my/holidays', label: 'Holidays', icon: CalendarDays, show: () => true, page: ChildHolidays },
@@ -163,6 +174,15 @@ function Shell() {
         <Routes>
           {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.to} element={<m.page />} />)}
           {can('students')(me) && <Route path="/students/:id" element={<Student />} />}
+          {can('tests')(me) && <Route path="/syllabus/:subject" element={<SubjectSyllabus />} />}
+          {can('tests')(me) && <Route path="/tests/new" element={<NewTest />} />}
+          {can('tests')(me) && <Route path="/tests/:id" element={<TestResults />} />}
+          {can('exams')(me) && <Route path="/exams/:id" element={<Exam />} />}
+          {can('exams')(me) && <Route path="/exams/papers/:id" element={<Marks />} />}
+          {can('exams')(me) && <Route path="/reports" element={<Reports />} />}
+          {can('exams')(me) && <Route path="/reports/print" element={<PrintReports />} />}
+          {can('exams')(me) && <Route path="/students/:id/reports" element={<StudentReports />} />}
+          {me.children.length > 0 && <Route path="/my/tests/:id" element={<ChildTest />} />}
           {can('fees')(me) && <Route path="/fees/:batch" element={<SectionFees />} />}
           {can('fees')(me) && <Route path="/students/:id/fees" element={<StudentFees />} />}
           {can('fees')(me) && <Route path="/receipts/:id" element={<Receipt />} />}

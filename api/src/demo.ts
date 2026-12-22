@@ -125,6 +125,28 @@ async function demo() {
   for (const [category, paidTo, amount, back] of [['Electricity', 'State Power', 18450.5, 12], ['Repairs', 'Anwar Electricals', 3200, 6], ['Stationery', 'Modern Book Depot', 7860, 3]] as const) await must(admin('POST', '/accounts/expenses', out(amount, back, { category, paidTo })))
   const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
   for (const p of (await must(admin('GET', `/accounts/salaries?month=${lastMonth}`))).slice(0, 4)) await must(admin('POST', '/accounts/salaries', out(28000, 2, { staffId: p.id, month: lastMonth })))
+  // A question bank and one test for the first section, whose parent has a login.
+  await must(admin('PUT', '/settings/modules', { value: ['attendance', 'timetable', 'diary', 'fees', 'tests', 'exams', 'transport'] }))
+  const one = tt.batches[0]
+  const chapter = await must(admin('POST', `/syllabus/${one.subjects[1].id}/chapters`, { title: 'Counting to 20' }))
+  await must(admin('POST', `/syllabus/chapters/${chapter.id}/questions`, { questions: [
+    { body: 'What comes after 9?', options: ['8', '10', '11', '12'], answer: 1, marks: 1 },
+    { body: 'How many legs does a cow have?', options: ['2', '4', '6'], answer: 1, marks: 1 },
+    { body: 'Which number is the biggest?', options: ['7', '12', '19', '15'], answer: 2, marks: 2 },
+    { body: 'What is 3 + 2?', options: ['4', '5', '6', '7'], answer: 1, marks: 1 },
+  ] }))
+  const bank = (await must(admin('GET', `/syllabus/${one.subjects[1].id}`))).chapters[0].questions.map((x: any) => x.id)
+  await must(admin('POST', '/tests', { subjectId: one.subjects[1].id, batchIds: [one.id], title: 'Numbers quiz', lastDate: day(-5), questionIds: bank }))
+  // Half-yearly marks for everyone. The first section's report cards are published.
+  const exam = await must(admin('POST', '/exams', { name: 'Half-yearly', weight: 40, batchIds: tt.batches.map((b: any) => b.id), theoryMax: 80, internalMax: 20 }))
+  for (const [i, p] of (await must(admin('GET', `/exams/${exam.id}`))).papers.entries()) {
+    const { list } = await must(admin('GET', `/exams/papers/${p.id}`))
+    // A few papers are left open, as they would be in a real school.
+    if (i % 9 !== 8 || p.batch_id === one.id) await must(admin('PUT', `/exams/papers/${p.id}/marks`, { marks: list.map((x: any, j: number) => ({ studentId: x.id, status: (i + j) % 29 === 28 ? 'absent' : 'present', theory: 30 + ((i * 7 + j * 11) % 50), internal: 10 + ((i + j * 3) % 10) })) }))
+  }
+  const { rows: pupils } = await must(admin('GET', `/reports?batch=${one.id}&exam=${exam.id}`))
+  await must(admin('PUT', '/reports/remark', { batchId: one.id, examId: exam.id, studentId: pupils[0].id, remark: 'Cheerful and curious. Reads well aloud.' }))
+  await must(admin('POST', '/reports/publish', { batchId: one.id, examId: exam.id }))
   await must(admin('POST', '/diary', { body: 'The annual sports day is on 23 January. Parents are welcome from 9 am.' }))
   await must(admin('POST', '/diary', { batchId: tt.batches[0].id, body: 'Please send a water bottle and a cap every day this week.' }))
   const parent = await login(base, '8000010001', DEMO_PASSWORD)

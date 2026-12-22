@@ -6,6 +6,7 @@ import { Confirm, Dialog, Facts, Form, Page, Problem, Select, TemporaryPassword,
 import { type FormField, StudentForm } from './StudentForm'
 import { useSections } from './Students'
 
+const canAll = (level: string) => ['view', 'edit'].includes(level)
 type Open = 'section' | 'exit' | 'return' | 'reset' | 'link'
 
 export function Student() {
@@ -43,7 +44,7 @@ export function Student() {
   const groups = [...new Set(form.data.map((f) => f.group))]
   return (
     <Page title={s.name} note={<>Admission number {s.admission_no}. {s.exited_on ? `Left on ${day(s.exited_on)}.` : s.section ? `${s.section}, ${s.year}.` : 'No section yet.'}</>}
-      action={<div className="actions">{me.access.fees !== 'none' && <Link className="button" to={`/students/${s.id}/fees`}>Fees</Link>}{can && !s.exited_on && <><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button><button className="main" onClick={() => setEditing(true)}>Change details</button></>}</div>}>
+      action={<div className="actions">{(canAll(me.access.exams) || (me.access.exams === 'own' && s.class_teacher_id === me.staffId)) && <Link className="button" to={`/students/${s.id}/reports`}>Report cards</Link>}{me.access.fees !== 'none' && <Link className="button" to={`/students/${s.id}/fees`}>Fees</Link>}{can && !s.exited_on && <><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button><button className="main" onClick={() => setEditing(true)}>Change details</button></>}</div>}>
       {s.pending && <Review s={s} onDone={reload} />}
       {s.exited_on && (
         <section><h2>Leaving the school</h2>

@@ -24,10 +24,15 @@ import { ErrorFilter } from './common/errors.js'
 import { AccessGuard } from './common/guard.js'
 import { DiaryController, DiaryRepository, DiaryService } from './diary/diary.js'
 import { NotificationsController, NotificationsService } from './diary/notifications.js'
+import { ExamsController, ReportsController } from './exams/exams.controller.js'
+import { ExamsRepository } from './exams/exams.repository.js'
+import { ExamsService } from './exams/exams.service.js'
 import { FeesController } from './fees/fees.controller.js'
 import { FeesRepository } from './fees/fees.repository.js'
 import { FeesService } from './fees/fees.service.js'
 import { HolidaysController, HolidaysRepository, HolidaysService } from './holidays/holidays.js'
+import { SyllabusController, SyllabusRepository, SyllabusService } from './learning/syllabus.js'
+import { TestsController, TestsRepository, TestsService } from './learning/tests.js'
 import { ParentsController, ParentsService } from './parents/parents.js'
 import { PlatformController, PlatformRepository, PlatformService } from './platform/platform.js'
 import { PromotionController, PromotionRepository, PromotionService } from './promotion/promotion.js'
@@ -45,7 +50,7 @@ import { TimetableController, TimetableRepository, TimetableService } from './ti
 export const CONTROLLERS = [
   AuthController, PlatformController, SettingsController, AcademicsController, StaffController, HolidaysController, AuditController,
   StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
-  FeesController, AccountsController, PromotionController,
+  FeesController, AccountsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController,
 ]
 
 @Module({
@@ -57,6 +62,7 @@ export const CONTROLLERS = [
     StudentsService, StudentsRepository, AttendanceService, AttendanceRepository, TimetableService, TimetableRepository,
     DiaryService, DiaryRepository, NotificationsService, ParentsService,
     FeesService, FeesRepository, AccountsService, AccountsRepository, PromotionService, PromotionRepository,
+    SyllabusService, SyllabusRepository, TestsService, TestsRepository, ExamsService, ExamsRepository,
   ],
 })
 export class AppModule {}

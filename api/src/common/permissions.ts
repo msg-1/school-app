@@ -19,6 +19,9 @@ export const AREAS = {
   staff_attendance: { label: 'Staff attendance', module: 'attendance', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit', accountant: 'view' } },
   timetable: { label: 'Timetable', module: 'timetable', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
   diary: { label: 'Diary', module: 'diary', allowed: ['none', 'own', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
+  tests: { label: 'Syllabus and online tests', module: 'tests', allowed: ['none', 'own', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
+  // "own" is the subjects someone teaches, and the report cards of the section they lead.
+  exams: { label: 'Exams, marks and report cards', module: 'exams', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own' } },
   fees: { label: 'Fee structures and payments', module: 'fees', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit', accountant: 'edit' } },
   accounts: { label: 'Accounts, expenses and salaries', module: 'fees', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit', accountant: 'edit' } },
   holidays: {
