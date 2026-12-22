@@ -43,7 +43,7 @@ export function Student() {
   const groups = [...new Set(form.data.map((f) => f.group))]
   return (
     <Page title={s.name} note={<>Admission number {s.admission_no}. {s.exited_on ? `Left on ${day(s.exited_on)}.` : s.section ? `${s.section}, ${s.year}.` : 'No section yet.'}</>}
-      action={can && !s.exited_on && <div className="actions"><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button><button className="main" onClick={() => setEditing(true)}>Change details</button></div>}>
+      action={<div className="actions">{me.access.fees !== 'none' && <Link className="button" to={`/students/${s.id}/fees`}>Fees</Link>}{can && !s.exited_on && <><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button><button className="main" onClick={() => setEditing(true)}>Change details</button></>}</div>}>
       {s.pending && <Review s={s} onDone={reload} />}
       {s.exited_on && (
         <section><h2>Leaving the school</h2>
@@ -95,12 +95,12 @@ function Review({ s, onDone }: { s: any; onDone: () => Promise<void> }) {
 
 function ChangeSection({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
   const [v, set] = useState({ batchId: '', from: s.section ? today() : s.joined_on })
-  const sections = useSections().filter((b) => b.id !== s.batch_id)
+  const sections = useSections(true).filter((b) => b.id !== s.batch_id)
   const save = useSave()
   return (
     <Dialog title={s.section ? 'Change section' : 'Choose section'} onClose={onClose}>
       <Form busy={save.busy} error={save.error} save="Save section" onSubmit={() => save.run(async () => { await api('POST', `/students/${s.id}/section`, v); onDone() })}>
-        <Select label="Section" blank="Choose a section" value={v.batchId} error={save.fields.batchId} onChange={(batchId) => set({ ...v, batchId })} options={sections.map((b) => ({ value: b.id, label: `${b.standard} ${b.name}` }))} />
+        <Select label="Section" blank="Choose a section" value={v.batchId} error={save.fields.batchId} onChange={(batchId) => set({ ...v, batchId })} options={sections.map((b) => ({ value: b.id, label: `${b.standard} ${b.name}${b.status === 'future' ? `, ${b.year}` : ''}` }))} />
         <Text label="First day there" type="date" value={v.from} error={save.fields.from} help={s.section ? `Attendance before this day stays with ${s.section}. Electives must be chosen again.` : undefined} onChange={(from) => set({ ...v, from })} />
       </Form>
     </Dialog>

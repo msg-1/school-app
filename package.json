@@ -2,11 +2,16 @@
   "name": "school-app",
   "private": true,
   "type": "module",
-  "workspaces": ["api", "web"],
-  "engines": { "node": ">=22" },
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "npm run build -w api && npm run build -w web",
-    "test": "npm test -w api",
+    "test": "npm test -w web && npm test -w api",
     "migrate": "npm run migrate -w api",
     "demo": "npm run demo -w api",
     "start": "npm start -w api"

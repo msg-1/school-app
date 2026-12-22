@@ -322,3 +322,9 @@ describe('leaving and next year', () => {
     assert.equal((await ok(b('GET', '/fees/sections'))).sections.find((s: any) => s.id === up).students, 2)
   })
 })
+
+test('the server keeps going when the database drops its connections', async () => {
+  await w.db.query('select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and usename = $1 and pid <> $2', ['school_app', (await w.appDb.query('select pg_backend_pid() as p')).rows[0].p])
+  await new Promise((r) => setTimeout(r, 200))
+  assert.equal((await admin('GET', '/auth/me')).status, 200)
+})

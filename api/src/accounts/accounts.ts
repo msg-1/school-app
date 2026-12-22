@@ -98,7 +98,7 @@ export class AccountsService {
   }
   month(ctx: SchoolCtx, m: string) {
     return this.db.tx(ctx, async (q) => {
-      const approver = ctx.access.accounts === 'edit' && (ctx.roles.includes('admin') || (await this.settings.values(q)).moneyApproval === 'everyone')
+      const approver = ctx.access.accounts === 'edit' && (await this.fees.canApprove(q, ctx))
       return { ...(await this.read(q, m)), canApprove: approver }
     })
   }
@@ -126,7 +126,7 @@ export class AccountsService {
       const s = await this.repo.staffMember(q, b.staffId)
       if (!s) throw notFound('staff member')
       if (b.month > (await this.feesRepo.today(q)).slice(0, 7)) throw new AppError(400, 'INVALID_INPUT', 'Choose this month or an earlier one.')
-      return this.payOut(q, ctx, { ...b, category: `Salary for ${b.month}`, paidTo: s.name })
+      return this.payOut(q, ctx, { ...b, category: `Salary for ${new Date(`${b.month}-01`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`, paidTo: s.name })
     })
   }
   private async payOut(q: Tx, ctx: SchoolCtx, e: Out) {

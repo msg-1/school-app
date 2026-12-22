@@ -159,8 +159,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   )
 }
 
-export function Form({ onSubmit, busy, error, save, children, extra }: {
-  onSubmit: () => void; busy: boolean; error: ApiError | null; save: string; children: ReactNode; extra?: ReactNode
+export function Form({ onSubmit, busy, error, save, children, extra, disabled }: {
+  onSubmit: () => void; busy: boolean; error: ApiError | null; save: string; children: ReactNode; extra?: ReactNode; disabled?: boolean
 }) {
   const ref = useRef<HTMLFormElement>(null)
   // On a long form the marked field may be out of sight.
@@ -169,7 +169,7 @@ export function Form({ onSubmit, busy, error, save, children, extra }: {
     <form ref={ref} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit() }}>
       {children}
       {error && !Object.keys(error.fields).length && <Problem error={error} />}
-      <footer>{extra}<button className="main" disabled={busy}>{busy ? 'Saving…' : save}</button></footer>
+      <footer>{extra}<button className="main" disabled={busy || disabled}>{busy ? 'Saving…' : save}</button></footer>
     </form>
   )
 }

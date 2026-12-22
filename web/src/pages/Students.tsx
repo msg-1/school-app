@@ -4,9 +4,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { phoneText } from '../api'
 import { Page, Register, useLoad, useMe } from '../ui'
 
-export function useSections() {
+/** Sections of this year. With `next`, also those of a year that has not started, for early admissions. */
+export function useSections(next = false) {
   const { me } = useMe()
-  return useLoad<any[]>(me.access.batches === 'none' ? null : '/batches').data?.filter((b) => b.status === 'current') ?? []
+  return useLoad<any[]>(me.access.batches === 'none' ? null : '/batches').data?.filter((b) => b.status === 'current' || (next && b.status === 'future')) ?? []
 }
 
 /** What is typed, a moment after typing stops. */

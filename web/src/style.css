@@ -247,6 +247,32 @@ summary { padding: .6rem .2rem; cursor: pointer; }
 .alone.broad { width: min(48rem, 100% - 2rem); margin-block: 4vh; }
 .alone.broad form { margin-top: 1.4rem; }
 
+.money td, .money th { vertical-align: top; }
+.money td:not(:first-child), .money thead th:not(:first-child), .money tfoot td { text-align: right; font-variant-numeric: tabular-nums; }
+.wide-money { min-width: 36rem; }
+.wide-money td:nth-child(2), .wide-money thead th:nth-child(2) { text-align: left; }
+.ledger { min-width: 46rem; }
+.ledger td:nth-child(3), .ledger thead th:nth-child(-n+3), .ledger td:last-child, .ledger thead th:last-child { text-align: left; }
+.ledger td:last-child, .ledger thead th:last-child { padding-left: 1.2rem; }
+.receipt th { min-width: 0; }
+.receipt td:nth-child(2) { white-space: nowrap; }
+.ledger td:first-child { white-space: nowrap; }
+.ledger td small { display: block; }
+.ledger td .quiet { display: inline; min-height: 0; margin: 0; padding: 0; text-align: left; }
+.ledger .gone > * { color: var(--soft); }
+.dates li { display: grid; grid-template-columns: 1.4fr 1fr 2.5rem; gap: .5rem; margin-bottom: .5rem; }
+.dates input { min-width: 0; }
+.split { max-width: 48rem; border-top: 1px solid var(--rule); }
+.split li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 15rem); align-items: center; gap: .3rem 1rem; padding-block: .4rem; border-bottom: 1px solid var(--rule); }
+.split small { display: block; }
+.split label { grid-column: 1 / -1; display: flex; gap: .5rem; }
+.pick button { width: 100%; justify-content: flex-start; border-width: 0 0 1px; border-color: var(--rule); border-radius: 0; color: inherit; }
+.unit { display: flex; align-items: center; gap: .5rem; }
+.unit input { width: 9rem; }
+.receipt { max-width: 44rem; padding: 1.5rem; border: 1px solid #8391ab; border-radius: 4px; }
+.receipt > * + * { margin-top: 1rem; }
+.receipt.cancelled table { text-decoration: line-through; }
+
 /* The same box around each part of a page and each group in a form. */
 main section:has(> h2):not(.review), .group { padding: .2rem 1.2rem 1.2rem; border: 1px solid #8391ab; border-radius: 4px; }
 main section:not(.review) > h2 { width: fit-content; max-width: 100%; margin: -1rem 0 .5rem -.6rem; padding-inline: .6rem; background: var(--sheet); }
@@ -270,6 +296,13 @@ main section .facts > div:last-child { border-bottom: 0; }
   .setting, .class { grid-template-columns: minmax(0, 1fr); }
   .bell { position: static; order: 2; padding-right: 1rem; }
   .staff-day li { grid-template-columns: 1fr 9rem; }
+  .receipt { padding: .9rem; }
+  .dates li { gap: .3rem; }
+  .dates input { padding-inline: .4rem; }
+  .split li { grid-template-columns: minmax(0, 1fr) 8.5rem; }
+  .wide-money { min-width: 0; }
+  .wide-money th { min-width: 0; }
+  .wide-money :is(th, td):nth-child(4), .wide-money :is(th, td):nth-child(5) { display: none; }
   .staff-day input { grid-column: 1 / -1; }
   .sheet tr > :first-child { min-width: 7rem; max-width: 8.5rem; }
   .diary { grid-template-columns: minmax(0, 1fr); }
@@ -285,3 +318,11 @@ main section .facts > div:last-child { border-bottom: 0; }
   dialog { padding: 1.1rem; }
 }
 @media (prefers-reduced-motion: no-preference) { .toast p { animation: rise .18s ease-out; } @keyframes rise { from { transform: translateY(.6rem); opacity: 0; } } }
+@media print {
+  @page { margin: 15mm; }
+  aside, .page-head, .toast, .unprinted { display: none !important; }
+  .shell { display: block; }
+  .shell > main { max-width: none; padding: 0; background: none; box-shadow: none; }
+  .receipt { max-width: none; border: 0; padding: 0; }
+  :root { background: none; }
+}

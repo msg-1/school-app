@@ -23,8 +23,11 @@ export class FeesService {
   constructor(private db: Db, private repo: FeesRepository, private students: StudentsRepository, private settings: SettingsService) {}
 
   /** Discounts, waivers and cancelled receipts need an admin, unless the school trusts everyone who handles fees. */
+  async canApprove(q: Tx, ctx: SchoolCtx) {
+    return ctx.roles.includes('admin') || (await this.settings.values(q)).moneyApproval === 'everyone'
+  }
   async checkApprover(q: Tx, ctx: SchoolCtx) {
-    if (ctx.roles.includes('admin') || (await this.settings.values(q)).moneyApproval === 'everyone') return
+    if (await this.canApprove(q, ctx)) return
     throw new AppError(403, 'NEEDS_ADMIN', 'Only an admin can do this at your school.')
   }
   /** Money cannot be dated in the future, nor too far back except by an admin. */
@@ -131,7 +134,7 @@ export class FeesService {
       const today = await this.repo.today(q)
       return {
         id: s.id, name: s.name, admissionNo: s.admission_no, section: s.section, exitedOn: s.exited_on, phone: s.phone, today, maxDiscount: rule.maxDiscount,
-        canApprove: ctx.access.fees === 'edit' && (ctx.roles.includes('admin') || rule.moneyApproval === 'everyone'),
+        canApprove: ctx.access.fees === 'edit' && (await this.canApprove(q, ctx)),
         ...(await this.account(q, id)), chosen: await this.repo.chosen(q, id), late: pickLate(rule),
       }
     })
@@ -209,7 +212,7 @@ export class FeesService {
     return this.db.tx(ctx, async (q) => {
       const p = await this.repo.payment(q, id)
       if (!p) throw notFound('receipt')
-      return p
+      return { ...p, canApprove: await this.canApprove(q, ctx) }
     })
   }
   reversePayment(ctx: SchoolCtx, id: string, reason: string) {
