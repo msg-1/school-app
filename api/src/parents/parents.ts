@@ -11,7 +11,9 @@ import { DiaryRepository, Message } from '../diary/diary.js'
 import { notify, unnotify } from '../diary/notifications.js'
 import { FeesRepository } from '../fees/fees.repository.js'
 import { FeesService } from '../fees/fees.service.js'
+import { ExamsService } from '../exams/exams.service.js'
 import { HolidaysRepository } from '../holidays/holidays.js'
+import { Answers, TestsService } from '../learning/tests.js'
 import { StudentsRepository } from '../students/students.repository.js'
 import { StudentsService } from '../students/students.service.js'
 import { TimetableRepository, TimetableService } from '../timetable/timetable.js'
@@ -36,6 +38,8 @@ export class ParentsService {
     private holidays: HolidaysRepository,
     private fees: FeesService,
     private feesRepo: FeesRepository,
+    private testsService: TestsService,
+    private exams: ExamsService,
   ) {}
 
   private forChild<T>(ctx: ParentCtx, id: string, module: string | null, work: (q: Tx, child: Row) => Promise<T>) {
@@ -117,6 +121,18 @@ export class ParentsService {
       return p
     })
   }
+  tests(ctx: ParentCtx, id: string) {
+    return this.forChild(ctx, id, 'tests', (q) => this.testsService.childTests(q, id))
+  }
+  test(ctx: ParentCtx, id: string, testId: string) {
+    return this.forChild(ctx, id, 'tests', (q) => this.testsService.childTest(q, id, testId))
+  }
+  submitTest(ctx: ParentCtx, id: string, testId: string, answers: (number | null)[]) {
+    return this.forChild(ctx, id, 'tests', (q) => this.testsService.submit(q, ctx.schoolId, id, testId, answers, ctx.userId))
+  }
+  reports(ctx: ParentCtx, id: string) {
+    return this.forChild(ctx, id, 'exams', (q) => this.exams.published(q, id))
+  }
   holidayList(ctx: ParentCtx) {
     return this.db.tx(ctx, async (q) => (await this.holidays.list(q)).map(({ added_by: _, ...h }) => h))
   }
@@ -160,6 +176,22 @@ export class ParentsController {
   @Get(':child/receipts/:id') @ParentOnly()
   receipt(@Who() ctx: ParentCtx, @Param('child') child: string, @Param('id') paymentId: string) {
     return this.service.receipt(ctx, child, paymentId)
+  }
+  @Get(':child/tests') @ParentOnly()
+  tests(@Who() ctx: ParentCtx, @Param('child') child: string) {
+    return this.service.tests(ctx, child)
+  }
+  @Get(':child/tests/:id') @ParentOnly()
+  test(@Who() ctx: ParentCtx, @Param('child') child: string, @Param('id') testId: string) {
+    return this.service.test(ctx, child, testId)
+  }
+  @Post(':child/tests/:id') @HttpCode(204) @ParentOnly()
+  async submitTest(@Who() ctx: ParentCtx, @Param('child') child: string, @Param('id') testId: string, @Body(new Valid(Answers)) b: z.infer<typeof Answers>) {
+    await this.service.submitTest(ctx, child, testId, b.answers)
+  }
+  @Get(':child/reports') @ParentOnly()
+  reports(@Who() ctx: ParentCtx, @Param('child') child: string) {
+    return this.service.reports(ctx, child)
   }
   @Get(':child/details') @ParentOnly()
   details(@Who() ctx: ParentCtx, @Param('child') child: string) {

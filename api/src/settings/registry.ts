@@ -10,7 +10,7 @@ export type SettingDef = {
   label: string
   help: string
   /** How the screen shows it. */
-  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] } | { kind: 'number'; options: []; unit: string }
+  input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] } | { kind: 'number'; options: []; unit: string } | { kind: 'bands'; options: [] }
   check: z.ZodType
   start: unknown
 }
@@ -53,6 +53,9 @@ const LATE_FEES = [{ value: 'none', label: 'No late fee' }, { value: 'once', lab
 const ENTRY_DAYS = [{ value: 0, label: 'The same day only' }, { value: 1, label: '1 day back' }, { value: 7, label: '7 days back' }, { value: 31, label: '31 days back' }]
 const RECEIPTS = [{ value: 'plain', label: '00012' }, { value: 'letter', label: 'R-00012' }, { value: 'year', label: '2026-27/00012' }]
 const YES_NO = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
+const SHOWS = [{ value: 'marks', label: 'Marks' }, { value: 'attendance', label: 'Attendance' }, { value: 'remarks', label: 'Class teacher’s remarks' }, { value: 'rank', label: 'Rank in the section' }]
+// The CBSE bands. Highest first, and the last one starts at 0 so that every mark has a grade.
+const GRADES = [['A1', 91], ['A2', 81], ['B1', 71], ['B2', 61], ['C1', 51], ['C2', 41], ['D', 33], ['E', 0]].map(([name, from]) => ({ name, from }))
 const LOW = [{ value: 0, label: 'Do not warn' }, ...[60, 65, 70, 75, 80, 85, 90].map((n) => ({ value: n, label: `Below ${n}%` }))]
 
 export const SETTINGS = {
@@ -135,6 +138,26 @@ export const SETTINGS = {
     input: { kind: 'names', options: [] },
     check: z.array(z.object({ id: z.string().regex(/^own_[a-z0-9]{6,12}$/), label: z.string().trim().min(1).max(60) })).max(20),
     start: [],
+  },
+  theoryMax: { group: 'Exams', label: 'Usual theory marks', help: 'Suggested when you add an exam. You can change it for each paper.', input: { kind: 'number', options: [], unit: 'marks' }, check: number(1000), start: 80 },
+  internalMax: { group: 'Exams', label: 'Usual internal marks', help: 'Use 0 if you do not give internal marks.', input: { kind: 'number', options: [], unit: 'marks' }, check: number(1000), start: 20 },
+  passPercent: { group: 'Exams', label: 'Pass mark', help: 'Theory and internal together, in each subject.', input: { kind: 'number', options: [], unit: '%' }, check: number(100), start: 33 },
+  grades: {
+    group: 'Exams',
+    label: 'Grades',
+    help: 'Percentages are rounded to a whole number first. Report cards already published keep their grades.',
+    input: { kind: 'bands', options: [] },
+    check: z.array(z.object({ name: z.string().trim().min(1).max(12), from: number(100) })).min(1).max(20)
+      .refine((v) => v.at(-1)!.from === 0 && v.every((b, i) => !i || b.from < v[i - 1]!.from) && new Set(v.map((b) => b.name)).size === v.length),
+    start: GRADES,
+  },
+  reportShows: {
+    group: 'Exams',
+    label: 'What report cards show',
+    help: 'Subjects and grades are always shown. Turn marks off for grades only.',
+    input: { kind: 'many', options: SHOWS },
+    check: someOf(SHOWS),
+    start: ['marks', 'attendance', 'remarks'],
   },
   feePlan: {
     group: 'Fees',

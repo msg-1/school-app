@@ -158,7 +158,7 @@ export class AcademicsService {
         await this.repo.removeBatch(q, id)
       } catch (e) {
         if ((e as { code?: string }).code !== '23503') throw e
-        throw new AppError(409, 'IN_USE', 'Students, attendance or diary notes belong to this section, so it cannot be removed.')
+        throw new AppError(409, 'IN_USE', 'Students, attendance, tests, exams or diary notes belong to this section, so it cannot be removed.')
       }
       await audit(q, ctx, 'removed', 'section', id, { name: `${old.standard} ${old.name}`, year: old.year }, null)
     })

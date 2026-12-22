@@ -23,7 +23,7 @@ describe('schools are kept apart', () => {
   })
   test('the app login cannot see rows without naming a school, and only sees that school', async () => {
     const { rows: tables } = await w.db.query(`select table_name as t from information_schema.columns where column_name = 'school_id' and table_schema = 'public'`)
-    assert.ok(tables.length >= 35)
+    assert.ok(tables.length >= 44)
     for (const { t } of tables) {
       await w.appDb.query(`select set_config('app.school_id', '', false)`)
       assert.equal((await w.appDb.query(`select 1 from ${t}`)).rowCount, 0, `${t} is readable with no school`)
@@ -91,6 +91,13 @@ describe('roles', () => {
     'POST /fees/students/:id/reductions': money, 'POST /fees/reductions/:id/reverse': money, 'POST /payments': money, 'GET /payments/:id': money, 'POST /payments/:id/reverse': money,
     'GET /accounts': money, 'GET /accounts/export': money, 'GET /accounts/salaries': money, 'POST /accounts/expenses': money, 'POST /accounts/salaries': money, 'POST /accounts/expenses/:id/reverse': money,
     'GET /promotion/:id': admin, 'POST /promotion/:id': admin, 'GET /my/:child/fees': [], 'GET /my/:child/receipts/:id': [],
+    'GET /syllabus': teaching, 'GET /syllabus/:subjectId': teaching, 'POST /syllabus/:subjectId/chapters': teaching, 'PUT /syllabus/chapters/:id': teaching, 'DELETE /syllabus/chapters/:id': teaching,
+    'POST /syllabus/chapters/:id/questions': teaching, 'PUT /syllabus/questions/:id': teaching, 'DELETE /syllabus/questions/:id': teaching,
+    'GET /tests': teaching, 'POST /tests': teaching, 'GET /tests/:id': teaching, 'PUT /tests/:id': teaching, 'DELETE /tests/:id': teaching, 'PUT /tests/:id/answers/:position': teaching,
+    'GET /exams': teaching, 'POST /exams': admin, 'GET /exams/:id': teaching, 'PUT /exams/:id': admin, 'DELETE /exams/:id': admin, 'POST /exams/:id/sections': admin,
+    'GET /exams/papers/:id': teaching, 'PUT /exams/papers/:id': admin, 'DELETE /exams/papers/:id': admin, 'PUT /exams/papers/:id/marks': teaching,
+    'GET /reports': teaching, 'GET /reports/students/:id': teaching, 'PUT /reports/remark': teaching, 'POST /reports/publish': admin, 'POST /reports/withdraw': admin,
+    'GET /my/:child/tests': [], 'GET /my/:child/tests/:id': [], 'POST /my/:child/tests/:id': [], 'GET /my/:child/reports': [],
     'GET /my/holidays': [], 'GET /my/:child/attendance': [], 'POST /my/:child/leave': [], 'POST /my/:child/leave/:leaveId/cancel': [],
     'GET /my/:child/timetable': [], 'GET /my/:child/diary': [], 'POST /my/:child/diary': [], 'GET /my/:child/details': [], 'POST /my/:child/details': [],
   }
