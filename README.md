@@ -2,7 +2,7 @@
 
 Runs a school's admissions, attendance, fees, teaching and buses. One install serves many schools, each with its data kept apart. The name is temporary.
 
-**Built so far (stages 2 to 6):** login, roles and permissions, school setup, sections, staff, holidays, school rules with history and undo, and the audit log. Students, admissions, alumni, student and staff attendance, timetable, diary, alerts, the parent portal and the user guide. Fee structures, payments and receipts, discounts, fees due, accounts, salaries and moving students to the next year. Syllabus and question bank, online tests, exams, marks and report cards. Buses, routes, stops and bus fees, the driver’s screen, and live bus progress for parents.
+**Built so far (stages 2 to 6):** login, roles and permissions, school setup, sections, staff, holidays, school rules with history and undo, and the audit log. Students, admissions, alumni, student and staff attendance, timetable, diary, alerts, the parent portal and the picture guides. Fee structures, payments and receipts, discounts, fees due, accounts, salaries and moving students to the next year. Syllabus and question bank, online tests, exams, marks and report cards. Buses, routes, stops and bus fees, the driver’s screen, and live bus progress for parents.
 
 **Next (stage 7):** launch: security review, backups, hosting and one trial school. The full plan is in [docs/spec.md](docs/spec.md).
 
@@ -23,9 +23,18 @@ npm run demo      # a made-up school; prints the logins
 npm start         # http://localhost:3000
 ```
 
+The website with the picture guides, in English, Telugu and Hindi, is at http://localhost:3000/site/.
+
 While changing screens, keep `npm start` running and use `npm run dev -w web` in a second terminal.
 
 `npm test` creates its own database and removes it afterwards. Set `TEST_DATABASE_URL` if yours is not `postgres://postgres:postgres@localhost:5432/postgres`.
+
+## The website and its guides
+`site/` makes plain HTML files in `site/dist`. The app shows them at `/site/`, and they can also stand on any web host: build them with `APP_URL=https://app.example.com npm run build -w site`. The product’s name is in `site/config.mjs`.
+
+- `topics.mjs`: which topics each guide has, and what each number points at.
+- `text/en.mjs`, `te.mjs`, `hi.mjs`: the words. All three must say the same things; the test checks it.
+- `pictures.mjs`: photographs the running app with the made-up school. After a screen changes, start the app on a fresh demo and run `npm run pictures -w site`, or only some topics with `npm run pictures -w site -- fees receipt`. It needs Chrome.
 
 ## Run it on a server
 ```sh

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { audit } from '../audit/audit.service.js'
 import type { Ctx } from '../common/context.js'
 import { Db } from '../common/db.js'
 import { AppError } from '../common/errors.js'
@@ -53,6 +54,13 @@ export class AuthService {
     })
   }
 
+  tourSeen(ctx: Ctx) {
+    return this.db.tx(ctx, async (q) => {
+      // Only the first time counts, so opening the tour again changes nothing.
+      if ((await this.repo.setTourSeen(q, ctx.userId)) && ctx.schoolId) await audit(q, { ...ctx, schoolId: ctx.schoolId }, 'saw', 'tour', ctx.userId, null, null)
+    })
+  }
+
   /** Everything the screens need to draw the right menu. The server still checks each request. */
   me(ctx: Ctx) {
     return this.db.tx(ctx, async (q) => {
@@ -61,6 +69,7 @@ export class AuthService {
       return {
         name: p?.first_name ? `${p.first_name} ${p.last_name}`.trim() : ctx.guardianId ? 'Parent' : (p?.email ?? p?.phone),
         mustChangePassword: ctx.mustChangePassword,
+        tourSeen: p?.tour_seen ?? true,
         isPlatformOwner: ctx.isPlatformOwner,
         staffId: ctx.staffId,
         roles: ctx.roles,

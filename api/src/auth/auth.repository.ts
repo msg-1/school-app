@@ -46,6 +46,10 @@ export class AuthRepository {
     await q.rows('update users set password_hash = $2, must_change_password = $3 where id = $1', [userId, hash, temporary])
     await q.rows('delete from sessions where user_id = $1 and token_hash <> $2', [userId, keepSession])
   }
+  /** Says whether this was the first time. */
+  async setTourSeen(q: Tx, userId: string) {
+    return (await q.rows('update users set tour_seen = true where id = $1 and not tour_seen returning id', [userId])).length > 0
+  }
   /** The parent's children, and how many alerts they have not opened. Needs a school. */
   children(q: Tx, guardianId: string) {
     return q.rows(
@@ -64,7 +68,7 @@ export class AuthRepository {
   }
   person(q: Tx, userId: string) {
     return q.one(
-      `select u.email, u.phone, s.first_name, s.last_name
+      `select u.email, u.phone, u.tour_seen, s.first_name, s.last_name
        from users u left join staff s on s.user_id = u.id where u.id = $1`,
       [userId],
     )

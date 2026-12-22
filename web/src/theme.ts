@@ -61,7 +61,6 @@ const ICONS: Record<string, [LucideIcon, Tone]> = {
   '/audit': [ScrollText, 'amber'],
   '/platform': [School, 'indigo'],
   '/alerts': [BellRing, 'amber'],
-  '/guide': [BookOpen, 'amber'],
 
   '/my': [House, 'indigo'],
   '/my/attendance': [CalendarCheck, 'green'],

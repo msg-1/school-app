@@ -1,13 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Me } from './api'
 
-/** One stop of the quick guide. `at` finds what it points to. A stop is left out when that is not on the screen. */
+/** One stop of the tour. `at` finds what it points to. A stop is left out when that is not on the screen. */
 type Step = { at?: string; menu?: boolean; title: string; text: string; list?: string }
 type Group = { label: string; about: string; items: { label: string }[] }
 
 /** The stops for one person. The menu ones are made from their own menu, so nobody hears about pages they cannot open. */
 export const tourFor = (me: Me, groups: Group[]): Step[] => [
-  { title: `Welcome to ${me.school!.name}`, text: 'This quick guide shows you what is where. Choose Next to go on, or Skip to close it.' },
+  { title: `Welcome to ${me.school!.name}`, text: 'This short tour shows you what is where. Choose Next to go on, or Skip to close it.' },
   { at: '.menu-button', title: 'Open the menu', text: 'On a phone, this button opens the menu.' },
   { at: 'aside', menu: true, title: 'The menu', text: 'Every page is here. You see only the pages that your work needs.' },
   ...(groups.length > 1 ? groups.map((g, i) => ({ at: `#menu > section:nth-of-type(${i + 1})`, menu: true, title: g.label, text: g.about, list: g.items.map((x) => x.label).join(', ') })) : []),
@@ -17,15 +17,10 @@ export const tourFor = (me: Me, groups: Group[]): Step[] => [
   { at: 'section:has(> .tiles)', title: 'Quick actions', text: 'All your pages again, each with a line about what it is for.' },
   { at: 'main .child', title: 'Your child', text: 'Open attendance, the diary, fees and more from these buttons.' },
   { at: '.bell', title: 'Alerts', text: 'New messages for you show here, with how many you have not read.' },
-  { at: '.help', title: 'User guide', text: 'Find extra information here. It explains every task step by step, and you can search it.' },
-  { at: '.top > .me', title: 'Your account', text: 'Change your password or log out here. The user guide is here too, with extra information on every task.' },
-  { at: '.tour-button', title: 'See this again', text: 'Choose Quick guide whenever you want to see these steps again, or to show someone around.' },
+  { at: '.help', title: 'Guide', text: 'Find extra information here. It shows every task step by step, with pictures that point to the right place.' },
+  { at: '.top > .me', title: 'Your account', text: 'Change your password or log out here. On a phone, the Guide is here too, with extra information and pictures for every task.' },
+  { at: '.tour-button', title: 'See this again', text: 'This tour does not open by itself again. Choose this icon whenever you want it, or to show someone around.' },
 ]
-
-const key = (me: Me) => `tour-seen-${me.staffId ?? me.children[0]?.id}`
-/** Storage can be switched off in a browser. The guide then never opens by itself, so it cannot come back on every visit. */
-export const tourSeen = (me: Me) => { try { return localStorage.getItem(key(me)) === 'yes' } catch { return true } }
-export const markTourSeen = (me: Me) => { try { localStorage.setItem(key(me), 'yes') } catch { /* see above */ } }
 
 const GAP = 14
 const EDGE = 8

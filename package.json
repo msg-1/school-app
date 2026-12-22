@@ -4,14 +4,15 @@
   "type": "module",
   "workspaces": [
     "api",
-    "web"
+    "web",
+    "site"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "npm run build -w api && npm run build -w web",
-    "test": "npm test -w web && npm test -w api",
+    "build": "npm run build -w api && npm run build -w web && npm run build -w site",
+    "test": "npm test -w web && npm test -w site && npm test -w api",
     "migrate": "npm run migrate -w api",
     "demo": "npm run demo -w api",
     "start": "npm start -w api"

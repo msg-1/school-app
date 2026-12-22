@@ -1,0 +1,20 @@
+{
+  "name": "site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test.mjs",
+    "pictures": "node pictures.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/lexend": "^5.3.1",
+    "@fontsource/mukta": "^5.3.1",
+    "@fontsource/noto-sans-telugu": "^5.3.1",
+    "lucide-react": "^1.94.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  }
+}

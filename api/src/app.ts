@@ -82,8 +82,11 @@ export async function createApp() {
   app.useGlobalFilters(new ErrorFilter())
   // In production one server gives out both the screens and the data.
   const web = resolve(import.meta.dirname, '../../web/dist')
+  const site = resolve(import.meta.dirname, '../../site/dist')
   if (existsSync(web)) {
     app.useStaticAssets(web)
+    // The website with the picture guides. It can also stand on its own server.
+    if (existsSync(site)) app.useStaticAssets(site, { prefix: '/site/' })
     app.use((req: AppRequest, res: Response, next: NextFunction) =>
       req.method === 'GET' && !req.path.startsWith('/api/') ? res.sendFile(resolve(web, 'index.html')) : next(),
     )

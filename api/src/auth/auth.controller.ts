@@ -33,6 +33,10 @@ export class AuthController {
   async school(@Who() ctx: Ctx, @Body(new Valid(Choose)) b: z.infer<typeof Choose>) {
     await this.service.chooseSchool(ctx, b.schoolId)
   }
+  @Post('tour-seen') @HttpCode(204) @LoggedIn()
+  async tourSeen(@Who() ctx: Ctx) {
+    await this.service.tourSeen(ctx)
+  }
   @Get('me') @LoggedIn()
   me(@Who() ctx: Ctx) {
     return this.service.me(ctx)

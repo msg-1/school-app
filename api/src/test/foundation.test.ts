@@ -65,7 +65,7 @@ describe('roles', () => {
   const buses = ['admin', 'transport_manager']
   const crew = ['admin', 'transport_manager', 'driver', 'attendant']
   const ROUTES: Record<string, string[] | 'open'> = {
-    'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'GET /auth/me': 'open',
+    'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
     'GET /platform/schools': [], 'POST /platform/schools': [],
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
     'GET /permissions': admin, 'PUT /permissions': admin,
@@ -176,6 +176,14 @@ describe('login', () => {
     assert.equal((await c('POST', '/auth/change-password', { current: r.temporaryPassword, next: 'weak' })).status, 400)
     await ok(c('POST', '/auth/change-password', { current: r.temporaryPassword, next: DEMO_PASSWORD }))
     assert.equal((await c('GET', '/staff')).status, 200)
+  })
+  test('the tour opens by itself once for each person, on any device', async () => {
+    const p = await person(w, w.a.admin, ['teacher'])
+    assert.equal((await ok(p.as('GET', '/auth/me'))).tourSeen, false)
+    await ok(p.as('POST', '/auth/tour-seen'))
+    await ok(p.as('POST', '/auth/tour-seen'))
+    assert.equal((await ok((await login(w.base, p.email, DEMO_PASSWORD))('GET', '/auth/me'))).tourSeen, true)
+    assert.equal((await ok(w.a.admin('GET', '/audit'))).filter((x: any) => x.entity === 'tour').length, 1)
   })
   test('wrong passwords lock the login, the same way for a name that does not exist', async () => {
     const p = await person(w, w.a.admin, ['driver'])

@@ -17,7 +17,6 @@ import { Diary } from './pages/Diary'
 import { Exams } from './pages/Exams'
 import { Fees } from './pages/Fees'
 import { FeesDue } from './pages/FeesDue'
-import { Guide } from './pages/Guide'
 import { Holidays } from './pages/Holidays'
 import { Home } from './pages/Home'
 import { Marks } from './pages/Marks'
@@ -39,7 +38,8 @@ import { Timetable } from './pages/Timetable'
 import { Transport } from './pages/Transport'
 import { UpdateLink } from './pages/UpdateLink'
 import { applyTheme } from './theme'
-import { markTourSeen, Tour, tourFor, tourSeen } from './Tour'
+import { guideUrl } from './guide'
+import { Tour, tourFor } from './Tour'
 import { MeContext, MenuContext, PageIcon, Problem, ToastArea, useMe } from './ui'
 
 /** The icon and colour of each page are in `theme.ts`. `at` is the address when a page also shows one record, such as /students/123. */
@@ -52,7 +52,7 @@ const usesModule = (module: string) => (me: Me) => me.school!.modules.includes(m
 /** Drivers and attendants start on their bus. The dashboard has nothing for them. */
 const onlyBus = (me: Me) => me.access.transport === 'own' && me.access.batches === 'none'
 
-/** The side menu. A group with nothing to show is left out. The quick guide says what `about` says. */
+/** The side menu. A group with nothing to show is left out. The tour says what `about` says. */
 type Group = { label: string; about: string; items: Item[] }
 const GROUPS: Group[] = [
   { label: 'Daily', about: 'The work of every day. Most people stay in this part.', items: [
@@ -149,7 +149,7 @@ const MINI = 'small-menu'
 const wasMini = () => { try { return localStorage.getItem(MINI) === 'yes' } catch { return false } }
 
 function Shell() {
-  const { me } = useMe()
+  const { me, reload } = useMe()
   const [open, setOpen] = useState(false)
   const [mini, setMini] = useState(wasMini)
   const resize = () => { setMini(!mini); try { localStorage.setItem(MINI, mini ? 'no' : 'yes') } catch { /* see above */ } }
@@ -166,8 +166,8 @@ function Shell() {
   // Parents with several children stay on the same child from page to page.
   const child = params.get('child')
   const go = useNavigate()
-  // It opens by itself once for each person, and only on their first page, so a link to another page is left alone.
-  const [touring, setTouring] = useState(() => !!me.school && ['/', start].includes(pathname) && !tourSeen(me))
+  // It opens by itself once for each person, on any device, and only on their first page, so a link to another page is left alone.
+  const [touring, setTouring] = useState(() => !!me.school && ['/', start].includes(pathname) && !me.tourSeen)
   const tour = () => { if (start && pathname !== start) go(start); setTouring(true) }
   const small = mini && !touring
   return (
@@ -176,14 +176,14 @@ function Shell() {
         <button className="menu-button" aria-expanded={open} aria-controls="menu" aria-label="Menu" onClick={() => setOpen(!open)}><Menu /></button>
         <button className="mini-button" aria-pressed={mini} aria-controls="menu" aria-label="Small menu" title={mini ? 'Show the full menu' : 'Make the menu small'} onClick={resize}>{mini ? <PanelLeftOpen /> : <PanelLeftClose />}</button>
         <p className="school-name">{me.school?.name ?? 'Platform'}</p>
-        {me.school && <button className="tour-button" aria-label="Quick guide" onClick={tour}><Compass /><span>Quick guide</span></button>}
-        {me.school && <a className="help" href={`/guide#${pathname}`} target="_blank" rel="noreferrer" aria-label="User guide, opens in a new tab"><BookOpen /><span>User guide</span><ExternalLink /></a>}
+        {me.school && <button className="tour-button" aria-label="Tour" title="Take a tour of the app" onClick={tour}><Compass /></button>}
+        {me.school && <a className="help" href={guideUrl(me, pathname)} target="_blank" rel="noreferrer" aria-label="Guide, opens in a new tab"><BookOpen /><span>Guide</span><ExternalLink /></a>}
         {me.school && <NavLink className="bell" to="/alerts" aria-label={me.unread ? `Alerts, ${me.unread} new` : 'Alerts'}><Bell />{me.unread > 0 && <b>{me.unread > 99 ? '99+' : me.unread}</b>}</NavLink>}
         <button className="me" popoverTarget="me" aria-label={`${me.name}, your account`}><CircleUser /><span>{me.name}</span><ChevronDown /></button>
         <div id="me" popover="auto" className="me-menu" onClick={(e) => e.currentTarget.hidePopover()}>
           <p><b>{me.name}</b><small className="under">{me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isPlatformOwner ? 'Platform owner' : 'Parent')}</small></p>
           {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
-          {me.school && <Link to="/guide"><BookOpen />User guide</Link>}
+          {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
           <Link to="/password"><KeyRound />Change password</Link>
           <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
         </div>
@@ -211,13 +211,12 @@ function Shell() {
           {me.access.batches === 'edit' && <Route path="/promote" element={<Promote />} />}
           {me.children.length > 0 && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
           {me.school && <Route path="/alerts" element={<Alerts />} />}
-          {me.school && <Route path="/guide" element={<Guide />} />}
           <Route path="/password" element={<ChangePassword />} />
           <Route path="/choose-school" element={<ChooseSchool />} />
           <Route path="*" element={start ? <Navigate to={start} replace /> : <p className="empty">Nothing is open to you here yet. Ask your school office.</p>} />
         </Routes></MenuContext>
       </main>
-      {touring && <Tour steps={tourFor(me, groups)} onMenu={setOpen} onClose={() => { setTouring(false); setOpen(false); markTourSeen(me); window.scrollTo(0, 0); document.querySelector('aside')!.scrollTop = 0 }} />}
+      {touring && <Tour steps={tourFor(me, groups)} onMenu={setOpen} onClose={() => { setTouring(false); setOpen(false); if (!me.tourSeen) void api('POST', '/auth/tour-seen').then(reload, () => {}); window.scrollTo(0, 0); document.querySelector('aside')!.scrollTop = 0 }} />}
     </div>
   )
 }

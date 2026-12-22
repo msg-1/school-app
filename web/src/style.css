@@ -70,7 +70,7 @@ form h3 { margin: .4rem 0 .6rem; }
 .top > .mini-button { margin-left: -.6rem; padding: 0 .6rem; color: var(--soft); }
 .school-name { flex: 1; min-width: 0; font-size: var(--t-xl); font-weight: var(--bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top .help { border: 1px solid var(--rule); }
-.top > .tour-button, .top > .tour-button:hover { background: #fdebb3; border: 1px solid #ecd289; }
+.top > .tour-button, .top > .tour-button:hover { width: 2.5rem; padding: 0; justify-content: center; background: #fdebb3; border: 1px solid #ecd289; border-radius: 50%; }
 .help > :last-child, .me > :last-child { width: .95em; }
 .bell b { min-width: 1.5rem; padding: 0 .35rem; text-align: center; font-size: var(--t-s); line-height: 1.5rem; color: #fff; background: var(--school); border-radius: 1rem; }
 .me span { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -220,18 +220,6 @@ dialog h3 { margin-top: 1.4rem; }
 .tiles .page-icon { width: 2.4rem; height: 2.4rem; border-radius: .7rem; }
 .tiles .page-icon svg { width: 1.4rem; height: 1.4rem; }
 .tiles small { display: block; line-height: 1.3; }
-.manual { display: grid; grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
-.manual > nav { display: block; position: sticky; top: calc(var(--bars) + 1rem); max-height: calc(100dvh - var(--bars) - 2rem); overflow-y: auto; padding: 0; }
-.manual > nav input { width: 100%; }
-.manual > nav ol { margin-top: .6rem; padding-left: 2rem; list-style: decimal; }
-.manual > nav a { display: block; min-height: 0; padding: .3rem 0; }
-.manual > nav a:hover { background: none; text-decoration: underline; }
-.manual article { max-width: 44rem; margin-bottom: 1.4rem; padding: 1rem 1.2rem; border: 1px solid var(--rule); border-radius: var(--r); scroll-margin-top: calc(var(--bars) + 1rem); }
-.manual h2 { display: flex; gap: .7rem; }
-.manual h2 span { flex: none; min-width: 1.7rem; color: var(--soft); text-align: right; }
-.manual .where { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem 1rem; margin-block: .4rem; padding-block: .4rem; border-block: 1px solid var(--rule); }
-.manual article ol { padding-left: 1.5rem; list-style: decimal; }
-.manual article ol li { padding-block: .3rem; }
 .narrow.wide { max-width: 48rem; }
 .after { margin-top: 1rem; }
 :is(.next, .notice, .apply, .review, .password, .every) { border-radius: var(--r-s); }
@@ -483,7 +471,7 @@ main .side { margin: 0; }
 .side { position: fixed; z-index: 3; top: var(--top); right: 0; bottom: 0; width: min(26rem, 100vw); overflow-y: auto; padding: 1.2rem 1.4rem 2rem; background: var(--sheet); border-left: 1px solid var(--rule); box-shadow: -6px 0 24px rgb(40 55 85 / .08); }
 .side > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 @media (min-width: 82rem) { .side { box-shadow: none; } .shell > main:has(.side) { padding-right: 28rem; } }
-/* The quick guide. The shadow of the bright part dims everything else. */
+/* The tour. The shadow of the bright part dims everything else. */
 dialog.tour { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 0; overflow: hidden; background: none; box-shadow: none; }
 .tour::backdrop { background: none; }
 .spot { position: fixed; border-radius: var(--r); box-shadow: 0 0 0 200vmax rgb(32 40 54 / .58); }
@@ -679,7 +667,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .top > .mini-button { display: none; }
   .top a, .top > button { padding: 0 .55rem; }
   .top > .help > span, .top > .help > :last-child, .top > .me > span, .top > .me > :last-child { display: none; }
-  .top > .help, .tour-button > span { display: none; }
+  .top > .help { display: none; }
   .top > .tour-button { margin-right: .2rem; }
   .school-name { font-size: var(--t-m); }
   .bell { gap: .2rem; }
@@ -730,9 +718,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .wide-money :is(th, td):nth-child(4), .wide-money :is(th, td):nth-child(5) { display: none; }
   .staff-day input { grid-column: 1 / -1; }
   .sheet tr > :first-child { min-width: 7rem; max-width: 8.5rem; }
-  .diary, .diary.wide, .manual { grid-template-columns: minmax(0, 1fr); }
-  .manual > nav { position: static; order: 0; max-height: 15rem; border-bottom: 1px solid var(--rule); }
-  .manual article { padding-inline: .8rem; scroll-margin-top: calc(var(--top) + .8rem); }
+  .diary, .diary.wide { grid-template-columns: minmax(0, 1fr); }
   main:has(.diary.chosen) > .page-head { display: none; }
   .diary.chosen { padding-top: .8rem; }
   .back:has(+ .chat) { margin-bottom: .4rem; }

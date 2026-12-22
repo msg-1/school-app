@@ -37,6 +37,7 @@ export type Child = { id: string; name: string; section: string | null }
 export type Me = {
   name: string
   mustChangePassword: boolean
+  tourSeen: boolean
   isPlatformOwner: boolean
   staffId: string | null
   roles: string[]

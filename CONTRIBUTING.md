@@ -6,7 +6,8 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 ## Layout
 - `api/`: NestJS server. One folder per module in `api/src/`, plus `common/` for shared code.
 - `api/migrations/`: numbered SQL files. Never edit one that has been released; add the next number.
-- `web/`: React screens. One file per screen in `web/src/pages/`. The menu and its groups are in `web/src/App.tsx`. When a screen changes, update its steps in `Guide.tsx`. The quick guide that points at parts of the page is `web/src/Tour.tsx`.
+- `web/`: React screens. One file per screen in `web/src/pages/`. The menu and its groups are in `web/src/App.tsx`. The tour that points at parts of the page is `web/src/Tour.tsx`. It opens by itself once for each person.
+- `site/`: the website with the picture guides, in English, Telugu and Hindi. When a screen changes, update its topic in `site/topics.mjs` and in all three files of `site/text/`, then run `npm run pictures -w site -- <topic>` on a fresh demo. Never write the numbers into a picture; they are placed over it.
 - `web/src/theme.ts`: every page icon (Lucide), its colour, and the fonts. Pages show one with `<PageIcon path="/students" />`. The shades of the school colour are at the top of `web/src/style.css`. Keep it soft: large areas stay white or nearly white, a chosen item gets a pale fill, and only the main button is filled. Writing stays dark, never in the school colour, and uses only the `--t-…` sizes.
 
 ## Rules that must hold

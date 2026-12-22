@@ -3,9 +3,9 @@ import { type CSSProperties, type ReactNode, useContext, useState } from 'react'
 import { Link } from 'react-router'
 import { type Me, today } from '../api'
 import { rupees } from '../money'
+import { guideUrl } from '../guide'
 import { iconOf } from '../theme'
 import { MenuContext, Page, PageIcon, useLoad, useMe } from '../ui'
-import { topicsFor } from './Guide'
 
 type Step = { done: boolean; to: string; label: string; why: string }
 const KEY = 'quick-guide-closed' // The box on the dashboard, not the guided steps in `Tour.tsx`.
@@ -76,13 +76,13 @@ export function Home() {
   )
 }
 
+/** What most people open first, in this order. */
 const DAILY = ['/attendance', '/fees-due', '/accounts', '/transport', '/bus', '/exams', '/diary', '/timetable']
-/** What this person does most days, before anything else. */
-const firstTopics = (me: Me) => topicsFor(me).filter((t) => DAILY.includes(t.path)).sort((a, b) => DAILY.indexOf(a.path) - DAILY.indexOf(b.path)).slice(0, 4)
 
 /** The office sees what to set up next. Everyone else sees where to start. */
 function QuickGuide({ steps, onClose }: { steps?: Step[]; onClose: () => void }) {
   const { me } = useMe()
+  const pages = useContext(MenuContext).flatMap((g) => g.items)
   const next = steps?.find((s) => !s.done)
   const done = steps?.filter((s) => s.done).length ?? 0
   return (
@@ -90,15 +90,15 @@ function QuickGuide({ steps, onClose }: { steps?: Step[]; onClose: () => void })
       <button className="icon" aria-label="Close this box" onClick={onClose}><X /></button>
       {steps ? <>
         <p><progress max={steps.length} value={done} aria-label="Setup" /> {done} of {steps.length} done</p>
-        {next ? <div className="next"><p><small>What next</small><b>{next.label}</b>{next.why}</p><Link className="button main" to={next.to}>Do this now</Link></div> : <p>Your school is set up. The user guide shows how to do each task.</p>}
+        {next ? <div className="next"><p><small>What next</small><b>{next.label}</b>{next.why}</p><Link className="button main" to={next.to}>Do this now</Link></div> : <p>Your school is set up. The guide shows how to do each task.</p>}
         <details><summary>See all steps</summary>
           <ol className="steps">{steps.map((s) => <li key={s.label} className={s.done ? 'done' : ''}>{s.done ? <span>✓ {s.label}</span> : <Link to={s.to}><b>{s.label}</b><small>{s.why}</small></Link>}</li>)}</ol>
         </details>
       </> : <>
         <p>Good places to start:</p>
-        <ul className="steps">{firstTopics(me).map((t) => <li key={t.title}><Link to={`/guide#${t.path}`}><b>{t.title}</b><small>{t.why}</small></Link></li>)}</ul>
+        <ul className="steps">{DAILY.flatMap((to) => pages.filter((p) => p.to === to)).slice(0, 4).map((p) => <li key={p.to}><Link to={p.to}><b>{p.label}</b><small>{p.does}</small></Link></li>)}</ul>
       </>}
-      <p className="after"><Link to="/guide">Open the full user guide</Link></p>
+      <p className="after"><a href={guideUrl(me)} target="_blank" rel="noreferrer">Open the guide, with pictures</a></p>
     </section>
   )
 }
