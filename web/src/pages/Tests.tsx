@@ -1,8 +1,7 @@
-import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { addDays, api, day, today } from '../api'
-import { Alone, Confirm, Dialog, Form, Page, Problem, Select, Side, Split, Tabs, Text, useLoad, useSave, useToast } from '../ui'
+import { Alone, Confirm, Dialog, Form, Page, Problem, Search, Select, Side, type Sort, sorted, Split, Tabs, Text, useLoad, useSave, useToast } from '../ui'
 import type { Question } from './Syllabus'
 
 const LETTERS = 'ABCDEF'
@@ -12,14 +11,15 @@ export function Tests() {
   const { data, error, reload } = useLoad('/tests')
   const [tab, setTab] = useState<'open' | 'over' | 'all'>('open')
   const [find, setFind] = useState('')
+  const [sort, setSort] = useState<Sort>('new')
   const words = find.trim().toLowerCase()
   const found: any[] | undefined = data?.tests.filter((t: any) => !words || `${t.title} ${t.section} ${t.subject}`.toLowerCase().includes(words))
   const [active, closed] = [found?.filter((t) => !t.is_over), found?.filter((t) => t.is_over)]
   const count = (list?: any[]) => (list ? ` (${list.length})` : '')
   return (
-    <Page title="Tests" note="Students take these in the parent app. Scores are worked out at once." action={!!data?.targets.length && <Link className="button main" to="/tests/new"><Plus />New test</Link>}>
-      <Split id={id} base="/tests" all="All tests" rows={{ open: active, over: closed, all: found }[tab]} error={error} reload={reload}
-        filters={<><input type="search" aria-label="Find a test, section or subject" placeholder="Test, section or subject" value={find} onChange={(e) => setFind(e.target.value)} />
+    <Page title="Tests" note="Students take these in the parent app. Scores are worked out at once.">
+      <Split id={id} base="/tests" all="All tests" add={!!data?.targets.length && 'Add new test'} rows={sorted({ open: active, over: closed, all: found }[tab], sort, (t) => t.title)} error={error} reload={reload}
+        filters={<><Search label="Test, section or subject" value={find} onChange={setFind} sorts={['new', 'az', 'za']} sort={sort} onSort={setSort} />
           <Tabs label="Show" value={tab} onChange={setTab} options={[{ value: 'open', label: `Active${count(active)}` }, { value: 'over', label: `Closed${count(closed)}` }, { value: 'all', label: `All${count(found)}` }]} /></>}
         empty={words ? 'Nothing matches. Try another word or tab.' : data?.tests.length ? (tab === 'open' ? 'No test is active now.' : 'No test has closed yet.') : data?.targets.length ? 'No tests yet. Add questions in Syllabus, then make a test from them.' : 'You have no subjects this year. The office gives each subject a teacher in Sections.'}
         item={(t: any) => ({ title: t.title, note: `${t.section}, ${t.subject}. ${t.submitted} of ${t.students} handed in`, mark: t.is_over ? 'Closed' : 'Active' })}>

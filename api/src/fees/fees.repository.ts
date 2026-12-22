@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { type Row, TODAY, type Tx } from '../common/db.js'
+import { HEADLINE, NAMES, type Row, TODAY, type Tx } from '../common/db.js'
 
 export type Instalment = { id?: string | null; dueOn: string; amountPaise: number }
 
@@ -110,7 +110,7 @@ export class FeesRepository {
     return q.rows(
       `select b.id, t.name || ' ' || b.name as section, b.standard_id, b.year_id, y.name as year, y.status, y.starts_on, y.ends_on,
          (select count(*)::int from enrolments e where e.batch_id = b.id and e.to_date is null) as students,
-         (select count(*)::int from fee_items i where i.batch_id = b.id) as items,
+         ${NAMES('c')} as course_names, t.other_names, (select count(*)::int from fee_items i where i.batch_id = b.id) as items,
          coalesce(m.charged, 0)::bigint as charged_paise, coalesce(m.paid, 0)::bigint as paid_paise, coalesce(m.reduced, 0)::bigint as reduced_paise,
          coalesce(m.due, 0)::bigint as due_paise, coalesce(m.overdue, 0)::bigint as overdue_paise
        from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id join academic_years y on y.id = b.year_id and y.status <> 'passed'
@@ -187,12 +187,12 @@ export class FeesRepository {
   /** Students who owe something: past the due date only, or everything still to pay. */
   dues(q: Tx, batchId: string | null, overdueOnly: boolean) {
     return q.rows(
-      `select c.id, trim(c.first_name || ' ' || c.last_name) as name, c.admission_no, c.phone, c.exited_on, t.name || ' ' || b.name as section,
+      `select c.id, trim(c.first_name || ' ' || c.last_name) as name, c.admission_no, c.phone, c.exited_on, t.name || ' ' || b.name as section, ${HEADLINE('o', 't')} as headline,
          sum(f.due_paise)::bigint as due_paise, coalesce(sum(f.due_paise) filter (where f.due_on < ${TODAY}), 0)::bigint as overdue_paise,
          min(f.due_on) filter (where f.due_paise > 0) as since
        from fee_balances f join students c on c.id = f.student_id left join enrolments e on e.student_id = c.id and e.to_date is null
        left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id left join courses o on o.id = t.course_id
-       where $1::uuid is null or e.batch_id = $1 group by c.id, o.position, t.name, t.position, b.name
+       where $1::uuid is null or e.batch_id = $1 group by c.id, o.id, t.id, b.id
        having case when $2 then coalesce(sum(f.due_paise) filter (where f.due_on < ${TODAY}), 0) else sum(f.due_paise) end > 0
        order by o.position, t.position, b.name, lower(c.first_name), c.id`,
       [batchId, overdueOnly],

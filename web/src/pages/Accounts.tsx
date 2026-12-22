@@ -3,24 +3,29 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { addDays, api, day, monthName, today } from '../api'
 import { MODES, newKey, rupees, toPaise, typed } from '../money'
-import { Dialog, Form, Page, Problem, Select, Side, Tabs, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Dialog, Form, Page, Problem, Search, Select, Side, sorted, Tabs, Text, useCan, useLoad, useSave, useToast } from '../ui'
 import { MonthPicker } from './Attendance'
 import { Pager, useSettled } from './Students'
 import { CancelEntry } from './StudentFees'
 
 const TABS = [['all', 'All'], ['payment', 'Received'], ['expense', 'Expenses'], ['salary', 'Salaries'], ['waived', 'Discounts and waivers']].map(([value, label]) => ({ value: value!, label: label! }))
 
+const MONEY = ['new', 'old', 'high', 'az'] as const
+type MoneySort = (typeof MONEY)[number]
+
 export function Accounts() {
   const [month, setMonth] = useState(today().slice(0, 7))
   const [tab, setTab] = useState('all')
   const [find, setFind] = useState('')
+  const [sort, setSort] = useState<MoneySort>('new')
   const [open, setOpen] = useState<'received' | 'receive' | 'expense' | 'salary'>()
   const [undo, setUndo] = useState<any>()
   const { data: a, error, reload } = useLoad(`/accounts?month=${month}`)
   const [can, fees] = [useCan('accounts'), useCan('fees')]
   const go = useNavigate()
   const words = find.trim().toLowerCase()
-  const rows = (tab === 'waived' ? a?.reductions : a?.entries.filter((e: any) => tab === 'all' || e.kind === tab))?.filter((e: any) => !words || `${e.who} ${e.what} ${e.mode ?? ''}`.toLowerCase().includes(words))
+  const match = (tab === 'waived' ? a?.reductions : a?.entries.filter((e: any) => tab === 'all' || e.kind === tab))?.filter((e: any) => !words || `${e.who} ${e.what} ${e.mode ?? ''}`.toLowerCase().includes(words)) ?? []
+  const rows = sort === 'old' ? [...match].reverse() : sort === 'high' ? [...match].sort((x: any, y: any) => Math.abs(y.amount) - Math.abs(x.amount)) : sorted<any>(match, sort, (e) => e.who)!
   const done = () => { setOpen(undefined); setUndo(undefined); void reload() }
   const box = (kind: string, label: string, amount: number, note?: string) => <li className={kind}><span>{label}</span><b>{rupees(amount)}</b>{note && <small>{note}</small>}</li>
   return (
@@ -36,7 +41,7 @@ export function Accounts() {
         <section><h2>{monthName(month)}</h2>
           <div className="filters"><MonthPicker month={month} onChange={setMonth} /><a className="button" href={`/api/accounts/export?month=${month}`} download><Download />Download month</a></div>
           <ul className="sums">{box('gross', 'Opening balance', a.opening)}{box('paid', 'Received', a.received)}{box('left', 'Expenses', a.expenses)}{box('net', 'Salaries', a.salaries)}{box('gross', 'Closing balance', a.closing)}</ul>
-          <div className="filters after"><Tabs label="Show" value={tab} onChange={setTab} options={TABS} /><input type="search" aria-label="Find a name or detail" placeholder="Find a name or detail" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+          <div className="filters after"><Tabs label="Show" value={tab} onChange={setTab} options={TABS} /><Search label="Find a name or detail" value={find} onChange={setFind} sorts={MONEY} sort={sort} onSort={setSort} /></div>
           {tab === 'salary' && <SalaryMonth month={month} />}
           {tab === 'waived' && <p className="hint">These lower what students owe. They do not change the balance.</p>}
           {rows.length ? (
@@ -76,12 +81,13 @@ function SalaryMonth({ month }: { month: string }) {
 /** Every fee payment of the school, with search. Each opens to show what it was for. */
 function Received({ onClose }: { onClose: () => void }) {
   const [find, setFind] = useState('')
+  const [sort, setSort] = useState<MoneySort>('new')
   const [page, setPage] = useState(1)
   const words = useSettled(find)
-  const { data, error } = useLoad(`/accounts/payments?${new URLSearchParams({ find: words, page: String(page) })}`)
+  const { data, error } = useLoad(`/accounts/payments?${new URLSearchParams({ find: words, page: String(page), sort })}`)
   return (
     <Dialog title="Payments received" wide onClose={onClose}>
-      <div className="filters"><input type="search" aria-label="Find by student, admission number or receipt" placeholder="Student, admission number or receipt" value={find} onChange={(e) => { setFind(e.target.value); setPage(1) }} autoFocus /></div>
+      <div className="filters"><Search label="Student, admission number or receipt" value={find} onChange={(v) => { setFind(v); setPage(1) }} sorts={MONEY} sort={sort} onSort={(s) => { setSort(s); setPage(1) }} autoFocus /></div>
       <Problem error={error} />
       {!data && !error && <p className="wait">Loading…</p>}
       {data && <>

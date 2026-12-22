@@ -21,6 +21,7 @@ const DUPLICATES: Record<string, string> = {
   users_phone_key: 'This phone number already belongs to another login.',
   staff_one_per_school: 'This person is already on your staff list.',
   academic_years_name: 'This academic year already exists.',
+  courses_template: 'This board was already added. Refresh the page.',
   courses_name: 'You already have a board or stream with this name.',
   standards_name: 'This board already has a class with this name.',
   subjects_name: 'This class already has a subject with this name.',

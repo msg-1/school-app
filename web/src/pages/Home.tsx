@@ -35,7 +35,7 @@ export function Home() {
 
   const loaded = structure.data && staff.data && batches.data && holidays.data && (!uses('timetable') || timetable.data) && (!uses('fees') || fees.data)
   const steps: Step[] | undefined = setup && loaded ? [
-    { done: structure.data.courses.length > 0, to: '/classes', label: 'Add your classes and subjects', why: 'Everything else is built on these.' },
+    { done: structure.data.courses.length > 0, to: '/school#boards', label: 'Choose your boards and classes', why: 'Everything else is built on these.' },
     { done: staff.data!.some((s) => s.roles.includes('teacher')), to: '/staff', label: 'Add your teachers', why: 'Each gets their own login.' },
     { done: running.length > 0, to: '/sections', label: 'Create sections for this year', why: 'For example, Class 5 A.' },
     { done: running.length > 0 && uncovered === 0, to: '/sections', label: 'Give every subject a teacher', why: uncovered ? `${uncovered} ${uncovered === 1 ? 'subject has' : 'subjects have'} no teacher yet.` : 'Needed before you make the timetable.' },

@@ -1,91 +1,83 @@
-import { Pencil, Plus } from 'lucide-react'
+import { CirclePlus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { api } from '../api'
-import { Confirm, Dialog, Form, Page, Problem, Text, useCan, useLoad, useSave, useToast } from '../ui'
-
-type Target =
-  | { do: 'add'; what: 'board' | 'class' | 'subject'; path: string; to?: string }
-  | { do: 'change'; what: 'board' | 'class' | 'subject'; path: string; name: string; elective?: boolean; other?: string }
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { api, count, names } from '../api'
+import { newKey } from '../money'
+import { Alone, Confirm, Facts, Form, Page, Search, Select, type Sort, sorted, Split, Text, useCan, useLoad, useSave, useToast, useUnsaved } from '../ui'
 
 export function Classes() {
+  const { id } = useParams()
+  const [params] = useSearchParams()
   const { data, error, reload } = useLoad('/structure')
-  const [target, setTarget] = useState<Target>()
-  const [ready, setReady] = useState(false)
+  const [find, setFind] = useState('')
+  const [sort, setSort] = useState<Sort>('class')
   const can = useCan('school')
-  const left = data?.templates.filter((t: any) => !t.added) ?? []
-  const done = () => { setTarget(undefined); setReady(false); void reload() }
-  const edit = (what: 'board' | 'class' | 'subject', path: string, x: any) =>
-    can && <button className="icon" aria-label={`Change ${x.name}`} onClick={() => setTarget({ do: 'change', what, path: `/structure/${path}/${x.id}`, name: x.name, elective: x.is_elective, other: x.other_names })}><Pencil /></button>
+  const go = useNavigate()
+  const all: any[] | undefined = data?.courses.flatMap((c: any) => c.classes.map((k: any) => ({ ...k, board: c })))
+  const words = find.trim().toLowerCase()
+  const rows = sorted(all?.filter((k) => `${names(k)} ${names(k.board)} ${k.subjects.map((x: any) => x.name).join(' ')}`.toLowerCase().includes(words)), sort, (k) => k.name)
+  const k = all?.find((x) => x.id === id)
   return (
-    <Page title="Classes and subjects" note="Sections, timetables and tests take their subjects from here."
-      action={can && <div className="actions">{left.length > 0 && <button onClick={() => setReady(true)}>Add CBSE classes</button>}<button className="main" onClick={() => setTarget({ do: 'add', what: 'board', path: '/structure/courses' })}><Plus />Add board</button></div>}>
-      <Problem error={error} />
-      {data && !data.courses.length && <div className="empty"><p>No classes yet. Start with the ready-made CBSE classes and change what you need, or add your own board.</p></div>}
-      {data?.courses.map((c: any) => (
-        <section key={c.id} className="board">
-          <h2>{c.name}{edit('board', 'courses', c)}</h2>
-          {c.classes.map((k: any) => (
-            <div key={k.id} className="class">
-              <div><h3>{k.name}{edit('class', 'classes', k)}</h3>{k.other_names && <small>{k.other_names}</small>}</div>
-              <ul>
-                {k.subjects.map((x: any) => {
-                  const words = <>{x.name}{x.is_elective && <small> Elective</small>}</>
-                  return <li key={x.id}>{can ? <button onClick={() => setTarget({ do: 'change', what: 'subject', path: `/structure/subjects/${x.id}`, name: x.name, elective: x.is_elective })}>{words}</button> : words}</li>
-                })}
-                {can && <li><button className="add" onClick={() => setTarget({ do: 'add', what: 'subject', path: `/structure/classes/${k.id}/subjects`, to: k.name })}>Add subject</button></li>}
-              </ul>
-            </div>
-          ))}
-          {can && <button className="add" onClick={() => setTarget({ do: 'add', what: 'class', path: `/structure/courses/${c.id}/classes`, to: c.name })}><Plus />Add class to {c.name}</button>}
-        </section>
-      ))}
-      {target && <Edit key={target.path} target={target} onClose={() => setTarget(undefined)} onDone={done} />}
-      {ready && <Ready left={left} onClose={() => setReady(false)} onDone={done} />}
+    <Page title="Classes and subjects" note="Sections, the syllabus, tests and the timetable take their subjects from here.">
+      <Split id={id} base="/classes" all="All classes" add={can && !!data?.courses.length && 'Add new class'} rows={rows} error={error} reload={reload}
+        filters={<Search label="Find a class, board or subject" value={find} onChange={setFind} sorts={['class', 'az', 'za']} sort={sort} onSort={setSort} />}
+        empty={all?.length ? 'No class matches.' : data?.courses.length ? 'No classes yet.' : <>Start with the boards your school runs. <Link to="/school#boards">Choose boards</Link></>}
+        item={(x) => ({ title: names(x), group: sort === 'class' && names(x.board), note: `${sort === 'class' ? '' : `${x.board.name}. `}${count(x.subjects.length, 'subject')}` })}>
+        {data && (id === 'new' ? can && <EditClass boards={data.courses} board={params.get('board') ?? ''} onDone={(made) => { void reload(); go(`/classes/${made}`) }} />
+          : !k ? <p className="faint">This class is not on the list.</p>
+          // New subjects get their ids after a save, so the form starts again from what was saved.
+          : can ? <EditClass key={k.subjects.map((x: any) => x.id).join()} k={k} boards={data.courses} board={k.course_id} onDone={reload} />
+          : <Page title={names(k)} note={names(k.board)}><Facts rows={k.subjects.map((x: any) => [x.name, x.is_elective ? 'Elective' : 'Everyone'])} /></Page>)}
+      </Split>
     </Page>
   )
 }
 
-function Edit({ target, onClose, onDone }: { target: Target; onClose: () => void; onDone: () => void }) {
-  const change = target.do === 'change'
-  const [name, setName] = useState(change ? target.name : '')
-  const [elective, setElective] = useState(change ? !!target.elective : false)
-  const [other, setOther] = useState((change && target.other) || '')
+type Row = { key: string; id: string | null; name: string; elective: boolean }
+const blank = (): Row => ({ key: newKey(), id: null, name: '', elective: false })
+
+/** A class and its subjects. Nothing is kept until it is saved, and then all of it at once. */
+function EditClass({ k, boards, board, onDone }: { k?: any; boards: any[]; board: string; onDone: (id: string) => void }) {
+  const [start] = useState(() => ({ courseId: board, name: (k?.name ?? '') as string, otherNames: (k?.other_names ?? '') as string, subjects: (k?.subjects.map((x: any) => ({ key: x.id, id: x.id, name: x.name, elective: x.is_elective })) ?? [blank()]) as Row[] }))
+  const [v, set] = useState(start)
+  const [saved, setSaved] = useState(start)
   const [removing, setRemoving] = useState(false)
   const s = useSave()
   const toast = useToast()
-  if (removing && change)
-    return <Confirm title={`Remove ${target.name}?`} action={`Remove ${target.what}`} onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', target.path); toast(`${target.name} removed`); onDone() }}>
-      {target.what === 'subject' ? 'It is also removed from this year’s sections, with its teachers.' : `You can remove a ${target.what} only when nothing uses it.`}
-    </Confirm>
+  const go = useNavigate()
+  useUnsaved(!s.busy && JSON.stringify(v) !== JSON.stringify(saved))
+  const change = (key: string, x: Partial<Row>) => set({ ...v, subjects: v.subjects.map((r) => (r.key === key ? { ...r, ...x } : r)) })
+  const removed = start.subjects.filter((r) => r.id && !v.subjects.some((x) => x.id === r.id))
+  const Frame = k ? Page : Alone
   return (
-    <Dialog title={change ? `Change ${target.what}` : `Add ${target.what}${target.to ? ` to ${target.to}` : ''}`} onClose={onClose}>
-      <Form busy={s.busy} error={s.error} save={change ? 'Save changes' : `Add ${target.what}`} extra={change && <button type="button" onClick={() => setRemoving(true)}>Remove</button>}
+    <Frame title={k ? names(k) : 'Add class'} onClose={() => go('/classes')}>
+      <Form busy={s.busy} error={s.error} save={k ? 'Save class' : 'Add class'} disabled={!v.courseId} extra={k && <button type="button" onClick={() => setRemoving(true)}><Trash2 />Delete class</button>}
         onSubmit={() => s.run(async () => {
-          await api(change ? 'PUT' : 'POST', target.path, target.what === 'subject' ? { name, elective } : target.what === 'class' ? { name, otherNames: other } : { name })
-          toast(change ? 'Changes saved' : `${name} added`)
-          onDone()
+          const body = { name: v.name, otherNames: v.otherNames, subjects: v.subjects.filter((r) => r.name.trim()).map(({ key: _, ...r }) => r), removed: removed.map((r) => r.id) }
+          const { id } = await (k ? api('PUT', `/structure/classes/${k.id}`, body) : api('POST', `/structure/courses/${v.courseId}/classes`, body))
+          toast(k ? 'Class saved' : `${v.name} added`)
+          setSaved(v)
+          onDone(id)
         })}>
-        <Text label="Name" value={name} error={s.fields.name} onChange={setName} autoFocus />
-        {target.what === 'class' && <Text label="Other names" value={other} error={s.fields.otherNames} help="What other schools and boards call it, such as Grade 5. Put a comma between names." onChange={setOther} />}
-        {target.what === 'subject' && <label className="switch"><input type="checkbox" checked={elective} onChange={(e) => setElective(e.target.checked)} /><span><b>Elective</b><small>Only some students in the class take it.</small></span></label>}
-      </Form>
-    </Dialog>
-  )
-}
-
-function Ready({ left, onClose, onDone }: { left: { key: string; name: string; classes: number }[]; onClose: () => void; onDone: () => void }) {
-  const [keys, setKeys] = useState<string[]>([])
-  const s = useSave()
-  const toast = useToast()
-  return (
-    <Dialog title="Add CBSE classes" onClose={onClose}>
-      <Form busy={s.busy} error={s.error} save="Add classes" onSubmit={() => s.run(async () => { await api('POST', '/structure/templates', { keys }); toast('Classes added'); onDone() })}>
-        <p>Each comes with its classes and usual subjects. You can change all of it afterwards.</p>
-        <fieldset className="checks one"><legend>Which does your school run?</legend>
-          {left.map((t) => <label key={t.key}><input type="checkbox" checked={keys.includes(t.key)} onChange={(e) => setKeys(e.target.checked ? [...keys, t.key] : keys.filter((k) => k !== t.key))} />{t.name} ({t.classes} classes)</label>)}
-          {s.fields.keys && <small className="bad">{s.fields.keys}</small>}
+        <Select label="Board or stream" blank="Choose a board" value={v.courseId} disabled={!!k} help={k && 'This cannot be changed after the class is made.'} onChange={(courseId) => set({ ...v, courseId })} options={boards.map((c) => ({ value: c.id, label: names(c) }))} />
+        <div className="pair">
+          <Text label="Class or grade" value={v.name} error={s.fields.name} placeholder="Class 5" onChange={(name) => set({ ...v, name })} />
+          <Text label="Other names" value={v.otherNames} error={s.fields.otherNames} placeholder="Grade 5, 5th Standard" help="Put a comma between names." onChange={(otherNames) => set({ ...v, otherNames })} />
+        </div>
+        <fieldset className="group subject-rows"><legend>Subjects taught in this class</legend>
+          <ol>{v.subjects.map((r, i) => (
+            <li key={r.key}>
+              <input aria-label={`Subject ${i + 1}`} aria-invalid={!!s.fields[`subjects.${i}.name`]} value={r.name} autoFocus={!r.id && i > 0} onChange={(e) => change(r.key, { name: e.target.value })} />
+              <label><input type="checkbox" checked={r.elective} onChange={(e) => change(r.key, { elective: e.target.checked })} />Elective</label>
+              <button type="button" className="icon" title="Delete" aria-label={`Delete ${r.name || `subject ${i + 1}`}`} onClick={() => set({ ...v, subjects: v.subjects.filter((x) => x.key !== r.key) })}><Trash2 /></button>
+            </li>
+          ))}</ol>
+          <p className="after"><button type="button" onClick={() => set({ ...v, subjects: [...v.subjects, blank()] })}><CirclePlus />Add subject</button></p>
+          <p className="hint after">An elective is taken by some students only. A new subject also goes to this class’s sections.</p>
         </fieldset>
+        {removed.length > 0 && <p className="notice">When you save, {removed.map((r) => r.name).join(', ')} will also leave this class’s sections, with {removed.length === 1 ? 'its' : 'their'} teachers.</p>}
       </Form>
-    </Dialog>
+      {removing && <Confirm title={`Delete ${k.name}?`} action="Delete class" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/structure/classes/${k.id}`); toast('Class deleted'); setSaved(v); go('/classes') }}>Its subjects go too. A class that has sections cannot be deleted.</Confirm>}
+    </Frame>
   )
 }

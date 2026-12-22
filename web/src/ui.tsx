@@ -1,5 +1,5 @@
-import { ChevronDown, Pencil, Trash2, X } from 'lucide-react'
-import { type ComponentType, createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { ArrowDownAZ, ArrowDownZA, ArrowUpDown, ChevronDown, CirclePlus, Pencil, Trash2, X } from 'lucide-react'
+import { type ComponentType, createContext, type FormEvent, Fragment, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type Me } from './api'
 
@@ -87,10 +87,29 @@ export function Page({ title, note, action, children }: { title: string; note?: 
   )
 }
 
+const SORTS = { class: 'By class', az: 'Name, A to Z', za: 'Name, Z to A', number: 'Admission number', active: 'Active first', new: 'Newest first', old: 'Oldest first', high: 'Highest amount first' }
+export type Sort = keyof typeof SORTS
+/** A search box, with the button that puts the list in order beside it. */
+export function Search<S extends Sort>({ label, value, onChange, sorts, sort, onSort, autoFocus }: { label: string; value: string; onChange: (v: string) => void; sorts: readonly S[]; sort: S; onSort: (s: S) => void; autoFocus?: boolean }) {
+  const Icon = sort === 'az' ? ArrowDownAZ : sort === 'za' ? ArrowDownZA : ArrowUpDown
+  return (
+    <div className="search">
+      <input type="search" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} autoFocus={autoFocus} />
+      <span className="sort" title={`Sort: ${SORTS[sort]}`}><Icon aria-hidden /><select aria-label="Sort" value={sort} onChange={(e) => onSort(e.target.value as S)}>{sorts.map((s) => <option key={s} value={s}>{SORTS[s]}</option>)}</select></span>
+    </div>
+  )
+}
+/** Puts rows in order by name, with Class 2 before Class 10. Any other order is the one they came in. */
+export function sorted<T>(rows: T[] | undefined, sort: Sort, name: (row: T) => string) {
+  if (sort !== 'az' && sort !== 'za') return rows
+  const list = rows && [...rows].sort((a, b) => name(a).localeCompare(name(b), 'en', { numeric: true }))
+  return sort === 'za' ? list?.reverse() : list
+}
+
 /** The layout of every page with records: the list on the left, the chosen one on the right. A phone shows one at a time. */
-export function Split<T extends { id: string }>({ id, base, query = '', all, form, filters, above, rows, error, empty, item, more, reload, children }: {
-  id?: string; base: string; query?: string; all: string; /** Adds and changes records above the list. */ form?: ReactNode; filters?: ReactNode; above?: ReactNode; rows?: T[]; error?: ApiError; empty: ReactNode; more?: ReactNode; reload?: () => unknown; children: ReactNode
-  item: (row: T) => { title: string; note?: ReactNode; mark?: ReactNode; /** Buttons beside the row. */ tools?: ReactNode }
+export function Split<T extends { id: string }>({ id, base, query = '', all, add, form, filters, above, rows, error, empty, item, more, reload, children }: {
+  id?: string; base: string; query?: string; all: string; /** The first row, which opens an empty form. */ add?: string | false; /** Adds and changes records above the list. */ form?: ReactNode; filters?: ReactNode; above?: ReactNode; rows?: T[]; error?: ApiError; empty: ReactNode; more?: ReactNode; reload?: () => unknown; children: ReactNode
+  item: (row: T) => { title: string; /** Rows with the same one stand together under it. */ group?: string | false; note?: ReactNode; mark?: ReactNode; /** Buttons beside the row. */ tools?: ReactNode }
 }) {
   const latest = useRef(reload)
   latest.current = reload
@@ -105,13 +124,15 @@ export function Split<T extends { id: string }>({ id, base, query = '', all, for
         {form}
         {filters && <div className="filters">{filters}</div>}
         {above}
+        {add && <Link className={id === 'new' ? 'add-row on' : 'add-row'} to={`${base}/new`}><CirclePlus /><b>{add}</b></Link>}
         <Problem error={error} />
         {!rows && !error && <p className="wait">Loading…</p>}
         {rows && !rows.length && <p className="faint">{empty}</p>}
-        {rows?.map((r) => {
+        {rows?.map((r, i) => {
           const x = item(r)
-          const link = <Link key={r.id} to={`${base}/${r.id}${query}`} className={r.id === id ? 'on' : ''} aria-current={r.id === id ? 'page' : undefined}><b>{x.title}</b>{x.mark && <em className="mark">{x.mark}</em>}{x.note && <small>{x.note}</small>}</Link>
-          return x.tools ? <div key={r.id} className="row">{link}<span>{x.tools}</span></div> : link
+          const heading = x.group && (!i || item(rows[i - 1]!).group !== x.group) && <h2 className="group-row">{x.group}</h2>
+          const link = <Link to={`${base}/${r.id}${query}`} className={r.id === id ? 'on' : ''} aria-current={r.id === id ? 'page' : undefined}><b>{x.title}</b>{x.mark && <em className="mark">{x.mark}</em>}{x.note && <small>{x.note}</small>}</Link>
+          return <Fragment key={r.id}>{heading}{x.tools ? <div className="row">{link}<span>{x.tools}</span></div> : link}</Fragment>
         })}
         {more}
       </div>
@@ -162,13 +183,13 @@ export function Text({ label, value, onChange, error, help, ...rest }: {
   return <Field label={label} error={error} help={help}>{(p) => <input {...rest} {...p} value={value} onChange={(e) => onChange(e.target.value)} />}</Field>
 }
 
-export function Select({ label, value, onChange, options, error, help, blank }: {
-  label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; error?: string; help?: string; blank?: string
+export function Select({ label, value, onChange, options, error, help, blank, disabled }: {
+  label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; error?: string; help?: string; blank?: string; disabled?: boolean
 }) {
   return (
     <Field label={label} error={error} help={help}>
       {(p) => (
-        <select {...p} value={value} onChange={(e) => onChange(e.target.value)}>
+        <select {...p} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
           {blank !== undefined && <option value="">{blank}</option>}
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
@@ -241,11 +262,10 @@ export const Tools = ({ name, onEdit, onDelete }: { name: string; onEdit: () => 
   <button className="icon" title="Delete" aria-label={`Delete ${name}`} onClick={onDelete}><Trash2 /></button>
 </>
 
-/** Shows how much is waiting to be saved. Nothing is kept until Save. */
-export function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; busy: boolean; onSave: () => void; onCancel: () => void }) {
-  // Asks before a link or a closed tab throws the changes away.
+/** Asks before a link or a closed tab throws the changes away. */
+export function useUnsaved(on: boolean) {
   useEffect(() => {
-    if (!changes) return
+    if (!on) return
     const click = (e: MouseEvent) => {
       const a = (e.target as Element).closest('a[href]')
       if (a && !a.hasAttribute('target') && !confirm('Your changes are not saved. Leave this page?')) { e.preventDefault(); e.stopPropagation() }
@@ -254,7 +274,12 @@ export function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; 
     document.addEventListener('click', click, true)
     window.addEventListener('beforeunload', close)
     return () => { document.removeEventListener('click', click, true); window.removeEventListener('beforeunload', close) }
-  }, [!changes])
+  }, [on])
+}
+
+/** Shows how much is waiting to be saved. Nothing is kept until Save. */
+export function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; busy: boolean; onSave: () => void; onCancel: () => void }) {
+  useUnsaved(changes > 0)
   return <footer className="save-bar"><span>{changes ? `${changes} ${changes === 1 ? 'change' : 'changes'} not saved yet` : 'Nothing changed'}</span><button disabled={busy} onClick={onCancel}>Cancel</button><button className="main" disabled={busy || !changes} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button></footer>
 }
 

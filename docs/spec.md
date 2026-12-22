@@ -133,7 +133,9 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ### School setup
 
-- School details, academic year months, maximum discount
+- School settings: details, boards and streams, academic years. Year months and maximum discount are in Admin settings
+- Academic structure: every board, class, subject and section in one place, with search, expand and collapse, and links to add each
+- Classes and subjects: a class is saved together with its subjects
 - Boards, classes and subjects, with ready-made CBSE sets and custom ones
 - Academic structure tree, holidays, staff records and password reset
 - Audit log (New)
@@ -157,6 +159,9 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Anything that opens something has an underlined name, an arrow or a button border.
 - Choices in a list, such as subject teachers and electives, are kept only when Save is pressed.
 - The diary is a chat that opens in place of the section or student.
+- The structure is always board or stream, then class with its subjects, then section for one year. Lists of sections, classes, fees, students and subjects stand under these names as headings.
+- Beside every search box is a button for the order: by class under headings, by name from A to Z or Z to A, and others where they help.
+- The first row of a list adds a new one.
 - Every page with records has the same three parts: the menu, the list with search and filters, and the chosen record. Only marks, receipts, report cards and moving to the next year open as a full page, since they need the width or are printed.
 - Nothing opens by itself. A student’s fees or details show only after the student is chosen.
 - Every form has Cancel.
@@ -176,6 +181,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 ### Batches and year end
 
 - Two batches cannot share the same name, class and academic year.
+- A board that is unticked keeps its sections until the end of this year. No section can be made under it for a later year.
+- A class page that is out of date never drops a subject someone else has just added.
 - Each due must be collected, waived or carried forward before a student is promoted.
 - A closed batch is read-only.
 - A student with dues cannot exit.
@@ -260,7 +267,7 @@ Every table except schools, users and sessions carries a school ID, and the data
 | Group | Main tables |
 | --- | --- |
 | Access | schools, users, sessions, staff, staff\_roles, guardians, guardian\_students |
-| Academics | academic\_years, courses, standards, subjects, batches, batch\_subjects (with teacher), holidays |
+| Academics | academic\_years, courses (with other names, the ready-made one it came from, and the last year it runs), standards, subjects, batches, batch\_subjects (with teacher), holidays |
 | Students | students, admission\_details, enrolments (student, batch, from, to), student\_electives, profile\_updates, exits |
 | Attendance | attendance\_sessions, attendance\_marks, leave\_notices, staff\_attendance |
 | Timetable and diary | periods, timetable\_slots, diary\_messages, notifications |

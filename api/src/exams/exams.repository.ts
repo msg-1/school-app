@@ -16,7 +16,7 @@ export class ExamsRepository {
        from exams x join academic_years y on y.id = x.year_id
        where $1::uuid is null or exists (select 1 from exam_papers p join batches b on b.id = p.batch_id left join batch_subjects s on s.batch_id = p.batch_id and s.subject_id = p.subject_id
          where p.exam_id = x.id and (s.teacher_id = $1 or b.class_teacher_id = $1))
-       order by y.starts_on desc, x.created_at`,
+       order by y.starts_on desc, x.created_at desc`,
       [staffId],
     )
   }

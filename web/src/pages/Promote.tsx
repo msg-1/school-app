@@ -22,7 +22,7 @@ export function Promote() {
   const moves = Object.entries(to).filter(([, x]) => x).map(([studentId, toBatchId]) => ({ studentId, toBatchId }))
   const owing = data?.students.filter((x: any) => to[x.id] && x.due_paise > 0) ?? []
   return (
-    <Page title="Move to next year" note="Do this at the end of the year, one section at a time. Then start the new year in School details.">
+    <Page title="Move to next year" note="Do this at the end of the year, one section at a time. Then start the new year in School settings.">
       <div className="filters"><select aria-label="Section" value={batch} onChange={(e) => setPicked(e.target.value)}>{sections.map((b) => <option key={b.id} value={b.id}>{b.standard} {b.name}: {b.students} students</option>)}</select></div>
       <Problem error={error} />
       {data && !data.targets.length && <div className="empty"><p>There are no sections for next year yet. <Link to="/school">Add the next year</Link>, then <Link to="/sections">create its sections</Link>.</p></div>}

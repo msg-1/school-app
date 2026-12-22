@@ -2,7 +2,7 @@ import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { api } from '../api'
-import { Confirm, Field, Form, Page, Problem, Side, Split, Text, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Field, Form, Page, Problem, Search, Side, type Sort, sorted, Split, Text, useLoad, useSave, useToast } from '../ui'
 import { readQuestions } from '../paste'
 
 export type Question = { id: string; body: string; options: string[]; answer: number; marks: number }
@@ -11,17 +11,15 @@ type Chapter = { id: string; title: string; questions: Question[] }
 export function Syllabus() {
   const { id } = useParams()
   const { data, error, reload } = useLoad<any[]>('/syllabus')
-  const [cls, setCls] = useState('')
+  const [sort, setSort] = useState<Sort>('class')
   const [find, setFind] = useState('')
-  const classes = [...new Set(data?.map((s) => s.class))]
   return (
     <Page title="Syllabus" note="Chapters and questions for each subject. Tests are made from these.">
       <Split id={id} base="/syllabus" all="All subjects" error={error} reload={reload}
-        rows={data?.filter((s) => (!cls || s.class === cls) && `${s.name} ${s.class}`.toLowerCase().includes(find.trim().toLowerCase()))}
-        filters={<><input type="search" aria-label="Find a subject" placeholder="Find a subject" value={find} onChange={(e) => setFind(e.target.value)} />
-          {classes.length > 1 && <select aria-label="Class" value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select>}</>}
+        rows={sorted(data?.filter((s) => `${s.name} ${s.headline}`.toLowerCase().includes(find.trim().toLowerCase())), sort, (s) => s.name)}
+        filters={<Search label="Find a subject, class or board" value={find} onChange={setFind} sorts={['class', 'az', 'za']} sort={sort} onSort={setSort} />}
         empty={data?.length ? 'No subject matches.' : 'You have no subjects yet. The office gives each subject a teacher in Sections.'}
-        item={(s) => ({ title: s.name, note: `${s.class}. ${s.chapters} ${s.chapters === 1 ? 'chapter' : 'chapters'}, ${s.questions} ${s.questions === 1 ? 'question' : 'questions'}` })}>
+        item={(s) => ({ title: s.name, group: sort === 'class' && s.headline, note: `${sort === 'class' ? '' : `${s.class}. `}${s.chapters} ${s.chapters === 1 ? 'chapter' : 'chapters'}, ${s.questions} ${s.questions === 1 ? 'question' : 'questions'}` })}>
         <SubjectSyllabus />
       </Split>
     </Page>

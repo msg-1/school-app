@@ -4,10 +4,10 @@ import type { SchoolCtx } from '../common/context.js'
 import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { SettingsService } from '../settings/settings.service.js'
-import { AcademicsRepository, type Part } from './academics.repository.js'
+import { AcademicsRepository } from './academics.repository.js'
 import { OTHER_NAMES, TEMPLATES } from './templates.js'
 
-const LABEL: Record<Part, string> = { courses: 'board', standards: 'class', subjects: 'subject' }
+export type ClassInput = { name: string; otherNames: string; subjects: { id: string | null; name: string; elective: boolean }[]; removed: string[] }
 
 /** 2026 with June to April gives 2026-27, from 1 June 2026 to 30 April 2027. */
 export function yearDates(startYear: number, first: number, last: number) {
@@ -67,60 +67,88 @@ export class AcademicsService {
       const subjects = await this.repo.subjects(q)
       const standards = (await this.repo.standards(q)).map((s) => ({ ...s, subjects: subjects.filter((x) => x.standard_id === s.id) }))
       const courses = (await this.repo.courses(q)).map((c) => ({ ...c, classes: standards.filter((s: Row) => s.course_id === c.id) }))
-      const names = new Set(courses.map((c: Row) => c.name))
-      return { courses, templates: TEMPLATES.map((t) => ({ key: t.key, name: t.name, classes: t.classes.length, added: names.has(t.name) })) }
+      const added = new Set(courses.map((c: Row) => c.template_key))
+      return { courses, templates: TEMPLATES.filter((t) => !added.has(t.key)).map((t) => ({ key: t.key, name: t.name, other_names: t.other, classes: t.classes.length, subjects: t.classes.reduce((n, c) => n + c.subjects.length, 0) })) }
     })
   }
-  addTemplates(ctx: SchoolCtx, keys: string[]) {
+  /** The boards a school runs: adds ready-made ones with their classes and subjects, stops some after this year, and runs some again. */
+  setBoards(ctx: SchoolCtx, b: { add: string[]; stop: string[]; resume: string[] }) {
     return this.db.tx(ctx, async (q) => {
-      for (const t of TEMPLATES.filter((t) => keys.includes(t.key))) {
-        const courseId = await this.repo.addCourse(q, ctx.schoolId, t.name)
+      for (const t of TEMPLATES.filter((t) => b.add.includes(t.key))) {
+        const courseId = await this.repo.addCourse(q, ctx.schoolId, t.name, t.other, t.key)
         for (const c of t.classes) {
           const standardId = await this.repo.addStandard(q, ctx.schoolId, courseId, c.name, OTHER_NAMES[c.name] ?? '')
           for (const s of c.subjects) await this.repo.addSubject(q, ctx.schoolId, standardId, s.replace('?', ''), s.endsWith('?'))
         }
         await audit(q, ctx, 'added', 'board', courseId, null, { name: t.name, classes: t.classes.length })
       }
+      const year = b.stop.length ? (await this.repo.years(q)).find((y) => y.status === 'current') : null
+      if (b.stop.length && !year) throw new AppError(409, 'NO_YEAR', 'Add this school year first. A board stops at the end of a year.')
+      for (const [ids, to] of [[b.stop, year], [b.resume, null]] as const)
+        for (const id of ids) {
+          const old = await this.repo.part(q, 'courses', id)
+          if (!old) throw notFound('board')
+          await this.repo.setLastYear(q, id, to?.id ?? null)
+          await audit(q, ctx, to ? 'stopped' : 'runs again', 'board', id, { name: old.name }, to ? { lastYear: to.name } : {})
+        }
     })
   }
-  addCourse(ctx: SchoolCtx, name: string) {
-    return this.added(ctx, 'courses', { name }, (q) => this.repo.addCourse(q, ctx.schoolId, name))
-  }
-  addStandard(ctx: SchoolCtx, courseId: string, name: string, otherNames: string) {
-    return this.added(ctx, 'standards', { name, otherNames }, (q) => this.repo.addStandard(q, ctx.schoolId, courseId, name, otherNames))
-  }
-  addSubject(ctx: SchoolCtx, standardId: string, name: string, elective: boolean) {
-    return this.added(ctx, 'subjects', { name, elective }, (q) => this.repo.addSubject(q, ctx.schoolId, standardId, name, elective))
-  }
-  private added(ctx: SchoolCtx, part: Part, after: Row, add: (q: Tx) => Promise<string>) {
+  addCourse(ctx: SchoolCtx, name: string, otherNames: string) {
     return this.db.tx(ctx, async (q) => {
-      const id = await add(q)
-      await audit(q, ctx, 'added', LABEL[part], id, null, after)
+      const id = await this.repo.addCourse(q, ctx.schoolId, name, otherNames, null)
+      await audit(q, ctx, 'added', 'board', id, null, { name, otherNames })
       return { id }
     })
   }
-  changePart(ctx: SchoolCtx, part: Part, id: string, name: string, elective?: boolean, otherNames?: string) {
+  changeCourse(ctx: SchoolCtx, id: string, name: string, otherNames: string) {
     return this.db.tx(ctx, async (q) => {
-      const old = await this.repo.part(q, part, id)
-      if (!old) throw notFound(LABEL[part])
-      await this.repo.rename(q, part, id, name)
-      if (part === 'subjects' && elective !== undefined) await this.repo.setElective(q, id, elective)
-      if (part === 'standards' && otherNames !== undefined) await this.repo.setOtherNames(q, id, otherNames)
-      await audit(q, ctx, 'changed', LABEL[part], id, { name: old.name, elective: old.is_elective, otherNames: old.other_names }, { name, elective, otherNames })
+      const old = await this.repo.part(q, 'courses', id)
+      if (!old) throw notFound('board')
+      await this.repo.rename(q, 'courses', id, name, otherNames)
+      await audit(q, ctx, 'changed', 'board', id, { name: old.name, otherNames: old.other_names }, { name, otherNames })
     })
   }
-  removePart(ctx: SchoolCtx, part: Part, id: string) {
+  /**
+   * A class with its subjects, all saved or none. Subjects keep the order they are sent in.
+   * Removed ones are named, so that a subject someone else has just added is never dropped by an older page.
+   */
+  saveClass(ctx: SchoolCtx, courseId: string | null, classId: string | null, b: ClassInput) {
+    return this.db.tx(ctx, async (q) => {
+      const old = classId ? await this.repo.part(q, 'standards', classId) : null
+      if (classId && !old) throw notFound('class')
+      if (courseId && !(await this.repo.part(q, 'courses', courseId))) throw notFound('board')
+      const mine = async (id: string) => (await this.repo.subjects(q)).filter((s) => s.standard_id === id)
+      const show = async (id: string, name: string, otherNames: string) => ({ name, otherNames, subjects: (await mine(id)).map((s) => s.name + (s.is_elective ? ' (elective)' : '')) })
+      const before = old ? await show(old.id, old.name, old.other_names) : null
+      const id: string = old?.id ?? (await this.repo.addStandard(q, ctx.schoolId, courseId!, b.name, b.otherNames))
+      if (old) await this.repo.rename(q, 'standards', id, b.name, b.otherNames)
+      const known = new Map((await mine(id)).map((s) => [s.id as string, s.name as string]))
+      if (b.subjects.some((s) => s.id && !known.has(s.id))) throw new AppError(409, 'LIST_CHANGED', 'The subjects of this class have changed. Refresh the page.')
+      for (const x of b.removed.filter((x) => known.has(x)))
+        await this.inUse(`${known.get(x)} is used in a finished year, a test or an exam, so it cannot be deleted.`, () => this.repo.remove(q, 'subjects', x))
+      for (const [i, s] of b.subjects.entries())
+        if (s.id) await this.repo.updateSubject(q, s.id, s, i)
+        else await this.repo.addSubject(q, ctx.schoolId, id, s.name, s.elective, i)
+      await audit(q, ctx, old ? 'changed' : 'added', 'class', id, before, await show(id, b.name, b.otherNames))
+      return { id }
+    })
+  }
+  removePart(ctx: SchoolCtx, part: 'courses' | 'standards', id: string) {
+    const label = part === 'courses' ? 'board' : 'class'
     return this.db.tx(ctx, async (q) => {
       const old = await this.repo.part(q, part, id)
-      if (!old) throw notFound(LABEL[part])
-      try {
-        await this.repo.remove(q, part, id)
-      } catch (e) {
-        if ((e as { code?: string }).code !== '23503') throw e
-        throw new AppError(409, 'IN_USE', part === 'courses' ? 'Remove its classes first.' : `This ${LABEL[part]} is in use, so it cannot be removed.`)
-      }
-      await audit(q, ctx, 'removed', LABEL[part], id, { name: old.name }, null)
+      if (!old) throw notFound(label)
+      await this.inUse(part === 'courses' ? 'Delete its classes first.' : 'This class has sections, so it cannot be deleted.', () => this.repo.remove(q, part, id))
+      await audit(q, ctx, 'removed', label, id, { name: old.name }, null)
     })
+  }
+  private async inUse(message: string, work: () => Promise<unknown>) {
+    try {
+      await work()
+    } catch (e) {
+      if ((e as { code?: string }).code !== '23503') throw e
+      throw new AppError(409, 'IN_USE', message)
+    }
   }
 
   batches(ctx: SchoolCtx) {
@@ -136,7 +164,9 @@ export class AcademicsService {
     return this.db.tx(ctx, async (q) => {
       const y = await this.repo.year(q, b.yearId)
       if (!y || y.status === 'passed') throw new AppError(409, 'BATCH_CLOSED', 'Choose the current year or a later one.')
-      if (!(await this.repo.part(q, 'standards', b.standardId))) throw notFound('class')
+      const board = await this.repo.boardOf(q, b.standardId)
+      if (!board) throw notFound('class')
+      if (board.last_year_starts && y.starts_on > board.last_year_starts) throw new AppError(409, 'BOARD_STOPPED', `${board.name} stops after ${board.last_year}. To go on with it, tick it again in School settings.`)
       await this.checkTeacher(q, b.classTeacherId)
       const id = await this.repo.addBatch(q, ctx.schoolId, b)
       await audit(q, ctx, 'added', 'section', id, null, { name: b.name, year: y.name })
@@ -155,12 +185,7 @@ export class AcademicsService {
   removeBatch(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
       const old = await this.openBatch(q, ctx, id)
-      try {
-        await this.repo.removeBatch(q, id)
-      } catch (e) {
-        if ((e as { code?: string }).code !== '23503') throw e
-        throw new AppError(409, 'IN_USE', 'Students, attendance, tests, exams or diary notes belong to this section, so it cannot be removed.')
-      }
+      await this.inUse('Students, attendance, tests, exams or diary notes belong to this section, so it cannot be removed.', () => this.repo.removeBatch(q, id))
       await audit(q, ctx, 'removed', 'section', id, { name: `${old.standard} ${old.name}`, year: old.year }, null)
     })
   }

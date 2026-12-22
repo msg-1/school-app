@@ -70,8 +70,8 @@ describe('roles', () => {
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
     'GET /permissions': admin, 'PUT /permissions': admin,
     'GET /school': admin, 'PUT /school': admin, 'GET /years': sections, 'POST /years': admin, 'POST /years/:id/start': admin,
-    'GET /structure': admin, 'POST /structure/templates': admin, 'POST /structure/courses': admin, 'POST /structure/courses/:id/classes': admin,
-    'POST /structure/classes/:id/subjects': admin, 'PUT /structure/:part/:id': admin, 'DELETE /structure/:part/:id': admin,
+    'GET /structure': admin, 'PUT /structure/courses': admin, 'POST /structure/courses': admin, 'PUT /structure/courses/:id': admin, 'DELETE /structure/courses/:id': admin, 'POST /structure/courses/:id/classes': admin,
+    'PUT /structure/classes/:id': admin, 'DELETE /structure/classes/:id': admin,
     'GET /batches': sections, 'GET /batches/:id': sections, 'GET /batches/teachers': admin, 'GET /batches/classes': admin, 'POST /batches': admin,
     'PUT /batches/:id': admin, 'DELETE /batches/:id': admin, 'PUT /batches/:id/subjects/:subjectId': admin,
     'GET /staff': admin, 'POST /staff': admin, 'PUT /staff/:id': admin, 'POST /staff/:id/reset-password': admin,
@@ -289,11 +289,42 @@ describe('classes and years', () => {
     const c = w.a.classes[2]
     const b = await ok(w.a.admin('POST', '/batches', { name: 'S', standardId: c.id, yearId: w.a.year.id }))
     assert.equal((await ok(w.a.admin('GET', `/batches/${b.id}`))).subjectList.length, c.subjects.length)
-    const s = await ok(w.a.admin('POST', `/structure/classes/${c.id}/subjects`, { name: 'Chess', elective: true }))
+    const list = c.subjects.map((s: any) => ({ id: s.id, name: s.name, elective: s.is_elective }))
+    const save = (body: object) => w.a.admin('PUT', `/structure/classes/${c.id}`, { name: c.name, otherNames: 'Grade 3 / 3rd', ...body })
+    const now = async () => (await ok(w.a.admin('GET', '/structure'))).courses.flatMap((x: any) => x.classes).find((x: any) => x.id === c.id)
+    await ok(save({ subjects: [{ name: 'Chess', elective: true }, ...list] }))
     assert.equal((await ok(w.a.admin('GET', `/batches/${b.id}`))).subjectList.length, c.subjects.length + 1)
-    await ok(w.a.admin('DELETE', `/structure/subjects/${s.id}`))
+    const chess = (await now()).subjects[0]
+    assert.deepEqual([chess.name, chess.is_elective, (await now()).other_names], ['Chess', true, 'Grade 3, 3rd'])
+    // An older page that does not know about Chess leaves it alone. Two of the same name save nothing.
+    await ok(save({ subjects: list }))
+    assert.equal((await now()).subjects.length, c.subjects.length + 1)
+    assert.deepEqual(await code(save({ name: 'Renamed', subjects: [...list, { name: 'Chess' }] })), [409, 'DUPLICATE'])
+    assert.equal((await now()).name, c.name)
+    assert.deepEqual(await code(save({ subjects: [{ id: w.b.classes[0].subjects[0].id, name: 'X' }] })), [409, 'LIST_CHANGED'])
+    await ok(save({ subjects: list, removed: [chess.id] }))
+    assert.equal((await ok(w.a.admin('GET', `/batches/${b.id}`))).subjectList.length, c.subjects.length)
     assert.deepEqual(await code(w.a.admin('DELETE', `/structure/classes/${c.id}`)), [409, 'IN_USE'])
     assert.deepEqual(await code(w.a.admin('POST', '/batches', { name: 'S', standardId: c.id, yearId: w.a.year.id })), [409, 'DUPLICATE'])
+  })
+  test('a board can stop after this year, and run again', async () => {
+    const boards = async () => (await ok(w.a.admin('GET', '/structure')))
+    const primary = (await boards()).courses[0]
+    const next = await ok(w.a.admin('POST', '/years', { startYear: Number(w.a.year.starts_on.slice(0, 4)) + 1 }))
+    const add = (name: string, yearId: string) => w.a.admin('POST', '/batches', { name, standardId: primary.classes[0].id, yearId })
+    await ok(w.a.admin('PUT', '/structure/courses', { stop: [primary.id] }))
+    assert.equal((await boards()).courses[0].last_year, w.a.year.name)
+    assert.deepEqual(await code(add('Later', next.id)), [409, 'BOARD_STOPPED'])
+    await ok(add('Now', w.a.year.id))
+    await ok(w.a.admin('PUT', '/structure/courses', { resume: [primary.id], add: ['science'] }))
+    await ok(add('Later', next.id))
+    // Renaming a ready-made board does not offer it again.
+    const science = (await boards()).courses.find((c: any) => c.template_key === 'science')
+    await ok(w.a.admin('PUT', `/structure/courses/${science.id}`, { name: 'Science stream', otherNames: '' }))
+    assert.ok(!(await boards()).templates.some((t: any) => t.key === 'science'))
+    assert.deepEqual(await code(w.a.admin('PUT', '/structure/courses', { add: ['science'] })), [409, 'DUPLICATE'])
+    assert.deepEqual(await code(w.a.admin('DELETE', `/structure/courses/${science.id}`)), [409, 'IN_USE'])
+    assert.equal((await w.a.admin('PUT', '/structure/courses', { stop: [(await ok(w.b.admin('GET', '/structure'))).courses[0].id] })).status, 404)
   })
   test('a finished year is locked, and keeps its subjects', async () => {
     const c = w.b.classes[3]
@@ -301,7 +332,7 @@ describe('classes and years', () => {
     const next = await ok(w.b.admin('POST', '/years', { startYear: Number(w.b.year.starts_on.slice(0, 4)) + 1 }))
     await ok(w.b.admin('POST', `/years/${next.id}/start`))
     assert.deepEqual(await code(w.b.admin('PUT', `/batches/${b.id}`, { name: 'New' })), [409, 'BATCH_CLOSED'])
-    assert.deepEqual(await code(w.b.admin('DELETE', `/structure/subjects/${c.subjects[0].id}`)), [409, 'IN_USE'])
+    assert.deepEqual(await code(w.b.admin('PUT', `/structure/classes/${c.id}`, { name: c.name, removed: [c.subjects[0].id] })), [409, 'IN_USE'])
     assert.deepEqual((await ok(w.b.admin('GET', '/years'))).map((y: any) => y.status), ['current', 'passed'])
   })
   test('year names and dates', () => {

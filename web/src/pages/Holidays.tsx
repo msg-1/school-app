@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, day } from '../api'
-import { Confirm, Entry, Form, Page, Problem, Text, Tools, useCan, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Entry, Form, Page, Problem, Search, type Sort, sorted, Text, Tools, useCan, useLoad, useSave, useToast } from '../ui'
 
 type Holiday = { id: string; from_date: string; to_date: string; reason: string; days: number; added_by: string | null }
 const length = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
@@ -8,28 +8,32 @@ const length = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 export function Holidays() {
   const { data, error, reload } = useLoad<Holiday[]>('/holidays')
   const [find, setFind] = useState('')
-  const [editing, setEditing] = useState<string>()
+  const [sort, setSort] = useState<Sort>('new')
+  // The box above the list adds a holiday, or changes this one.
+  const [editing, setEditing] = useState<Holiday>()
   const [gone, setGone] = useState<Holiday>()
   // A new key empties the form.
   const [turn, setTurn] = useState(0)
   const can = useCan('holidays')
   const toast = useToast()
-  const rows = data?.filter((h) => `${h.reason} ${day(h.from_date)} ${day(h.to_date)}`.toLowerCase().includes(find.trim().toLowerCase()))
+  const found = data?.filter((h) => `${h.reason} ${day(h.from_date)} ${day(h.to_date)}`.toLowerCase().includes(find.trim().toLowerCase()))
+  const rows = sort === 'old' ? found && [...found].reverse() : sorted(found, sort, (h) => h.reason)
+  const close = () => { setEditing(undefined); setTurn(turn + 1) }
   return (
     <Page title="Holidays" note="Staff and parents see these dates.">
-      {can && <Edit key={turn} onClose={() => setTurn(turn + 1)} onDone={() => { setTurn(turn + 1); void reload() }} />}
-      <div className="filters"><input type="search" aria-label="Find a holiday" placeholder="Find a holiday or a month, such as Dec" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+      {can && <Edit key={`${editing?.id}/${turn}`} holiday={editing} onClose={close} onDone={() => { close(); void reload() }} />}
+      <div className="filters"><Search label="Find a holiday or month" value={find} onChange={setFind} sorts={['new', 'old', 'az']} sort={sort} onSort={setSort} /></div>
       <Problem error={error} />
       {!data && !error && <p className="wait">Loading…</p>}
       {rows && !rows.length && <p className="faint">{data!.length ? 'No holiday matches.' : 'No holidays yet.'}</p>}
       <ul className="holidays">{rows?.map((h) => (
-        <li key={h.id}>{editing === h.id ? <Edit holiday={h} onClose={() => setEditing(undefined)} onDone={() => { setEditing(undefined); void reload() }} /> : <>
+        <li key={h.id} className={editing?.id === h.id ? 'changed' : ''}>
           <div><h3>{h.reason}</h3>
             <p className="spread"><span>{day(h.from_date)}{h.days > 1 && ` to ${day(h.to_date)}`}</span><b>{length(h.days)}</b><small>Added by {h.added_by || 'former staff'}</small></p></div>
-          {can && <span><Tools name={h.reason} onEdit={() => setEditing(h.id)} onDelete={() => setGone(h)} /></span>}
-        </>}</li>
+          {can && <span><Tools name={h.reason} onEdit={() => setEditing(h)} onDelete={() => setGone(h)} /></span>}
+        </li>
       ))}</ul>
-      {gone && <Confirm title={`Delete ${gone.reason}?`} action="Delete holiday" onClose={() => setGone(undefined)} onYes={async () => { await api('DELETE', `/holidays/${gone.id}`); toast('Holiday deleted'); setGone(undefined); await reload() }}>{gone.days > 1 ? 'These become normal school days.' : 'It becomes a normal school day.'}</Confirm>}
+      {gone && <Confirm title={`Delete ${gone.reason}?`} action="Delete holiday" onClose={() => setGone(undefined)} onYes={async () => { await api('DELETE', `/holidays/${gone.id}`); toast('Holiday deleted'); setGone(undefined); if (editing?.id === gone.id) close(); await reload() }}>{gone.days > 1 ? 'These become normal school days.' : 'It becomes a normal school day.'}</Confirm>}
     </Page>
   )
 }

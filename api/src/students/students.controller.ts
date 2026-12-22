@@ -38,6 +38,7 @@ const Find = z.object({
   batch: id.optional(),
   state: z.enum(['active', 'past', 'review']).default('active'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
+  sort: z.enum(['az', 'za', 'class', 'number', 'recent']).default('az'),
 })
 
 @Controller('students')
@@ -46,7 +47,7 @@ export class StudentsController {
 
   @Get() @Needs('students', 'own')
   list(@Who() ctx: SchoolCtx, @Query(new Valid(Find)) f: z.infer<typeof Find>) {
-    return this.service.list(ctx, { find: f.find, batchId: f.batch ?? null, state: f.state, page: f.page })
+    return this.service.list(ctx, { find: f.find, batchId: f.batch ?? null, state: f.state, page: f.page, sort: f.sort })
   }
   @Get('form') @Needs('students', 'own')
   form(@Who() ctx: SchoolCtx) {

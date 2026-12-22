@@ -1,8 +1,8 @@
-import { KeyRound, Plus } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { api, phoneText, ROLE_NAMES } from '../api'
-import { Alone, Confirm, Facts, Form, Page, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { Alone, Confirm, Facts, Form, Page, Search, type Sort, sorted, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Person = { id: string; first_name: string; last_name: string; qualification: string; phone: string | null; email: string | null; roles: string[]; is_active: boolean; must_change_password: boolean }
 const nameOf = (p: Person) => `${p.first_name} ${p.last_name}`.trim()
@@ -12,18 +12,19 @@ export function Staff() {
   const { data, error, reload } = useLoad<Person[]>('/staff')
   const [find, setFind] = useState('')
   const [role, setRole] = useState('')
+  const [sort, setSort] = useState<Sort>('active')
   const [made, setMade] = useState<{ name: string; login: string; password: string | null }>()
   const can = useCan('staff')
   const go = useNavigate()
-  const rows = data?.filter((p) => (!role || p.roles.includes(role)) && `${nameOf(p)} ${p.phone} ${p.email}`.toLowerCase().includes(find.trim().toLowerCase()))
+  const rows = sorted(data?.filter((p) => (!role || p.roles.includes(role)) && `${nameOf(p)} ${p.phone} ${p.email}`.toLowerCase().includes(find.trim().toLowerCase())), sort, nameOf)
   const person = data?.find((p) => p.id === id)
   const head = data?.find((p) => p.is_active && p.id !== id && p.roles.includes('admin'))
   const roles = (p: Person) => p.roles.map((r) => ROLE_NAMES[r]).join(', ')
   return (
-    <Page title="Staff" note={data && `${data.filter((p) => p.is_active).length} active`} action={can && <Link className="button main" to="/staff/new"><Plus />Add staff</Link>}>
-      <Split id={id} base="/staff" all="All staff" rows={rows} error={error} reload={reload}
+    <Page title="Staff" note={data && `${data.filter((p) => p.is_active).length} active`}>
+      <Split id={id} base="/staff" all="All staff" add={can && 'Add new staff'} rows={rows} error={error} reload={reload}
         filters={<>
-          <input type="search" aria-label="Find staff by name, phone or email" placeholder="Name, phone or email" value={find} onChange={(e) => setFind(e.target.value)} />
+          <Search label="Name, phone or email" value={find} onChange={setFind} sorts={['active', 'az', 'za']} sort={sort} onSort={setSort} />
           <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{Object.entries(ROLE_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </>}
         empty={data?.length ? 'Nobody matches. Try a shorter name or all roles.' : 'No staff yet.'}

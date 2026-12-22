@@ -1,8 +1,7 @@
-import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { Alone, Confirm, Form, Page, Problem, Side, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Alone, Confirm, Form, Page, Problem, Search, Side, type Sort, sorted, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
 import { useSections } from './Students'
 
 export function Exams() {
@@ -10,14 +9,15 @@ export function Exams() {
   const { data, error, reload } = useLoad('/exams')
   const [find, setFind] = useState('')
   const [year, setYear] = useState('')
+  const [sort, setSort] = useState<Sort>('new')
   const can = useCan('exams')
   const go = useNavigate()
   const years = [...new Set<string>(data?.exams.map((x: any) => x.year))]
   return (
-    <Page title="Exams" note="Exams held at school. Enter their marks here, then publish report cards." action={<div className="actions"><Link className="button" to="/reports">Report cards</Link>{can && data && <Link className="button main" to="/exams/new"><Plus />Add exam</Link>}</div>}>
-      <Split id={id} base="/exams" all="All exams" error={error} reload={reload}
-        rows={data?.exams.filter((x: any) => (!year || x.year === year) && x.name.toLowerCase().includes(find.trim().toLowerCase()))}
-        filters={<><input type="search" aria-label="Find an exam" placeholder="Find an exam" value={find} onChange={(e) => setFind(e.target.value)} />
+    <Page title="Exams" note="Exams held at school. Enter their marks here, then publish report cards." action={<Link className="button" to="/reports">Report cards</Link>}>
+      <Split id={id} base="/exams" all="All exams" add={can && data && 'Add new exam'} error={error} reload={reload}
+        rows={sorted<any>(data?.exams.filter((x: any) => (!year || x.year === year) && x.name.toLowerCase().includes(find.trim().toLowerCase())), sort, (x) => x.name)}
+        filters={<><Search label="Find an exam" value={find} onChange={setFind} sorts={['new', 'az', 'za']} sort={sort} onSort={setSort} />
           {years.length > 1 && <select aria-label="Academic year" value={year} onChange={(e) => setYear(e.target.value)}><option value="">All years</option>{years.map((y) => <option key={y}>{y}</option>)}</select>}</>}
         empty={data?.exams.length ? 'No exam matches.' : can ? 'No exams yet. Add one, such as Half-yearly.' : 'No exams for your subjects yet.'}
         item={(x: any) => ({ title: x.name, note: `${x.year}, ${x.batches.length} ${x.batches.length === 1 ? 'section' : 'sections'}`, mark: x.weight ? `${x.weight}% of the year` : undefined })}>

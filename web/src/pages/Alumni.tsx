@@ -1,8 +1,7 @@
-import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { api, day } from '../api'
-import { Alone, Form, Page, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Alone, Form, Search, Split, Page, Text, useCan, useLoad, useSave, useToast } from '../ui'
 import { Student } from './Student'
 import { Pager, useSettled } from './Students'
 
@@ -10,14 +9,15 @@ export function Alumni() {
   const { id } = useParams()
   const [find, setFind] = useState('')
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState<'new' | 'az' | 'za'>('new')
   const words = useSettled(find)
   const can = useCan('students')
   const go = useNavigate()
-  const { data, error, reload } = useLoad(`/students?${new URLSearchParams({ state: 'past', find: words, page: String(page) })}`)
+  const { data, error, reload } = useLoad(`/students?${new URLSearchParams({ state: 'past', find: words, page: String(page), sort: sort === 'new' ? 'recent' : sort })}`)
   return (
-    <Page title="Alumni" note="Students who have left. Their records stay here." action={can && <Link className="button main" to="/alumni/new"><Plus />Add past student</Link>}>
-      <Split id={id} base="/alumni" all="All alumni" rows={data?.rows} error={error} reload={reload}
-        filters={<input type="search" aria-label="Find by name, admission number or phone" placeholder="Name, number or phone" value={find} onChange={(e) => { setFind(e.target.value); setPage(1) }} />}
+    <Page title="Alumni" note="Students who have left. Their records stay here.">
+      <Split id={id} base="/alumni" all="All alumni" add={can && 'Add past student'} rows={data?.rows} error={error} reload={reload}
+        filters={<Search label="Name, number or phone" value={find} onChange={(v) => { setFind(v); setPage(1) }} sorts={['new', 'az', 'za']} sort={sort} onSort={(s) => { setSort(s); setPage(1) }} />}
         empty={words ? 'Nobody matches. Try a shorter name.' : 'Nobody yet. Students appear here when you record their exit.'}
         item={(s: any) => ({ title: s.name, note: `Left ${day(s.exited_on)}` })}
         more={data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}>

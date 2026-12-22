@@ -10,7 +10,7 @@ export type Level = (typeof LEVELS)[number]
 type AreaRule = { label: string; module?: string; allowed: readonly Level[]; defaults: Partial<Record<Role, Level>> }
 
 export const AREAS = {
-  school: { label: 'School details, classes and subjects', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit' } },
+  school: { label: 'School settings, classes and subjects', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit' } },
   staff: { label: 'Staff', allowed: ['none', 'view', 'edit'], defaults: { admin: 'edit' } },
   batches: { label: 'Sections', allowed: ['none', 'own', 'view', 'edit'], defaults: { admin: 'edit', teacher: 'own', accountant: 'view' } },
   // Class teachers with "own" can also admit students to their own section.

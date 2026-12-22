@@ -2,7 +2,7 @@ import { Phone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { api, ApiError, clock, clockOf, day, phoneText } from '../api'
-import { Beside, Confirm, Facts, Page, Problem, Split, useEvery, useLoad, useMe, useSave, useToast } from '../ui'
+import { Beside, Confirm, Facts, Page, Problem, Search, type Sort, sorted, Split, useEvery, useLoad, useMe, useSave, useToast } from '../ui'
 import { useChild } from './Parent'
 
 const change = (r: { is_cancelled: boolean; delay_minutes: number }) => (r.is_cancelled ? 'No bus today' : r.delay_minutes ? `About ${r.delay_minutes} minutes late today` : '')
@@ -15,6 +15,7 @@ export function Buses() {
   const { data, error, reload } = useLoad<any[]>('/trips')
   const [find, setFind] = useState('')
   const [show, setShow] = useState('')
+  const [sort, setSort] = useState<Sort>('az')
   const { me } = useMe()
   useEvery(reload)
   const mine = me.access.transport === 'own'
@@ -24,8 +25,8 @@ export function Buses() {
     <Page title={mine ? 'My bus' : 'Buses today'} note={mine ? 'Choose morning or evening to start.' : 'Where each bus is on its route.'}>
       {mine && data && data.length < 2 ? <div className="pane"><Problem error={error} />{detail ? <Beside value>{detail}</Beside> : <div className="empty"><p>You are not on a bus today. Ask the office if this is wrong.</p></div>}</div> : (
         <Split id={id} base="/bus" all="All buses" error={error} reload={reload}
-          rows={data?.filter((x) => `${x.name} ${x.ways.map((w: any) => `${w.vehicle} ${w.driver}`).join(' ')}`.toLowerCase().includes(find.trim().toLowerCase()) && (!show || (show === 'on' ? x.ways.some(running) : !x.ways.some((w: any) => w.trip))))}
-          filters={<><input type="search" aria-label="Find a route, bus or driver" placeholder="Route, bus or driver" value={find} onChange={(e) => setFind(e.target.value)} />
+          rows={sorted(data?.filter((x) => `${x.name} ${x.ways.map((w: any) => `${w.vehicle} ${w.driver}`).join(' ')}`.toLowerCase().includes(find.trim().toLowerCase()) && (!show || (show === 'on' ? x.ways.some(running) : !x.ways.some((w: any) => w.trip)))), sort, (x) => x.name)}
+          filters={<><Search label="Route, bus or driver" value={find} onChange={setFind} sorts={['az', 'za']} sort={sort} onSort={setSort} />
             <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}><option value="">All buses</option><option value="on">On the way now</option><option value="not">Not started today</option></select></>}
           empty={data?.length ? 'No bus matches.' : 'No routes yet. Add them in Transport.'}
           item={(x) => ({ title: x.name, note: x.ways[0].vehicle ?? 'No bus yet', mark: x.ways.some(running) ? 'On the way' : x.ways.every((w: any) => w.is_cancelled) && 'No bus today' })}>

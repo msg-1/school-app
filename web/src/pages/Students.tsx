@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { pageNumbers } from '../pager'
-import { Page, Split, useLoad, useMe } from '../ui'
+import { Page, Search, Split, useLoad, useMe } from '../ui'
 import { Student } from './Student'
 
 /** Sections of this year. With `next`, also those of a year that has not started, for early admissions. */
@@ -38,11 +38,12 @@ export function Students() {
   const review = params.get('state') === 'review'
   const [find, setFind] = useState('')
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState<'class' | 'az' | 'za' | 'number'>('class')
   const words = useSettled(find)
   const sections = useSections()
   const { me } = useMe()
   const edits = me.access.students === 'edit'
-  const { data, error, reload } = useLoad(`/students?${new URLSearchParams({ find: words, page: String(page), ...(batch && { batch }), ...(review && { state: 'review' }) })}`)
+  const { data, error, reload } = useLoad(`/students?${new URLSearchParams({ find: words, page: String(page), sort, ...(batch && { batch }), ...(review && { state: 'review' }) })}`)
   const waiting = useLoad(edits ? '/students?state=review' : null)
   const filter = (k: string, v: string) => { setPage(1); setParams((p) => { if (v) p.set(k, v); else p.delete(k); return p }, { replace: true }) }
   // Another student opens on their details, not on the diary.
@@ -57,12 +58,12 @@ export function Students() {
       </div>}>
       <Split id={id} base="/students" query={query} all="All students" rows={data?.rows} error={error} reload={again}
         filters={<>
-          <input type="search" aria-label="Find by name, admission number or phone" placeholder="Name, number or phone" value={find} onChange={(e) => { setFind(e.target.value); setPage(1) }} />
+          <Search label="Name, number or phone" value={find} onChange={(v) => { setFind(v); setPage(1) }} sorts={['class', 'az', 'za', 'number']} sort={sort} onSort={(s) => { setSort(s); setPage(1) }} />
           {sections.length > 0 && <select aria-label="Section" value={batch} onChange={(e) => filter('batch', e.target.value)}><option value="">All sections</option>{sections.map((b) => <option key={b.id} value={b.id}>{b.standard} {b.name}</option>)}</select>}
         </>}
         above={(waiting.data?.total > 0 || review) && <button className="waiting" aria-pressed={review} onClick={() => filter('state', review ? '' : 'review')}>{review ? 'Show everyone' : 'Details to review'}{!review && <b>{waiting.data.total}</b>}</button>}
         empty={review ? 'No details from parents are waiting.' : words || batch ? 'Nobody matches. Try a shorter name or all sections.' : 'No students yet. Admit one, or paste a whole class at once.'}
-        item={(s: any) => ({ title: s.name, note: s.section ?? 'No section', mark: edits && s.review && 'Review' })}
+        item={(s: any) => ({ title: s.name, group: sort === 'class' && (s.headline ?? 'No section'), note: s.section ?? 'No section', mark: edits && s.review && 'Review' })}
         more={data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}>
         <Student id={id!} />
       </Split>

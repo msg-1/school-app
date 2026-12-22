@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Post, Put }
 import { z } from 'zod'
 import { audit } from '../audit/audit.service.js'
 import { type SchoolCtx, Who } from '../common/context.js'
-import { Db, type Row, type Tx } from '../common/db.js'
+import { HEADLINE, Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { Needs } from '../common/guard.js'
 import { text, Valid } from '../common/validate.js'
@@ -27,7 +27,7 @@ export class SyllabusRepository {
   /** Null staffId means every subject. */
   subjects(q: Tx, staffId: string | null) {
     return q.rows(
-      `select j.id, j.name, t.name as class, c.name as board, (select count(*)::int from chapters k where k.subject_id = j.id) as chapters,
+      `select j.id, j.name, t.name as class, ${HEADLINE('c', 't')} as headline, (select count(*)::int from chapters k where k.subject_id = j.id) as chapters,
          (select count(*)::int from questions n join chapters k on k.id = n.chapter_id where k.subject_id = j.id) as questions
        from subjects j join standards t on t.id = j.standard_id join courses c on c.id = t.course_id
        where $1::uuid is null or j.id in ${TAUGHT} order by c.position, t.position, j.position, j.name`,

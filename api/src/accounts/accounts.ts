@@ -14,7 +14,8 @@ import { SettingsService } from '../settings/settings.service.js'
 
 const month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month.')
 const Month = z.object({ month })
-const Find = z.object({ find: z.string().trim().max(60).default(''), page: z.coerce.number().int().min(1).max(10_000).default(1) })
+const Find = z.object({ find: z.string().trim().max(60).default(''), page: z.coerce.number().int().min(1).max(10_000).default(1), sort: z.enum(['new', 'old', 'high', 'az']).default('new') })
+const PAID_ORDER = { new: 'p.paid_on desc, p.seq desc', old: 'p.paid_on, p.seq', high: 'p.amount_paise desc, p.seq desc', az: `lower(p.receipt->'student'->>'name'), p.seq desc` }
 const common = { amountPaise: paise, mode: z.enum(MODES, 'Choose how it was paid.'), paidOn: date, note: optionalText(200), requestKey: z.uuid() }
 const Expense = z.object({ ...common, category: text('what it was for', 60), paidTo: text('who was paid', 100) })
 const Salary = z.object({ ...common, staffId: id, month })
@@ -41,13 +42,13 @@ export class AccountsRepository {
     )
   }
   /** Fee payments, newest first. Finds by name, admission number or receipt number, as they were on the receipt. */
-  async payments(q: Tx, find: string, page: number, size: number) {
+  async payments(q: Tx, find: string, page: number, sort: keyof typeof PAID_ORDER, size: number) {
     const where = `where $1 = '' or p.receipt->'student'->>'name' ilike $2 or p.receipt->'student'->>'admissionNo' ilike $2 or p.receipt_no ilike $2`
     const params = [find, `%${find.replace(/[\\%_]/g, '\\$&')}%`]
     const sum = (await q.one<{ total: number; amount: number }>(`select count(*)::int as total, coalesce(sum(p.amount_paise) filter (where p.reversed_on is null), 0)::bigint as amount from payments p ${where}`, params))!
     const rows = await q.rows(
       `select p.id, p.student_id, p.receipt_no, p.paid_on, p.amount_paise, p.mode, p.reference, p.reversed_on, p.reverse_reason, p.receipt->'student' as student, p.receipt->'parts' as parts, trim(s.first_name || ' ' || s.last_name) as received_by
-       from payments p left join staff s on s.user_id = p.received_by and s.school_id = p.school_id ${where} order by p.paid_on desc, p.seq desc limit ${size} offset $3`,
+       from payments p left join staff s on s.user_id = p.received_by and s.school_id = p.school_id ${where} order by ${PAID_ORDER[sort]} limit ${size} offset $3`,
       [...params, (page - 1) * size],
     )
     return { ...sum, size, rows }
@@ -123,7 +124,7 @@ export class AccountsService {
     })
   }
   payments(ctx: SchoolCtx, f: z.infer<typeof Find>) {
-    return this.db.tx(ctx, (q) => this.repo.payments(q, f.find, f.page, 50))
+    return this.db.tx(ctx, (q) => this.repo.payments(q, f.find, f.page, f.sort, 50))
   }
   exportMonth(ctx: SchoolCtx, m: string) {
     return this.db.tx(ctx, async (q) => {

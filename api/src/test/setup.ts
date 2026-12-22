@@ -31,7 +31,7 @@ export async function start() {
   const school = async (label: string) => {
     const r = await ok(owner('POST', '/platform/schools', { name: `School ${label}`, pack: 'large', firstName: 'Admin', lastName: label, email: `admin.${label}@test.test` }))
     const admin = await firstLogin(base, `admin.${label}@test.test`, r.temporaryPassword)
-    await ok(admin('POST', '/structure/templates', { keys: ['primary'] }))
+    await ok(admin('PUT', '/structure/courses', { add: ['primary'] }))
     const structure = await ok(admin('GET', '/structure'))
     const [year] = await ok(admin('GET', '/years'))
     return { id: r.id as string, admin, year, classes: structure.courses[0].classes as any[], course: structure.courses[0] }

@@ -81,9 +81,9 @@ const GROUPS: { label: string; items: Item[] }[] = [
   { label: 'Setup and academics', items: [
     { to: '/holidays', label: 'Holidays', does: 'Days the school is closed', icon: CalendarDays, show: can('holidays'), page: Holidays },
     { to: '/syllabus', label: 'Syllabus', does: 'Chapters and the question bank', icon: BookMarked, show: can('tests'), page: Syllabus, at: '/syllabus/:id?' },
-    { to: '/structure', label: 'Academic structure', does: 'Boards, classes and sections as one tree', icon: Network, show: can('school'), page: Structure },
-    { to: '/classes', label: 'Classes and subjects', does: 'Boards, classes and the subjects they study', icon: BookOpen, show: can('school'), page: Classes },
-    { to: '/school', label: 'School details', does: 'Name, address and school years', icon: School, show: can('school'), page: SchoolDetails },
+    { to: '/structure', label: 'Academic structure', does: 'Boards, classes, subjects and sections in one place', icon: Network, show: can('school'), page: Structure },
+    { to: '/classes', label: 'Classes and subjects', does: 'Each class and the subjects it studies', icon: BookOpen, show: can('school'), page: Classes, at: '/classes/:id?' },
+    { to: '/school', label: 'School settings', does: 'Name, address, boards and school years', icon: School, show: can('school'), page: SchoolDetails },
     { to: '/settings', label: 'Admin settings', does: 'Rules, roles, grades and colours', icon: Settings, show: can('settings'), page: SettingsPage },
     { to: '/audit', label: 'Audit log', does: 'Who changed what, and when', icon: ScrollText, show: can('audit'), page: Audit },
   ] },

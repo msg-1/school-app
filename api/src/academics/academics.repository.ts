@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import type { Row, Tx } from '../common/db.js'
+import { NAMES, type Row, type Tx } from '../common/db.js'
 
 /** The parts of the structure that share the same rename and delete steps. Names are fixed here, never taken from a request. */
 export type Part = 'courses' | 'standards' | 'subjects'
@@ -31,7 +31,7 @@ export class AcademicsRepository {
   }
 
   courses(q: Tx) {
-    return q.rows('select id, name from courses order by position, name')
+    return q.rows(`select c.id, c.name, c.other_names, c.template_key, y.name as last_year, y.starts_on as last_year_starts from courses c left join academic_years y on y.id = c.last_year_id order by c.position, c.name`)
   }
   standards(q: Tx) {
     return q.rows('select id, course_id, name, other_names from standards order by position, name')
@@ -42,8 +42,8 @@ export class AcademicsRepository {
   part(q: Tx, part: Part, id: string) {
     return q.one(`select * from ${part} where id = $1`, [id])
   }
-  rename(q: Tx, part: Part, id: string, name: string) {
-    return q.rows(`update ${part} set name = $2 where id = $1`, [id, name])
+  rename(q: Tx, part: 'courses' | 'standards', id: string, name: string, otherNames: string) {
+    return q.rows(`update ${part} set name = $2, other_names = $3 where id = $1`, [id, name, otherNames])
   }
   /** Running sections drop the subject. A past year still using it blocks the delete, so old records stay whole. */
   async remove(q: Tx, part: Part, id: string) {
@@ -54,14 +54,19 @@ export class AcademicsRepository {
       )
     return q.rows(`delete from ${part} where id = $1`, [id])
   }
-  setOtherNames(q: Tx, id: string, names: string) {
-    return q.rows('update standards set other_names = $2 where id = $1', [id, names])
+  updateSubject(q: Tx, id: string, s: Row, position: number) {
+    return q.rows('update subjects set name = $2, is_elective = $3, position = $4 where id = $1', [id, s.name, s.elective, position])
   }
-  setElective(q: Tx, id: string, on: boolean) {
-    return q.rows('update subjects set is_elective = $2 where id = $1', [id, on])
+  /** With no year, the board runs again. Otherwise no section can be made for a later year. */
+  setLastYear(q: Tx, courseId: string, yearId: string | null) {
+    return q.rows('update courses set last_year_id = $2 where id = $1', [courseId, yearId])
   }
-  async addCourse(q: Tx, schoolId: string, name: string) {
-    return (await q.one<{ id: string }>('insert into courses (school_id, name, position) select $1, $2, coalesce(max(position) + 1, 0) from courses returning id', [schoolId, name]))!.id
+  async addCourse(q: Tx, schoolId: string, name: string, otherNames: string, key: string | null) {
+    return (await q.one<{ id: string }>('insert into courses (school_id, name, other_names, template_key, position) select $1, $2, $3, $4, coalesce(max(position) + 1, 0) from courses returning id', [schoolId, name, otherNames, key]))!.id
+  }
+  /** The year after which a class's board stops, if any. Held, so that it does not stop while a section is added. */
+  boardOf(q: Tx, standardId: string) {
+    return q.one('select c.name, y.name as last_year, y.starts_on as last_year_starts from standards t join courses c on c.id = t.course_id left join academic_years y on y.id = c.last_year_id where t.id = $1 for share of c', [standardId])
   }
   async addStandard(q: Tx, schoolId: string, courseId: string, name: string, otherNames: string) {
     return (await q.one<{ id: string }>(
@@ -70,10 +75,10 @@ export class AcademicsRepository {
     ))!.id
   }
   /** Sections that are still running get the new subject too. */
-  async addSubject(q: Tx, schoolId: string, standardId: string, name: string, elective: boolean) {
+  async addSubject(q: Tx, schoolId: string, standardId: string, name: string, elective: boolean, position?: number) {
     const { id } = (await q.one<{ id: string }>(
-      'insert into subjects (school_id, standard_id, name, is_elective, position) select $1, $2, $3, $4, coalesce(max(position) + 1, 0) from subjects where standard_id = $2 returning id',
-      [schoolId, standardId, name, elective],
+      'insert into subjects (school_id, standard_id, name, is_elective, position) select $1, $2, $3, $4, coalesce($5, max(position) + 1, 0) from subjects where standard_id = $2 returning id',
+      [schoolId, standardId, name, elective, position ?? null],
     ))!
     await q.rows(
       `insert into batch_subjects (school_id, batch_id, subject_id) select b.school_id, b.id, $2 from batches b
@@ -86,7 +91,7 @@ export class AcademicsRepository {
   /** With `staffId`, only the sections that person teaches. */
   batches(q: Tx, staffId: string | null) {
     return q.rows(
-      `select b.id, b.name, b.standard_id, t.name as standard, t.other_names, c.name as course, b.year_id, y.name as year, y.status, b.class_teacher_id,
+      `select b.id, b.name, b.standard_id, t.name as standard, t.other_names, c.name as course, ${NAMES('c')} as course_names, b.year_id, y.name as year, y.status, b.class_teacher_id,
               trim(s.first_name || ' ' || s.last_name) as class_teacher,
               (select count(*)::int from enrolments e where e.batch_id = b.id and e.to_date is null) as students,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id) as subjects,

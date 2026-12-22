@@ -55,3 +55,8 @@ export class Db implements OnModuleDestroy {
 
 /** Today in India, whatever time zone the server runs in. */
 export const TODAY = `(now() at time zone 'Asia/Kolkata')::date`
+
+/** A board or class with its other names, such as "LKG / PP1 / Lower Kindergarten". */
+export const NAMES = (t: string) => `${t}.name || coalesce(' / ' || replace(nullif(${t}.other_names, ''), ', ', ' / '), '')`
+/** The heading that lists are grouped under: the board, then the class. */
+export const HEADLINE = (course: string, standard: string) => `${NAMES(course)} || ' · ' || ${NAMES(standard)}`

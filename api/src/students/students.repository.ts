@@ -1,15 +1,23 @@
 import { Injectable } from '@nestjs/common'
-import { type Row, TODAY, type Tx } from '../common/db.js'
+import { HEADLINE, type Row, TODAY, type Tx } from '../common/db.js'
 
 /** Sections a staff member teaches, as class teacher or for a subject. */
 export const taughtBy = (param: string) =>
   `(select id from batches where class_teacher_id = ${param} union select batch_id from batch_subjects where teacher_id = ${param})`
 
 const FROM = `from students c left join enrolments e on e.student_id = c.id and e.to_date is null
-  left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id left join academic_years y on y.id = b.year_id`
+  left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id left join courses o on o.id = t.course_id left join academic_years y on y.id = b.year_id`
 const NAME = `trim(c.first_name || ' ' || c.last_name)`
 
-export type Search = { staffId: string | null; find: string; batchId: string | null; state: 'active' | 'past' | 'review'; page: number }
+const BY_NAME = 'lower(c.first_name), lower(c.last_name), c.id'
+/** Ways to put the list in order. Fixed here, never taken from a request. */
+export const ORDERS = {
+  az: BY_NAME, za: 'lower(c.first_name) desc, lower(c.last_name) desc, c.id', class: `o.position, t.position, b.name, ${BY_NAME}`,
+  number: 'length(c.admission_no), c.admission_no', recent: `c.exited_on desc nulls last, ${BY_NAME}`,
+}
+export type Order = keyof typeof ORDERS
+
+export type Search = { staffId: string | null; find: string; batchId: string | null; state: 'active' | 'past' | 'review'; page: number; sort: Order }
 
 @Injectable()
 export class StudentsRepository {
@@ -22,9 +30,9 @@ export class StudentsRepository {
     const params = [s.staffId, s.find, `%${s.find.replace(/[\\%_]/g, '\\$&')}%`, s.batchId, s.state]
     const { total } = (await q.one<{ total: number }>(`select count(*)::int as total ${FROM} ${where}`, params))!
     const rows = await q.rows(
-      `select c.id, ${NAME} as name, c.admission_no, c.phone, c.exited_on, t.name || ' ' || b.name as section,
+      `select c.id, ${NAME} as name, c.admission_no, c.phone, c.exited_on, t.name || ' ' || b.name as section, ${HEADLINE('o', 't')} as headline,
               exists (select 1 from profile_updates p where p.student_id = c.id and p.status = 'pending') as review
-       ${FROM} ${where} order by lower(c.first_name), lower(c.last_name), c.id limit ${size} offset $6`,
+       ${FROM} ${where} order by ${ORDERS[s.sort]} limit ${size} offset $6`,
       [...params, (s.page - 1) * size],
     )
     return { total, rows }
@@ -32,7 +40,7 @@ export class StudentsRepository {
   export(q: Tx, staffId: string | null) {
     return q.rows(
       `select c.admission_no, c.first_name, c.last_name, c.phone, c.email, c.address, c.joined_on, c.details, t.name as class, b.name as section, y.name as year
-       ${FROM} left join courses o on o.id = t.course_id where c.exited_on is null and ($1::uuid is null or e.batch_id in ${taughtBy('$1')}) order by o.position, t.position, b.name, lower(c.first_name)`,
+       ${FROM} where c.exited_on is null and ($1::uuid is null or e.batch_id in ${taughtBy('$1')}) order by o.position, t.position, b.name, lower(c.first_name)`,
       [staffId],
     )
   }

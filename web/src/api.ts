@@ -50,6 +50,9 @@ export type Me = {
 export const ROLE_NAMES: Record<string, string> = {
   admin: 'Head', teacher: 'Teacher', accountant: 'Accountant', transport_manager: 'Transport manager', driver: 'Driver', attendant: 'Bus attendant',
 }
+/** A board or class with its other names, such as LKG / PP1 / Lower Kindergarten. */
+export const names = (x: { name: string; other_names: string }) => [x.name, ...x.other_names.split(', ')].filter(Boolean).join(' / ')
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 export const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 export const moment = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 export const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })

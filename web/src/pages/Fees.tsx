@@ -1,11 +1,11 @@
 import { Copy, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { api, day } from '../api'
 import { plan, rupees, toPaise, typed } from '../money'
-import { Alone, Confirm, Form, Page, Problem, Select, Side, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Alone, Confirm, Form, Page, Problem, Search, Select, Side, type Sort, sorted, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
 
-type Section = { id: string; section: string; year: string; year_id: string; status: string; starts_on: string; ends_on: string; students: number; items: number; charged_paise: number; due_paise: number; overdue_paise: number }
+type Section = { id: string; section: string; course_names: string; other_names: string; year: string; year_id: string; status: string; starts_on: string; ends_on: string; students: number; items: number; charged_paise: number; due_paise: number; overdue_paise: number }
 type Item = { id: string; name: string; applies: string; total_paise: number; instalments: { dueOn: string; amountPaise: number }[] }
 const APPLIES: Record<string, string> = { all: 'Every student', new: 'New admissions only', chosen: 'Only students you pick' }
 
@@ -15,22 +15,23 @@ export function Fees() {
   const [picked, setPicked] = useState('')
   const [find, setFind] = useState('')
   const [show, setShow] = useState('')
+  const [sort, setSort] = useState<Sort>('class')
   const can = useCan('fees')
   const go = useNavigate()
   const years = [...new Map(data?.sections.map((s) => [s.year_id, s.year]))]
   const year = picked || data?.sections.find((s) => s.id === id)?.year_id || years[0]?.[0]
   const all = data?.sections.filter((s) => s.year_id === year)
-  const rows = all?.filter((s) => s.section.toLowerCase().includes(find.trim().toLowerCase()) && (!show || (show === 'none' ? !s.items : s.overdue_paise > 0)))
+  const rows = sorted(all?.filter((s) => `${s.section} ${s.course_names} ${s.other_names}`.toLowerCase().includes(find.trim().toLowerCase()) && (!show || (show === 'none' ? !s.items : s.overdue_paise > 0))), sort, (s) => s.section)
   return (
-    <Page title="Fee structures" note="What each section pays, and when." action={can && !!all?.length && <Link className="button main" to="/fees/new"><Plus />Add fee to many sections</Link>}>
-      <Split id={id} base="/fees" all="All sections" rows={rows} error={error} reload={reload}
+    <Page title="Fee structures" note="What each section pays, and when.">
+      <Split id={id} base="/fees" all="All sections" add={can && !!all?.length && 'Add fee to many sections'} rows={rows} error={error} reload={reload}
         filters={<>
-          <input type="search" aria-label="Find a section" placeholder="Find a section" value={find} onChange={(e) => setFind(e.target.value)} />
+          <Search label="Find a section or board" value={find} onChange={setFind} sorts={['class', 'az', 'za']} sort={sort} onSort={setSort} />
           <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}><option value="">All sections</option><option value="none">No fees yet</option><option value="late">With fees past due</option></select>
           {years.length > 1 && <select aria-label="Academic year" value={year} onChange={(e) => setPicked(e.target.value)}>{years.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>}
         </>}
         empty={all?.length ? 'No section matches.' : 'Create sections for this year first. Fees are set for each section.'}
-        item={(s) => ({ title: s.section, note: s.items ? `${s.items} ${s.items === 1 ? 'fee' : 'fees'}, ${s.students} ${s.students === 1 ? 'student' : 'students'}` : undefined, mark: !s.items ? 'No fees yet' : s.overdue_paise > 0 && `${rupees(s.overdue_paise)} late` })}>
+        item={(s) => ({ title: s.section, group: sort === 'class' && s.course_names, note: s.items ? `${s.items} ${s.items === 1 ? 'fee' : 'fees'}, ${s.students} ${s.students === 1 ? 'student' : 'students'}` : undefined, mark: !s.items ? 'No fees yet' : s.overdue_paise > 0 && `${rupees(s.overdue_paise)} late` })}>
         {id === 'new' ? all && <EditItem frame={Alone} sections={all} usual={data!.plan} onClose={() => go('/fees')} onDone={() => go('/fees')} /> : <SectionFees />}
       </Split>
     </Page>

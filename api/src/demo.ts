@@ -60,7 +60,7 @@ async function demo() {
   const s = await must(owner('POST', '/platform/schools', { name: 'Neem Tree Public School', pack: 'medium', firstName: 'Lalitha', lastName: 'Menon', email: 'admin@demo.test' }))
   const admin = await firstLogin(base, 'admin@demo.test', s.temporaryPassword)
   await must(admin('PUT', '/school', { name: 'Neem Tree Public School', registrationNo: 'DEMO-001', phone: '040 5550 0100', email: 'office@demo.test', address: '12 Lake Road, Hyderabad' }))
-  await must(admin('POST', '/structure/templates', { keys: ['pre-primary', 'primary', 'middle', 'secondary'] }))
+  await must(admin('PUT', '/structure/courses', { add: ['pre-primary', 'primary', 'middle', 'secondary'] }))
   const people: [string, string, string, string[]][] = [
     ['Farida', 'Sheikh', 'M.A., B.Ed.', ['teacher']], ['Joseph', 'Pinto', 'M.Sc., B.Ed.', ['teacher']], ['Kavya', 'Iyer', 'B.A., B.Ed.', ['teacher']],
     ['Harpreet', 'Gill', 'M.Com.', ['accountant']], ['Naveen', 'Das', '', ['transport_manager']], ['Ismail', 'Baig', '', ['driver']], ['Sunita', 'Pal', '', ['attendant']],

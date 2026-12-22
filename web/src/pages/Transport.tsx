@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, clockOf, day, monthName, phoneText, shortDay, today } from '../api'
 import { rupees, toPaise, typed } from '../money'
-import { Confirm, Entry, Facts, Field, Form, Page, Problem, Select, Split, Tabs, Text, Tools, useCan, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Entry, Facts, Field, Form, Page, Problem, Search, Select, sorted, Split, Tabs, Text, Tools, useCan, useLoad, useSave, useToast } from '../ui'
 import { Pager, useSettled } from './Students'
 
 const RIDES: Record<string, string> = { both: 'Both ways', pickup: 'Pickup only', drop: 'Drop only' }
@@ -45,13 +45,14 @@ function useEntry() {
 
 /** To and fro for a round trip, one arrow for one way. */
 const Ways = ({ both, label }: { both: boolean; label: string }) => <span className="ways-icon" title={label}>{both ? <ArrowLeftRight aria-label={label} /> : <ArrowRight aria-label={label} />}</span>
-const Search = ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => <input type="search" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} />
+const NAMED = ['az', 'za'] as const
 /** A short list needs no search. */
 const MANY = 8
 
 // ---------------------------------------------------------------- routes
 
 function Routes({ id, data, error, reload, can }: Part) {
+  const [sort, setSort] = useState<'az' | 'za'>('az')
   const [find, setFind] = useState('')
   const [gone, setGone] = useState<any>()
   const e = useEntry()
@@ -60,8 +61,8 @@ function Routes({ id, data, error, reload, can }: Part) {
   return <>
     <Split id={id} base="/transport/routes" all="All routes" error={error} reload={reload}
       form={can && data && <EditRoute key={e.key} r={data.routes.find((r: any) => r.id === e.id)} data={data} onClose={e.close} onDone={(made) => { e.close(); void reload(); if (made) go(`/transport/routes/${made}`) }} />}
-      filters={data?.routes.length > MANY && <Search label="Find a route, bus or driver" value={find} onChange={setFind} />}
-      rows={data?.routes.filter((r: any) => has(find, r.name, r.vehicle, r.driver))}
+      filters={data?.routes.length > MANY && <Search label="Find a route, bus or driver" value={find} onChange={setFind} sorts={NAMED} sort={sort} onSort={setSort} />}
+      rows={sorted<any>(data?.routes.filter((r: any) => has(find, r.name, r.vehicle, r.driver)), sort, (r) => r.name)}
       empty={data?.routes.length ? 'No route matches.' : 'No routes yet. Add the vehicle first, then its route here.'}
       item={(r: any) => ({ title: r.name, note: `${r.vehicle ?? 'No vehicle yet'}, ${isReady(r) ? 'GPS ready' : 'GPS after the first trip'}`, tools: <>
         <Ways both={r.runs === 'both'} label={RUNS[r.runs]!} />
@@ -175,6 +176,7 @@ function EditStop({ r, s: old, onClose, onDone }: { r: any; s?: any; onClose: ()
 const PAPERS = [['insuranceUntil', 'insurance_until', 'Insurance'], ['fitnessUntil', 'fitness_until', 'Fitness certificate'], ['pollutionUntil', 'pollution_until', 'Pollution certificate']] as const
 
 function Vehicles({ id, data, error, reload, can }: Part) {
+  const [sort, setSort] = useState<'az' | 'za'>('az')
   const [find, setFind] = useState('')
   const [gone, setGone] = useState<any>()
   const e = useEntry()
@@ -185,8 +187,8 @@ function Vehicles({ id, data, error, reload, can }: Part) {
   return <>
     <Split id={id} base="/transport/vehicles" all="All vehicles" error={error} reload={reload}
       form={can && data && <EditVehicle key={e.key} v={data.vehicles.find((x: any) => x.id === e.id)} crew={data.crew} onClose={e.close} onDone={() => { e.close(); void reload() }} />}
-      filters={data?.vehicles.length > MANY && <Search label="Find a bus, number or driver" value={find} onChange={setFind} />}
-      rows={data?.vehicles.filter((x: any) => has(find, x.name, x.plate, x.driver))}
+      filters={data?.vehicles.length > MANY && <Search label="Find a bus, number or driver" value={find} onChange={setFind} sorts={NAMED} sort={sort} onSort={setSort} />}
+      rows={sorted<any>(data?.vehicles.filter((x: any) => has(find, x.name, x.plate, x.driver)), sort, (x) => x.name)}
       empty={data?.vehicles.length ? 'No vehicle matches.' : 'No vehicles yet. Add your first bus here.'}
       item={(x: any) => ({ title: x.name, note: [x.plate, `${x.capacity} seats`, x.driver ?? 'No driver yet'].filter(Boolean).join(', '), mark: x.papers_due && 'Papers to renew', tools: can && <Tools name={x.name} onEdit={() => e.edit(x.id)} onDelete={() => setGone(x)} /> })}>
       {v && <Page title={v.name} note={v.plate}>
@@ -235,6 +237,7 @@ function MonthSelect({ label, value, error, onChange }: { label: string; value: 
 
 function Riders({ id, data, error, reload, can }: Part) {
   const riders = useLoad<any[]>('/transport/riders')
+  const [sort, setSort] = useState<'az' | 'za'>('az')
   const [find, setFind] = useState('')
   const [route, setRoute] = useState('')
   const [page, setPage] = useState(1)
@@ -243,14 +246,14 @@ function Riders({ id, data, error, reload, can }: Part) {
   const e = useEntry()
   const go = useNavigate()
   const toast = useToast()
-  const found = riders.data?.filter((r) => has(find, r.name, r.admission_no, r.stop, r.drop_stop) && (!route || [r.route_id, r.drop_route_id].includes(route)))
+  const found = sorted(riders.data?.filter((r) => has(find, r.name, r.admission_no, r.stop, r.drop_stop) && (!route || [r.route_id, r.drop_route_id].includes(route))), sort, (r) => r.name)
   const r = riders.data?.find((x) => x.id === id)
   const again = () => { void reload(); void riders.reload() }
   return <>
     <Split id={id} base="/transport/students" all="All students on buses" error={error ?? riders.error} reload={again}
       form={can && data && <EditRide key={e.key} data={data} ride={riders.data?.find((x) => x.id === e.id)} onClose={e.close} onDone={() => { e.close(); again(); if (e.id && e.id === id) go('/transport/students') }} />}
       filters={<>
-        <Search label="Find a student or stop" value={find} onChange={(x) => { setFind(x); setPage(1) }} />
+        <Search label="Find a student or stop" value={find} onChange={(x) => { setFind(x); setPage(1) }} sorts={NAMED} sort={sort} onSort={setSort} />
         <select aria-label="Show route" value={route} onChange={(x) => { setRoute(x.target.value); setPage(1) }}><option value="">All routes</option>{data?.routes.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
       </>}
       rows={found?.slice((page - 1) * 50, page * 50)}
