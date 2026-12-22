@@ -33,16 +33,25 @@ export function Fees() {
 
 export function SectionFees() {
   const { batch } = useParams()
+  const { data } = useLoad<{ section: Section }>(`/fees/items?batch=${batch}`)
+  const s = data?.section
+  return <Page title={s ? `Fees for ${s.section}` : 'Fees'} note={s && `${s.year}, ${s.students} ${s.students === 1 ? 'student' : 'students'}`}><SectionFeeList batch={batch!} /></Page>
+}
+
+/** What one section pays. Shown on its own page and inside the section. */
+export function SectionFeeList({ batch }: { batch: string }) {
   const { data, error, reload } = useLoad<{ section: Section; items: Item[] }>(`/fees/items?batch=${batch}`)
   const all = useLoad<{ sections: Section[]; plan: string }>('/fees/sections')
   const [open, setOpen] = useState<Item | 'new'>()
   const [copying, setCopying] = useState(false)
   const can = useCan('fees')
-  if (!data) return <Page title="Fees"><Problem error={error} />{!error && <p className="wait">Loading…</p>}</Page>
+  if (!data) return <><Problem error={error} />{!error && <p className="wait">Loading…</p>}</>
   const { section: s, items } = data
+  const total = items.filter((i) => i.applies === 'all').reduce((n, i) => n + i.total_paise, 0)
   return (
-    <Page title={`Fees for ${s.section}`} note={`${s.year}, ${s.students} ${s.students === 1 ? 'student' : 'students'}`}
-      action={can && all.data && <div className="actions">{items.length > 0 && <button onClick={() => setCopying(true)}><Copy />Copy to other sections</button>}<button className="main" onClick={() => setOpen('new')}><Plus />Add fee</button></div>}>
+    <>
+      {items.length > 0 && <p>Each student pays <b>{rupees(total)}</b> a year{items.some((i) => i.applies !== 'all') && ', before fees that only some pay'}.</p>}
+      {can && all.data && <p className="actions after"><button className="main" onClick={() => setOpen('new')}><Plus />Add fee</button>{items.length > 0 && <button onClick={() => setCopying(true)}><Copy />Copy to other sections</button>}</p>}
       {!items.length && <div className="empty"><p>No fees yet. {can && 'Add the first one, such as Tuition.'}</p></div>}
       {items.map((i) => (
         <section key={i.id}><h2>{i.name}</h2>
@@ -53,7 +62,7 @@ export function SectionFees() {
       ))}
       {open && <EditItem sections={[s]} item={open === 'new' ? undefined : open} usual={all.data!.plan} onClose={() => setOpen(undefined)} onDone={() => { setOpen(undefined); void reload() }} />}
       {copying && <CopyTo from={s} sections={all.data!.sections.filter((x) => x.id !== s.id)} onClose={() => setCopying(false)} />}
-    </Page>
+    </>
   )
 }
 

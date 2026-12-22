@@ -22,6 +22,7 @@ export function Attendance() {
   const sections = useLoad<any[]>('/attendance/sections')
   const batch = params.get('batch') ?? sections.data?.[0]?.id
   const [month, setMonth] = useState(today().slice(0, 7))
+  const [date, setDate] = useState(today())
   const [taking, setTaking] = useState<string>()
   const { data: r, error, reload } = useLoad(batch ? `/attendance/${batch}?month=${month}` : null)
   // On a small screen the register is wider than the page, so it opens at today.
@@ -31,17 +32,21 @@ export function Attendance() {
   const taken = new Set(r?.sessions.map((s: any) => s.date))
   const missed = r?.days.filter((d: string) => d < r.today && d >= r.yearFrom && !r.off[d] && !taken.has(d)).length
   return (
-    <Page title="Attendance" note="Pick a day to take or correct it."
-      action={r && open(r.today) && <button className="main" onClick={() => setTaking(r.today)}>{taken.has(r.today) ? 'Correct today' : 'Take today’s attendance'}</button>}>
+    <Page title="Attendance" note="Pick a day to take or correct it.">
       <Problem error={sections.error ?? error} />
       {sections.data && !sections.data.length && <div className="empty"><p>You have no sections this year.</p></div>}
       {!!sections.data?.length && (
-        <div className="filters">
+        <div className="register-bar">
           <select aria-label="Section" value={batch} onChange={(e) => setParams({ batch: e.target.value }, { replace: true })}>{sections.data.map((b) => <option key={b.id} value={b.id}>{b.section}</option>)}</select>
+          {r?.canTake && <span>
+            <input type="date" aria-label="Day" max={r.today} min={r.yearFrom} value={date} onChange={(e) => { if (!e.target.value) return; setDate(e.target.value); setMonth(e.target.value.slice(0, 7)) }} />
+            <button className="main" disabled={!r.days.includes(date) || !open(date)} onClick={() => setTaking(date)}>{taken.has(date) ? 'Correct' : 'Take'} {date === r.today ? 'today’s' : `${shortDay(date)}`} attendance</button>
+          </span>}
           <MonthPicker month={month} onChange={setMonth} />
         </div>
       )}
-      {r && r.off[r.today] && r.days.includes(r.today) && <p className="notice">No attendance today: {r.off[r.today].toLowerCase()}.</p>}
+      {r && r.days.includes(date) && r.off[date] && <p className="notice">No attendance on {shortDay(date)}: {r.off[date].toLowerCase()}.</p>}
+      {r?.canTake && r.days.includes(date) && !r.off[date] && !open(date) && <p className="notice">{shortDay(date)} can no longer be changed by a teacher. Ask the office.</p>}
       {r && (r.students.length ? <>
         <div ref={sheet} className="scroll sheet" tabIndex={0} role="region" aria-label={`Register of ${r.section}, ${monthName(month)}`}>
           <table>
@@ -51,15 +56,22 @@ export function Attendance() {
                   {open(d) ? <button aria-label={`Take attendance for ${shortDay(d)}`} onClick={() => setTaking(d)}><small>{shortDay(d).slice(0, 1)}</small>{Number(d.slice(8))}</button> : <span><small>{shortDay(d).slice(0, 1)}</small>{Number(d.slice(8))}</span>}
                 </th>
               ))}<th scope="col">%</th></tr></thead>
-            <tbody>{r.students.map((s: any) => (
+            <tbody>{r.students.map((s: any, row: number) => (
               <tr key={s.id}><th scope="row">{s.name}</th>
-                {r.days.map((d: string) => { const m = MARKS[s.marks[d]]; return <td key={d} className={r.off[d] ? 'off' : (s.marks[d] ?? '')}>{m && <abbr title={m[1]}>{m[0]}</abbr>}</td> })}
+                {r.days.map((d: string) => {
+                  // A day off is one tall cell with its name, as in a paper register.
+                  if (r.off[d]) return row ? null : <td key={d} rowSpan={r.students.length} className="off"><span className="why">{r.off[d]}</span></td>
+                  const m = MARKS[s.marks[d]]
+                  const away = !m && (d < s.from_date || (s.to_date && d > s.to_date))
+                  return <td key={d} className={s.marks[d] ?? (away ? 'away' : '')}>{m ? <abbr title={m[1]}>{m[0]}</abbr> : away && <abbr title="Not in this section">–</abbr>}</td>
+                })}
                 <td className="percent">{s.percent === null ? '' : s.percent < r.low ? <em className="mark">{s.percent}</em> : s.percent}</td>
               </tr>
             ))}</tbody>
           </table>
         </div>
-        <p className="hint after">P present, ½ half day, A absent. Shaded days are holidays and days off.{r.low > 0 && ` Highlighted students are below ${r.low}% this month.`}{missed > 0 && ` ${missed} past school ${missed === 1 ? 'day has' : 'days have'} no attendance.`}</p>
+        <ul className="key after" aria-label="What the marks mean">{Object.entries(MARKS).map(([k, [letter, words]]) => <li key={k} className={k}><abbr aria-hidden>{letter}</abbr>{words}</li>)}<li className="off"><i />Holiday or day off</li><li className="away"><abbr aria-hidden>–</abbr>Not in this section then</li></ul>
+        <p className="hint after">{r.low > 0 && `Highlighted students are below ${r.low}% this month.`}{missed > 0 && ` ${missed} past school ${missed === 1 ? 'day has' : 'days have'} no attendance.`}</p>
       </> : <div className="empty"><p>No students in this section in {monthName(month)}.</p></div>)}
       {taking && <RollCall batch={batch} date={taking} perDay={r.sessionsPerDay} onClose={() => setTaking(undefined)} onDone={() => { setTaking(undefined); void reload() }} />}
     </Page>

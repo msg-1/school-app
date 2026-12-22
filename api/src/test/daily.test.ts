@@ -113,10 +113,16 @@ describe('admissions', () => {
   test('electives take only elective subjects of the section', async () => {
     const c = await classroom(w, w.a, 'Elec', ['Om'])
     const { subjects } = await ok(admin('GET', `/students/electives/${c.batchId}`))
-    await ok(admin('PUT', `/students/electives/${c.batchId}`, { studentId: c.ids[0], subjectId: subjects[0].id, on: true }))
+    await ok(admin('PUT', `/students/electives/${c.batchId}`, { studentIds: [c.ids[0]], subjectId: subjects[0].id, on: true }))
     assert.deepEqual((await ok(admin('GET', `/students/electives/${c.batchId}`))).students[0].subjects, [subjects[0].id])
     const core = w.a.classes[0].subjects.find((s: any) => !s.is_elective)
-    assert.equal((await admin('PUT', `/students/electives/${c.batchId}`, { studentId: c.ids[0], subjectId: core.id, on: true })).status, 404)
+    assert.equal((await admin('PUT', `/students/electives/${c.batchId}`, { studentIds: [c.ids[0]], subjectId: core.id, on: true })).status, 404)
+    // The whole section at once, or nobody when one is not in it.
+    const chosen = async () => (await ok(admin('GET', `/students/electives/${c.batchId}`))).students.map((s: any) => s.subjects.length)
+    await ok(admin('PUT', `/students/electives/${c.batchId}`, { studentIds: c.ids, subjectId: subjects[0].id, on: true }))
+    assert.deepEqual([...new Set(await chosen())], [1])
+    assert.equal((await admin('PUT', `/students/electives/${c.batchId}`, { studentIds: [c.ids[0], crypto.randomUUID()], subjectId: subjects[0].id, on: false })).status, 404)
+    assert.deepEqual([...new Set(await chosen())], [1])
   })
 })
 

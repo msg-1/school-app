@@ -138,6 +138,12 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - A waiver reduces the due amount but does not change the cash balance.
 - Saving the same payment twice, such as after a slow connection, records it once.
 
+### Screens
+
+- Students and Sections show a list on the left and the chosen record beside it, in parts that open and close.
+- The dashboard shows a quick guide that can be closed, then quick actions for every page the person can use.
+- Attendance marks use a colour and a letter together, so they also read in print and without colour.
+
 ### Attendance
 
 - A day shows as a holiday only if it is in the holiday list. An unmarked school day shows “Not taken”.

@@ -1,7 +1,10 @@
-import { X } from 'lucide-react'
-import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown, X } from 'lucide-react'
+import { type ComponentType, createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError, type Me } from './api'
 
+export type MenuGroup = { label: string; items: { to: string; label: string; icon: ComponentType; does: string }[] }
+/** The side menu of the person logged in. The dashboard and the guide are made from it. */
+export const MenuContext = createContext<MenuGroup[]>([])
 export const MeContext = createContext<{ me: Me; reload: () => Promise<void> }>(null!)
 export const useMe = () => useContext(MeContext)
 export const useCan = (area: keyof Me['access']) => useMe().me.access[area] === 'edit'
@@ -222,6 +225,17 @@ export function Tabs<T extends string | number>({ label, value, options, onChang
     <div className="tabs" role="group" aria-label={label}>
       {options.map((o) => <button key={o.value} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>)}
     </div>
+  )
+}
+
+/** A part of a page that opens and closes. What is inside loads the first time it opens. */
+export function Panel({ title, note, start = false, children }: { title: string; note?: ReactNode; start?: boolean; children: ReactNode }) {
+  const [seen, setSeen] = useState(start)
+  return (
+    <details className="panel" open={start} onToggle={(e) => { if (e.currentTarget.open) setSeen(true) }}>
+      <summary><h3>{title}</h3>{note && <span>{note}</span>}<ChevronDown aria-hidden /></summary>
+      {seen && <div>{children}</div>}
+    </details>
   )
 }
 

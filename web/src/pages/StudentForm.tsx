@@ -1,4 +1,4 @@
-import { Mic } from 'lucide-react'
+import { ChevronDown, Mic } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { ApiError } from '../api'
 import { Field, Form, Select } from '../ui'
@@ -59,11 +59,16 @@ const BASICS = [
 export const BASIC_KEYS = BASICS.map((f) => f.key)
 
 /** The whole admission form, used for admitting and for changing. */
-export function StudentForm({ fields, start, busy, error, save, children, extra, onSave }: {
+export function StudentForm({ fields, start, busy, error, save, children, extra, brief, onSave }: {
+  /** Shows what must be filled in, and keeps the rest closed. */
+  brief?: boolean
   fields: FormField[]; start: Values; busy: boolean; error: ApiError | null; save: string; children?: ReactNode; extra?: ReactNode; onSave: (body: Values & { details: any }) => void
 }) {
   const [v, set] = useState<Values>(start)
   const all = [...BASICS, ...fields]
+  const later = (f: FormField) => !!brief && !f.required && f.key !== 'lastName'
+  const change = (k: string, x: string) => set((old) => ({ ...old, [k]: x }))
+  const hidden = all.filter(later)
   const missing = error && Object.keys(error.fields).length > 0
   return (
     <Form busy={busy} error={error} save={save} extra={extra} onSubmit={() => {
@@ -71,7 +76,8 @@ export function StudentForm({ fields, start, busy, error, save, children, extra,
       onSave({ ...pick(BASIC_KEYS), details: pick(fields.map((f) => f.key)) } as Values & { details: any })
     }}>
       {children}
-      <Details fields={all} values={v} errors={error?.fields ?? {}} onChange={(k, x) => set((old) => ({ ...old, [k]: x }))} />
+      <Details fields={all.filter((f) => !later(f))} values={v} errors={error?.fields ?? {}} onChange={change} />
+      {hidden.length > 0 && <details className="panel" open={hidden.some((f) => error?.fields[f.key]) || undefined}><summary><h3>Add optional details</h3><span>Or leave them for the parent to fill in</span><ChevronDown aria-hidden /></summary><div><Details fields={hidden} values={v} errors={error?.fields ?? {}} onChange={change} /></div></details>}
       <p className="hint">* Must be filled in.{Recogniser && ' The microphone uses your browser’s own speech service, which may send the sound to its maker.'}</p>
       {missing && <p className="problem" role="alert">Check the marked fields.</p>}
     </Form>

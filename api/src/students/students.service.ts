@@ -299,14 +299,17 @@ export class StudentsService {
       return { subjects: await this.repo.electives(q, batchId), students: await this.repo.electiveChoices(q, batchId) }
     })
   }
-  setElective(ctx: SchoolCtx, batchId: string, studentId: string, subjectId: string, on: boolean) {
+  setElective(ctx: SchoolCtx, batchId: string, studentIds: string[], subjectId: string, on: boolean) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.openBatch(q, ctx, batchId)
-      await this.repo.setElective(q, ctx.schoolId, batchId, studentId, subjectId, on)
-      const s = await this.repo.find(q, studentId)
       const subject = (await this.repo.electives(q, batchId)).find((x) => x.id === subjectId)
-      if (!s || !subject) throw notFound('elective')
-      await audit(q, ctx, 'changed', 'elective', studentId, null, { name: s.name, section: b.section, subject: subject.name, takes: on })
+      if (!subject) throw notFound('elective')
+      const names = new Map((await this.repo.electiveChoices(q, batchId)).map((s) => [s.id, s.name]))
+      for (const id of new Set(studentIds)) {
+        if (!names.has(id)) throw notFound('student')
+        await this.repo.setElective(q, ctx.schoolId, batchId, id, subjectId, on)
+        await audit(q, ctx, 'changed', 'elective', id, null, { name: names.get(id), section: b.section, subject: subject.name, takes: on })
+      }
     })
   }
 

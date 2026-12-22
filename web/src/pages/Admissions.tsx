@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, phoneText, today } from '../api'
 import { Page, Problem, Select, TemporaryPassword, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { type FormField, StudentForm } from './StudentForm'
@@ -25,7 +25,8 @@ export function Admissions() {
 function One({ options }: { options: { value: string; label: string }[] }) {
   const { me } = useMe()
   const form = useLoad<FormField[]>('/students/form')
-  const [batchId, setBatchId] = useState('')
+  // A section's own Admit button carries the section.
+  const [batchId, setBatchId] = useState(useSearchParams()[0].get('batch') ?? '')
   const [turn, setTurn] = useState(0)
   const [done, setDone] = useState<{ id: string; name: string }>()
   const [password, setPassword] = useState<Password | null>(null)
@@ -34,7 +35,7 @@ function One({ options }: { options: { value: string; label: string }[] }) {
   return (
     <div className="narrow wide">
       {done && <p className="notice" role="status">{done.name} is admitted. <Link to={`/students/${done.id}`}>Open profile</Link></p>}
-      <StudentForm key={turn} fields={form.data} start={{ joinedOn: today() }} busy={s.busy} error={s.error} save="Admit student" onSave={(body) => s.run(async () => {
+      <StudentForm key={turn} brief fields={form.data} start={{ joinedOn: today() }} busy={s.busy} error={s.error} save="Admit student" onSave={(body) => s.run(async () => {
         const r = await api('POST', '/students', { ...body, batchId: batchId || null })
         setDone({ id: r.id, name: `${body.firstName} ${body.lastName}`.trim() })
         setPassword(r.password)

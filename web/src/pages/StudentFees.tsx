@@ -21,17 +21,24 @@ export function ChargeList({ charges, now }: { charges: Charge[]; now: string })
 
 export function StudentFees() {
   const { id } = useParams()
+  const { data: a } = useLoad(`/fees/students/${id}`)
+  return <Page title={a ? `${a.name}’s fees` : 'Fees'} note={a && <Link to={`/students/${a.id}`}>{a.exitedOn ? 'Has left' : (a.section ?? 'No section yet')}, admission number {a.admissionNo}</Link>}><FeeAccount id={id!} /></Page>
+}
+
+/** What a student owes and paid. Shown on its own page and inside the student. */
+export function FeeAccount({ id }: { id: string }) {
   const { data: a, error, reload } = useLoad(`/fees/students/${id}`)
   const [reducing, setReducing] = useState(false)
   const [undo, setUndo] = useState<any>()
   const can = useCan('fees')
   const s = useSave()
-  if (!a) return <Page title="Fees"><Problem error={error} />{!error && <p className="wait">Loading…</p>}</Page>
+  if (!a) return <><Problem error={error} />{!error && <p className="wait">Loading…</p>}</>
+  const sum = (k: 'amount_paise' | 'reduced_paise' | 'paid_paise') => a.charges.reduce((n: number, c: Charge) => n + c[k], 0)
   const open: Charge[] = a.charges.filter((c: Charge) => c.due_paise > 0)
   return (
-    <Page title={`${a.name}’s fees`} note={<><Link to={`/students/${a.id}`}>{a.exitedOn ? 'Has left' : (a.section ?? 'No section yet')}, admission number {a.admissionNo}</Link></>}
-      action={a.canApprove && open.length > 0 && <button onClick={() => setReducing(true)}>Discount or waive</button>}>
-      <ul className="counts"><li><b>{rupees(a.overdue)}</b> past due</li><li><b>{rupees(a.due)}</b> still to pay in all</li></ul>
+    <>
+      <ul className="counts"><li>Total <b>{rupees(sum('amount_paise'))}</b></li><li>Taken off <b>{rupees(sum('reduced_paise'))}</b></li><li>Paid <b>{rupees(sum('paid_paise'))}</b></li><li>Still to pay <b>{rupees(a.due)}</b></li>{a.overdue > 0 && <li>Past due <b><em className="mark">{rupees(a.overdue)}</em></b></li>}</ul>
+      {a.canApprove && open.length > 0 && <p className="actions after"><button onClick={() => setReducing(true)}>Discount or waive</button></p>}
       {can && open.length > 0 && <Receive key={a.payments.length + a.reductions.length} student={a.id} charges={open} late={a.late} />}
       <section><h2>Fees</h2><ChargeList charges={a.charges} now={a.today} /></section>
       {can && a.chosen.length > 0 && !a.exitedOn && (
@@ -52,7 +59,7 @@ export function StudentFees() {
         ))}</ul></section>}
       {reducing && <Reduce student={a.id} charges={open} max={a.maxDiscount} onClose={() => setReducing(false)} onDone={() => { setReducing(false); void reload() }} />}
       {undo && <CancelEntry title={undo.kind === 'discount' ? 'Cancel this discount?' : 'Cancel this waiver?'} path={`/fees/reductions/${undo.id}/reverse`} onClose={() => setUndo(undefined)} onDone={() => { setUndo(undefined); void reload() }}>{rupees(undo.amount_paise)} is owed again.</CancelEntry>}
-    </Page>
+    </>
   )
 }
 

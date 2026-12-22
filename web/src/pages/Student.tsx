@@ -1,17 +1,20 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { renderSVG } from 'uqr'
 import { api, day, moment, phoneText, today } from '../api'
-import { Confirm, Dialog, Facts, Form, Page, Problem, Select, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Dialog, Facts, Form, Panel, Problem, Select, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
+import { Conversation } from './Diary'
+import { FeeAccount } from './StudentFees'
 import { type FormField, StudentForm } from './StudentForm'
 import { useSections } from './Students'
 
 const canAll = (level: string) => ['view', 'edit'].includes(level)
 type Open = 'section' | 'exit' | 'return' | 'reset' | 'link'
 
-export function Student() {
-  const { id } = useParams()
-  const { data: s, error, reload } = useLoad(`/students/${id}`)
+/** One student, beside the list. Each part opens and closes. */
+export function Student({ id, onChange }: { id: string; onChange: () => void }) {
+  const { data: s, error, reload: load } = useLoad(`/students/${id}`)
+  const reload = async () => { await load(); onChange() }
   const form = useLoad<FormField[]>('/students/form')
   const { me } = useMe()
   const [editing, setEditing] = useState(false)
@@ -20,15 +23,17 @@ export function Student() {
   const save = useSave()
   const toast = useToast()
   const go = useNavigate()
-  if (!s || !form.data) return <Page title="Student"><Problem error={error ?? form.error} />{!error && !form.error && <p className="wait">Loading…</p>}</Page>
+  useEffect(() => { if (s) document.title = s.name }, [s])
+  if (!s || !form.data) return <><Problem error={error ?? form.error} />{!error && !form.error && <p className="wait">Loading…</p>}</>
   const can = me.access.students === 'edit'
   const close = () => { setOpen(undefined); void reload() }
   const start = { firstName: s.first_name, lastName: s.last_name, admissionNo: s.admission_no, joinedOn: s.joined_on, phone: phoneText(s.phone), email: s.email, address: s.address, ...s.details }
 
   if (editing)
     return (
-      <Page title={`Change ${s.name}`}>
-        <div className="narrow wide">
+      <>
+        <h2>Change {s.name}</h2>
+        <div className="after">
           <StudentForm fields={form.data} start={start} busy={save.busy} error={save.error} save="Save changes" extra={<button type="button" onClick={() => setEditing(false)}>Cancel</button>}
             onSave={(body) => save.run(async () => {
               const r = await api('PUT', `/students/${s.id}`, body)
@@ -39,43 +44,49 @@ export function Student() {
               window.scrollTo(0, 0)
             })} />
         </div>
-      </Page>
+      </>
     )
   const groups = [...new Set(form.data.map((f) => f.group))]
+  const teaches = s.class_teacher_id === me.staffId
+  const here = !s.exited_on
   return (
-    <Page title={s.name} note={<>Admission number {s.admission_no}. {s.exited_on ? `Left on ${day(s.exited_on)}.` : s.section ? `${s.section}, ${s.year}.` : 'No section yet.'}</>}
-      action={<div className="actions">{(canAll(me.access.exams) || (me.access.exams === 'own' && s.class_teacher_id === me.staffId)) && <Link className="button" to={`/students/${s.id}/reports`}>Report cards</Link>}{me.access.fees !== 'none' && <Link className="button" to={`/students/${s.id}/fees`}>Fees</Link>}{can && !s.exited_on && <><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button><button className="main" onClick={() => setEditing(true)}>Change details</button></>}</div>}>
+    <>
+      <header className="who"><h2>{s.name}</h2><p>Admission number {s.admission_no}. {s.exited_on ? `Left on ${day(s.exited_on)}.` : s.section ? `${s.section}, ${s.year}.` : 'No section yet.'}</p></header>
       {s.pending && <Review s={s} onDone={reload} />}
-      {s.exited_on && (
-        <section><h2>Leaving the school</h2>
-          <Facts rows={[['Last day', day(s.exited_on)], ['TC number', s.tc_no], ['Reason', s.exit_reason]]} />
-          {can && <p className="after"><button onClick={() => setOpen('return')}>Bring back</button></p>}
-        </section>
-      )}
-      <section><h2>Contact</h2>
-        <Facts rows={[['Parent’s phone', phoneText(s.phone)], ['Email', s.email], ['Address', s.address], ['Joined', day(s.joined_on)],
-          ...(s.exited_on ? [] : [['Parent login', !s.parent ? 'Add a phone number to create it' : s.parent.hasLoggedIn ? 'In use' : 'Has not logged in yet'] as [string, string]])]} />
-        {!s.exited_on && (
-          <p className="actions after">
-            {me.access.diary !== 'none' && <Link className="button" to={`/diary?student=${s.id}`}>Write to parent</Link>}
-            {can && s.parent && <button onClick={() => setOpen('reset')}>Reset parent’s password</button>}
-            {can && <button onClick={() => setOpen('link')}>Ask parent for missing details</button>}
-          </p>
-        )}
-      </section>
-      {groups.map((g) => <section key={g}><h2>{g}</h2><Facts rows={form.data!.filter((f) => f.group === g).map((f) => [f.label, f.date && s.details[f.key] ? day(s.details[f.key]) : s.details[f.key]])} /></section>)}
-      <section><h2>Sections so far</h2>
-        {s.history.length ? <Facts rows={s.history.map((h: any) => [`${h.section}, ${h.year}`, `${day(h.from_date)} to ${h.to_date ? day(h.to_date) : 'now'}`])} /> : <p className="faint">None yet.</p>}
-      </section>
-      {can && !s.exited_on && <section><h2>Leaving?</h2><p>Records stay in Alumni, and the parent’s login stops working for this student.</p><p className="after"><button onClick={() => setOpen('exit')}>Record exit</button></p></section>}
+      <Panel title="Student profile" start>
+        <Facts rows={[['First name', s.first_name], ['Last name', s.last_name], ['Parent’s phone', phoneText(s.phone)], ['Email', s.email], ['Address', s.address]]} />
+        <p className="actions after">{can && here && <button className="main" onClick={() => setEditing(true)}>Change details</button>}{(canAll(me.access.exams) || (me.access.exams === 'own' && teaches)) && <Link className="button" to={`/students/${s.id}/reports`}>Report cards</Link>}</p>
+      </Panel>
+      <Panel title="Admission details">
+        <Facts rows={[['Admission number', s.admission_no], ['Joining date', day(s.joined_on)]]} />
+        {groups.map((g) => <div key={g}><h4>{g}</h4><Facts rows={form.data!.filter((f) => f.group === g).map((f) => [f.label, f.date && s.details[f.key] ? day(s.details[f.key]) : s.details[f.key]])} /></div>)}
+        {can && here && <p className="actions after"><button onClick={() => setEditing(true)}>Change details</button><button onClick={() => setOpen('link')}>Ask parent for missing details</button></p>}
+      </Panel>
+      <Panel title="Section" note={s.section ?? 'None yet'}>
+        {s.history.length ? <Facts rows={s.history.map((h: any) => [`${h.section}, ${h.year}`, `${day(h.from_date)} to ${h.to_date ? day(h.to_date) : 'now'}`])} /> : <p className="faint">No section yet.</p>}
+        {can && here && <p className="after"><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button></p>}
+      </Panel>
+      {here && <Panel title="Parent login" note={!s.parent ? 'No phone number' : s.parent.hasLoggedIn ? 'In use' : 'Not used yet'}>
+        <p>{s.parent ? <>The parent logs in with <b>{phoneText(s.phone)}</b>{s.parent.hasLoggedIn ? '.' : ' and the temporary password you gave them.'}</> : 'Add a phone number to create the login.'}</p>
+        {can && s.parent && <p className="after"><button onClick={() => setOpen('reset')}>Reset parent’s password</button></p>}
+      </Panel>}
+      {me.access.fees !== 'none' && <Panel title="Fees and payments"><FeeAccount id={s.id} /></Panel>}
+      {here && me.access.diary !== 'none' && <Panel title="Diary" note="Messages with the parent"><Conversation student={s.id} title={s.name} /></Panel>}
+      {s.exited_on ? <Panel title="Leaving the school" start>
+        <Facts rows={[['Last day', day(s.exited_on)], ['TC number', s.tc_no], ['Reason', s.exit_reason]]} />
+        {can && <p className="after"><button onClick={() => setOpen('return')}>Bring back</button></p>}
+      </Panel> : can && <Panel title="Exit student">
+        <p>Use this when {s.first_name} leaves the school. Records stay in Alumni, and the parent’s login stops working for this student.</p>
+        <p className="after"><button onClick={() => setOpen('exit')}>Record exit</button></p>
+      </Panel>}
 
       {open === 'section' && <ChangeSection s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Section saved'); close() }} />}
-      {open === 'exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast(`${s.name} is now in Alumni`); go('/alumni') }} />}
+      {open === 'exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast(`${s.name} is now in Alumni`); onChange(); go('/alumni') }} />}
       {open === 'return' && <Confirm title={`Bring ${s.name} back?`} action="Bring back" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { await api('POST', `/students/${s.id}/return`); toast('Choose a section for them next'); close() }}>Use this when an exit was recorded by mistake or they rejoin. The exit details are cleared, but stay in the audit log.</Confirm>}
       {open === 'reset' && <Confirm title="Reset parent’s password?" action="Reset password" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setPassword(await api('POST', `/students/${s.id}/reset-password`)); setOpen(undefined) }}>They are logged out everywhere and get a temporary password.</Confirm>}
       {open === 'link' && <AskParent s={s} onClose={() => setOpen(undefined)} />}
       {password && <TemporaryPassword name={`${password.name}’s parent`} login={phoneText(password.phone)} password={password.password} onClose={() => { setPassword(null); void reload() }} />}
-    </Page>
+    </>
   )
 }
 
@@ -94,7 +105,8 @@ function Review({ s, onDone }: { s: any; onDone: () => Promise<void> }) {
   )
 }
 
-function ChangeSection({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
+/** `s` needs only who they are and where they are now. */
+export function ChangeSection({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
   const [v, set] = useState({ batchId: '', from: s.section ? today() : s.joined_on })
   const sections = useSections(true).filter((b) => b.id !== s.batch_id)
   const save = useSave()

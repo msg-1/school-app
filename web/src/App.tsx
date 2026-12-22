@@ -32,7 +32,6 @@ import { SettingsPage } from './pages/Settings'
 import { Staff } from './pages/Staff'
 import { StaffAttendance } from './pages/StaffAttendance'
 import { Structure } from './pages/Structure'
-import { Student } from './pages/Student'
 import { StudentFees } from './pages/StudentFees'
 import { Students } from './pages/Students'
 import { SubjectSyllabus, Syllabus } from './pages/Syllabus'
@@ -40,9 +39,10 @@ import { NewTest, TestResults, Tests } from './pages/Tests'
 import { Timetable } from './pages/Timetable'
 import { RoutePage, Transport } from './pages/Transport'
 import { UpdateLink } from './pages/UpdateLink'
-import { MeContext, Problem, ToastArea, useMe } from './ui'
+import { MeContext, MenuContext, Problem, ToastArea, useMe } from './ui'
 
-type Item = { to: string; label: string; icon: typeof House; show: (me: Me) => boolean; page: () => React.ReactNode }
+/** `at` is the address when a page also shows one record, such as /students/123. */
+type Item = { to: string; at?: string; label: string; does: string; icon: typeof House; show: (me: Me) => boolean; page: () => React.ReactNode }
 const can = (area: Area) => (me: Me) => me.access[area] !== 'none'
 /** People with "own" access see only their own sections, so whole-school pages are left out for them. */
 const canAll = (area: Area) => (me: Me) => ['view', 'edit'].includes(me.access[area])
@@ -54,51 +54,51 @@ const onlyBus = (me: Me) => me.access.transport === 'own' && me.access.batches =
 /** The side menu. A group with nothing to show is left out. */
 const GROUPS: { label: string; items: Item[] }[] = [
   { label: 'Daily', items: [
-    { to: '/', label: 'Dashboard', icon: House, show: (me) => me.roles.length > 0 && !onlyBus(me), page: Home },
-    { to: '/sections', label: 'Sections', icon: ClipboardList, show: can('batches'), page: Sections },
-    { to: '/students', label: 'Students', icon: UsersRound, show: can('students'), page: Students },
-    { to: '/admissions', label: 'Admissions', icon: UserPlus, show: (me) => ['own', 'edit'].includes(me.access.students), page: Admissions },
-    { to: '/attendance', label: 'Attendance', icon: CalendarCheck, show: can('attendance'), page: Attendance },
-    { to: '/attendance-summary', label: 'Attendance summary', icon: ScrollText, show: can('attendance'), page: AttendanceSummary },
-    { to: '/tests', label: 'Tests', icon: FilePenLine, show: can('tests'), page: Tests },
-    { to: '/exams', label: 'Exams and report cards', icon: Award, show: can('exams'), page: Exams },
-    { to: '/diary', label: 'Diary', icon: MessageSquare, show: can('diary'), page: Diary },
-    { to: '/timetable', label: 'Timetable', icon: CalendarRange, show: can('timetable'), page: Timetable },
+    { to: '/', label: 'Dashboard', does: 'Today at a glance', icon: House, show: (me) => me.roles.length > 0 && !onlyBus(me), page: Home },
+    { to: '/sections', label: 'Sections', does: 'Classrooms, subject teachers, fees and students', icon: ClipboardList, show: can('batches'), page: Sections, at: '/sections/:id?' },
+    { to: '/students', label: 'Students', does: 'Find a student, see and change everything about them', icon: UsersRound, show: can('students'), page: Students, at: '/students/:id?' },
+    { to: '/admissions', label: 'Admissions', does: 'Admit one student or a whole class', icon: UserPlus, show: (me) => ['own', 'edit'].includes(me.access.students), page: Admissions },
+    { to: '/attendance', label: 'Attendance', does: 'Take attendance and see the month', icon: CalendarCheck, show: can('attendance'), page: Attendance },
+    { to: '/attendance-summary', label: 'Attendance summary', does: 'Every section on one day', icon: ScrollText, show: can('attendance'), page: AttendanceSummary },
+    { to: '/tests', label: 'Tests', does: 'Give online tests and see scores', icon: FilePenLine, show: can('tests'), page: Tests },
+    { to: '/exams', label: 'Exams and report cards', does: 'Enter marks and publish report cards', icon: Award, show: can('exams'), page: Exams },
+    { to: '/diary', label: 'Diary', does: 'Write to parents and read replies', icon: MessageSquare, show: can('diary'), page: Diary },
+    { to: '/timetable', label: 'Timetable', does: 'Periods, subjects and teachers for the week', icon: CalendarRange, show: can('timetable'), page: Timetable },
   ] },
   { label: 'Finance and transport', items: [
-    { to: '/accounts', label: 'Accounts', icon: Banknote, show: can('accounts'), page: Accounts },
-    { to: '/fees-due', label: 'Fees due', icon: HandCoins, show: can('fees'), page: FeesDue },
-    { to: '/fees', label: 'Fee structures', icon: ReceiptIndianRupee, show: can('fees'), page: Fees },
-    { to: '/bus', label: 'My bus', icon: Bus, show: (me) => me.access.transport === 'own', page: Buses },
-    { to: '/bus', label: 'Buses today', icon: Bus, show: canAll('transport'), page: Buses },
-    { to: '/transport', label: 'Transport', icon: RouteIcon, show: canAll('transport'), page: Transport },
+    { to: '/accounts', label: 'Accounts', does: 'Payments, expenses, salaries and the balance', icon: Banknote, show: can('accounts'), page: Accounts },
+    { to: '/fees-due', label: 'Fees due', does: 'Who is late, and remind them', icon: HandCoins, show: can('fees'), page: FeesDue },
+    { to: '/fees', label: 'Fee structures', does: 'What each section pays, and when', icon: ReceiptIndianRupee, show: can('fees'), page: Fees },
+    { to: '/bus', label: 'My bus', does: 'Start a trip and mark stops', icon: Bus, show: (me) => me.access.transport === 'own', page: Buses },
+    { to: '/bus', label: 'Buses today', does: 'Where each bus is now', icon: Bus, show: canAll('transport'), page: Buses },
+    { to: '/transport', label: 'Transport', does: 'Routes, stops, buses and who uses them', icon: RouteIcon, show: canAll('transport'), page: Transport },
   ] },
   { label: 'Staff and alumni', items: [
-    { to: '/staff', label: 'Staff', icon: Users, show: can('staff'), page: Staff },
-    { to: '/staff-attendance', label: 'Staff attendance', icon: UserCheck, show: can('staff_attendance'), page: StaffAttendance },
-    { to: '/alumni', label: 'Alumni', icon: GraduationCap, show: canAll('students'), page: Alumni },
+    { to: '/staff', label: 'Staff', does: 'Add staff, give roles and reset passwords', icon: Users, show: can('staff'), page: Staff },
+    { to: '/staff-attendance', label: 'Staff attendance', does: 'Mark staff present, absent or on leave', icon: UserCheck, show: can('staff_attendance'), page: StaffAttendance },
+    { to: '/alumni', label: 'Alumni', does: 'Students who have left', icon: GraduationCap, show: canAll('students'), page: Alumni },
   ] },
   { label: 'Setup and academics', items: [
-    { to: '/holidays', label: 'Holidays', icon: CalendarDays, show: can('holidays'), page: Holidays },
-    { to: '/syllabus', label: 'Syllabus', icon: BookMarked, show: can('tests'), page: Syllabus },
-    { to: '/structure', label: 'Academic structure', icon: Network, show: can('school'), page: Structure },
-    { to: '/classes', label: 'Classes and subjects', icon: BookOpen, show: can('school'), page: Classes },
-    { to: '/school', label: 'School details', icon: School, show: can('school'), page: SchoolDetails },
-    { to: '/settings', label: 'Admin settings', icon: Settings, show: can('settings'), page: SettingsPage },
-    { to: '/audit', label: 'Audit log', icon: ScrollText, show: can('audit'), page: Audit },
+    { to: '/holidays', label: 'Holidays', does: 'Days the school is closed', icon: CalendarDays, show: can('holidays'), page: Holidays },
+    { to: '/syllabus', label: 'Syllabus', does: 'Chapters and the question bank', icon: BookMarked, show: can('tests'), page: Syllabus },
+    { to: '/structure', label: 'Academic structure', does: 'Boards, classes and sections as one tree', icon: Network, show: can('school'), page: Structure },
+    { to: '/classes', label: 'Classes and subjects', does: 'Boards, classes and the subjects they study', icon: BookOpen, show: can('school'), page: Classes },
+    { to: '/school', label: 'School details', does: 'Name, address and school years', icon: School, show: can('school'), page: SchoolDetails },
+    { to: '/settings', label: 'Admin settings', does: 'Rules, roles, grades and colours', icon: Settings, show: can('settings'), page: SettingsPage },
+    { to: '/audit', label: 'Audit log', does: 'Who changed what, and when', icon: ScrollText, show: can('audit'), page: Audit },
   ] },
 ]
 const PARENT: Item[] = [
-  { to: '/my', label: 'My children', icon: House, show: () => true, page: ParentHome },
-  { to: '/my/attendance', label: 'Attendance and leave', icon: CalendarCheck, show: usesModule('attendance'), page: ChildAttendance },
-  { to: '/my/diary', label: 'Diary', icon: MessageSquare, show: usesModule('diary'), page: ChildDiary },
-  { to: '/my/tests', label: 'Tests', icon: FilePenLine, show: usesModule('tests'), page: ChildTests },
-  { to: '/my/reports', label: 'Report cards', icon: Award, show: usesModule('exams'), page: ChildReports },
-  { to: '/my/fees', label: 'Fees and receipts', icon: ReceiptIndianRupee, show: usesModule('fees'), page: ChildFees },
-  { to: '/my/bus', label: 'My bus', icon: Bus, show: usesModule('transport'), page: ChildBus },
-  { to: '/my/timetable', label: 'Timetable', icon: CalendarRange, show: usesModule('timetable'), page: ChildTimetable },
-  { to: '/my/holidays', label: 'Holidays', icon: CalendarDays, show: () => true, page: ChildHolidays },
-  { to: '/my/details', label: 'Admission details', icon: ScrollText, show: () => true, page: ChildDetails },
+  { to: '/my', label: 'My children', does: '', icon: House, show: () => true, page: ParentHome },
+  { to: '/my/attendance', label: 'Attendance and leave', does: '', icon: CalendarCheck, show: usesModule('attendance'), page: ChildAttendance },
+  { to: '/my/diary', label: 'Diary', does: '', icon: MessageSquare, show: usesModule('diary'), page: ChildDiary },
+  { to: '/my/tests', label: 'Tests', does: '', icon: FilePenLine, show: usesModule('tests'), page: ChildTests },
+  { to: '/my/reports', label: 'Report cards', does: '', icon: Award, show: usesModule('exams'), page: ChildReports },
+  { to: '/my/fees', label: 'Fees and receipts', does: '', icon: ReceiptIndianRupee, show: usesModule('fees'), page: ChildFees },
+  { to: '/my/bus', label: 'My bus', does: '', icon: Bus, show: usesModule('transport'), page: ChildBus },
+  { to: '/my/timetable', label: 'Timetable', does: '', icon: CalendarRange, show: usesModule('timetable'), page: ChildTimetable },
+  { to: '/my/holidays', label: 'Holidays', does: '', icon: CalendarDays, show: () => true, page: ChildHolidays },
+  { to: '/my/details', label: 'Admission details', does: '', icon: ScrollText, show: () => true, page: ChildDetails },
 ]
 
 export function App() {
@@ -149,8 +149,8 @@ function Shell() {
   const { pathname } = useLocation()
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [pathname])
   const [params] = useSearchParams()
-  const groups = [
-    ...(me.isPlatformOwner ? [{ label: 'Platform', items: [{ to: '/platform', label: 'Schools', icon: School, show: () => true, page: Platform }] }] : []),
+  const groups: { label: string; items: Item[] }[] = [
+    ...(me.isPlatformOwner ? [{ label: 'Platform', items: [{ to: '/platform', label: 'Schools', does: 'Schools on this install', icon: School, show: () => true, page: Platform }] }] : []),
     ...(me.school ? GROUPS : []),
     ...(me.children.length ? [{ label: me.roles.length ? 'As a parent' : '', items: PARENT }] : []),
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.show(me)) })).filter((g) => g.items.length)
@@ -162,6 +162,7 @@ function Shell() {
       <aside className={open ? 'open' : ''}>
         <button className="menu-button" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}><Menu /><span>Menu</span></button>
         <p className="school-name">{me.school?.name ?? 'Platform'}</p>
+        {me.school && <NavLink className="help" to={`/guide#${pathname}`}><LifeBuoy />Guide</NavLink>}
         {me.school && <NavLink className="bell" to="/alerts" aria-label={me.unread ? `Alerts, ${me.unread} new` : 'Alerts'}><Bell />{me.unread > 0 && <b>{me.unread > 99 ? '99+' : me.unread}</b>}</NavLink>}
         <nav id="menu">
           {groups.map((g) => (
@@ -172,7 +173,6 @@ function Shell() {
           ))}
           <section className="person">
             <p><b>{me.name}</b><br />{me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isPlatformOwner ? 'Platform owner' : '')}</p>
-            {me.school && <NavLink to={`/guide#${pathname}`}><LifeBuoy />User guide</NavLink>}
             {me.schools.length > 1 && <NavLink to="/choose-school"><ArrowRightLeft />Change school</NavLink>}
             <NavLink to="/password"><KeyRound />Change password</NavLink>
             <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
@@ -180,9 +180,8 @@ function Shell() {
         </nav>
       </aside>
       <main>
-        <Routes>
-          {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.to} element={<m.page />} />)}
-          {can('students')(me) && <Route path="/students/:id" element={<Student />} />}
+        <MenuContext value={groups}><Routes>
+          {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.at ?? m.to} element={<m.page />} />)}
           {can('tests')(me) && <Route path="/syllabus/:subject" element={<SubjectSyllabus />} />}
           {can('tests')(me) && <Route path="/tests/new" element={<NewTest />} />}
           {can('tests')(me) && <Route path="/tests/:id" element={<TestResults />} />}
@@ -204,7 +203,7 @@ function Shell() {
           <Route path="/password" element={<ChangePassword />} />
           <Route path="/choose-school" element={<ChooseSchool />} />
           <Route path="*" element={start ? <Navigate to={start} replace /> : <p className="empty">Nothing is open to you here yet. Ask your school office.</p>} />
-        </Routes>
+        </Routes></MenuContext>
       </main>
     </div>
   )

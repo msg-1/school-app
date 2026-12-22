@@ -31,7 +31,7 @@ const Bulk = z.object({
 const Section = z.object({ batchId: id, from: date })
 const Exit = z.object({ on: date, tcNo: text('the TC number', 40), reason: text('a reason', 200) })
 const Review = z.object({ accept: z.boolean() })
-const Elective = z.object({ studentId: id, subjectId: id, on: z.boolean() })
+const Elective = z.object({ studentIds: z.array(id).min(1).max(300), subjectId: id, on: z.boolean() })
 const Values = z.object({ values: z.record(z.string(), z.string()) })
 const Find = z.object({
   find: z.string().trim().max(60).default(''),
@@ -62,7 +62,7 @@ export class StudentsController {
   }
   @Put('electives/:batchId') @HttpCode(204) @Needs('students', 'own')
   async setElective(@Who() ctx: SchoolCtx, @Param('batchId') batchId: string, @Body(new Valid(Elective)) b: z.infer<typeof Elective>) {
-    await this.service.setElective(ctx, batchId, b.studentId, b.subjectId, b.on)
+    await this.service.setElective(ctx, batchId, b.studentIds, b.subjectId, b.on)
   }
   @Get(':id') @Needs('students', 'own')
   get(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {

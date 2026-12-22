@@ -123,7 +123,7 @@ describe('syllabus and tests', () => {
   })
   test('an elective test reaches only those who take it', async () => {
     const c = await classroom(w, w.a, 'T3', ['Ed', 'Fi'])
-    await ok(admin('PUT', `/students/electives/${c.batchId}`, { studentId: c.ids[1], subjectId: hindi, on: true }))
+    await ok(admin('PUT', `/students/electives/${c.batchId}`, { studentIds: [c.ids[1]], subjectId: hindi, on: true }))
     const b = await bank(hindi, 'Swar T3', [q('One')])
     const { ids: [id] } = await ok(admin('POST', '/tests', { subjectId: hindi, batchIds: [c.batchId], title: 'Quiz', lastDate: today, questionIds: b.ids }))
     assert.deepEqual((await ok(admin('GET', `/tests/${id}`))).students.map((s: any) => s.name), ['Fi'])

@@ -36,11 +36,21 @@ export function Thread({ path, button, ask, placeholder, send }: { path: string;
   </>
 }
 
+/** The messages with one parent, one section or the whole school, and a box to write to them. */
+export function Conversation({ student, batch, title, onSent }: { student?: string | null; batch?: string | null; title: string; onSent?: () => void }) {
+  const toast = useToast()
+  const target = student ? `student=${student}` : batch ? `batch=${batch}` : ''
+  return (
+    <Thread key={target} path={`/diary/thread?${target}`} placeholder="Write a message" button={student ? 'Send to parent' : batch ? 'Send to section' : 'Send to whole school'}
+      ask={student ? undefined : `Every parent in ${batch ? title : 'the school'} gets this message.`}
+      send={async (body) => { const r = await api('POST', '/diary', { studentId: student ?? null, batchId: batch ?? null, body }); toast(r.sentTo ? 'Message sent' : 'Saved, but no parent has a login here yet'); onSent?.() }} />
+  )
+}
+
 export function Diary() {
   const [params] = useSearchParams()
   const { me } = useMe()
   const { data, error, reload } = useLoad('/diary')
-  const toast = useToast()
   const [student, batch] = [params.get('student'), params.get('batch')]
   const all = me.access.diary === 'edit'
   const chosen = !!student || !!batch || params.has('school')
@@ -59,16 +69,14 @@ export function Diary() {
             {all && link('school', params.has('school'), <b>Whole school</b>)}
             {data.sections.map((b: any) => link(`batch=${b.id}`, batch === b.id, b.section))}
             <h2>Conversations</h2>
-            {!data.conversations.length && <p className="faint">To write to one parent, open the student and choose Write to parent.</p>}
+            {!data.conversations.length && <p className="faint">To write to one parent, open the student and choose Diary.</p>}
             {data.conversations.map((c: any) => link(`student=${c.id}`, student === c.id, <><b>{c.name}</b> <small>{c.section}</small><small className="last">{c.from_parent ? 'Parent: ' : ''}{c.body}</small></>))}
           </div>
           <div>
             {chosen ? <>
               <NavLink className="back" to="/diary">All conversations</NavLink>
               <h2>{title}</h2>
-              <Thread key={target} path={`/diary/thread?${target}`} placeholder="Write a message" button={student ? 'Send to parent' : batch ? 'Send to section' : 'Send to whole school'}
-                ask={student ? undefined : `Every parent in ${batch ? title : 'the school'} gets this message.`}
-                send={async (body) => { const r = await api('POST', '/diary', { studentId: student, batchId: batch, body }); toast(r.sentTo ? 'Message sent' : 'Saved, but no parent has a login here yet'); void reload() }} />
+              <Conversation student={student} batch={batch} title={title} onSent={() => void reload()} />
             </> : <p className="empty">Choose who to write to.</p>}
           </div>
         </div>
