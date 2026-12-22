@@ -769,3 +769,11 @@ main section .facts > div:last-child { border-bottom: 0; }
   .logins tbody :is(th, td) { padding: 0; border: 0; } .logins td:last-child { grid-area: 1 / 2 / 3; align-self: center; }
 }
 dialog > div + .field, dialog > p + form { margin-top: .9rem; }
+.person h3 { display: flex; align-items: center; gap: .45rem; margin: 1.6rem 0 .5rem; }
+.person .filters { margin-top: 1rem; }
+.person .hint + h3 { margin-top: 1rem; }
+.person .roles { margin-top: .8rem; }
+.person .roles td { width: 15rem; }
+.person .roles .on th { font-weight: 600; }
+.person .quiet { display: inline-flex; align-items: center; gap: .35rem; }
+@media (max-width: 40rem) { .person .roles { table-layout: fixed; } .person .roles td { width: 10.7rem; } }

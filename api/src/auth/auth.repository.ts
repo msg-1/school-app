@@ -75,6 +75,10 @@ export class AuthRepository {
     return (await q.one<{ passwords: number; enquiries: number }>(
       `select (select count(distinct r.user_id)::int from password_requests r join schools k on k.id = r.school_id and k.is_on where r.status = 'waiting') as passwords, (select count(*)::int from enquiries where status = 'new') as enquiries`))!
   }
+  /** Until when they have the head's access. Empty when the head must stop it. */
+  async standsUntil(q: Tx, staffId: string) {
+    return (await q.one<{ ends_at: string | null }>('select ends_at from staff_access where staff_id = $1 and is_full', [staffId]))?.ends_at ?? null
+  }
   schoolName(q: Tx) {
     return q.one<{ name: string; phone: string }>('select name, phone from schools where id = current_school()')
   }

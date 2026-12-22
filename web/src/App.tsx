@@ -1,7 +1,7 @@
 import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { api, ApiError, type Area, type Me, ROLE_NAMES } from './api'
+import { api, ApiError, type Area, type Me, moment, ROLE_NAMES } from './api'
 import { Accounts } from './pages/Accounts'
 import { Admissions } from './pages/Admissions'
 import { Alerts } from './pages/Alerts'
@@ -183,12 +183,12 @@ function Shell() {
   const small = mini && !touring
   const waits = (me.waiting?.passwords ?? 0) + (me.waiting?.enquiries ?? 0)
   const badges: Record<string, number | undefined> = { '/reset-password': me.waiting?.passwords, '/enquiries': me.waiting?.enquiries }
-  // Nobody else tells the platform owner that something came in.
+  // Nobody else tells the platform owner that something came in, or closes the head's pages when the time is over.
   useEffect(() => {
-    if (!me.isPlatformOwner) return
+    if (!me.isPlatformOwner && !me.standsIn) return
     const t = setInterval(() => { if (document.visibilityState === 'visible') void reload() }, 30_000)
     return () => clearInterval(t)
-  }, [me.isPlatformOwner, reload])
+  }, [me.isPlatformOwner, !me.standsIn, reload])
   return (
     <div className={small ? 'shell mini' : 'shell'}>
       <header className="top">
@@ -202,7 +202,7 @@ function Shell() {
         {!me.school && me.waiting && <NavLink className="bell" to={me.waiting.passwords || !me.waiting.enquiries ? '/reset-password' : '/enquiries'} aria-label={waits ? `Waiting for you: ${waits}` : 'Nothing is waiting'}><Bell />{waits > 0 && <b>{waits > 99 ? '99+' : waits}</b>}</NavLink>}
         <button className="me" popoverTarget="me" aria-label={`${me.name}, your account`}><CircleUser /><span>{me.name}</span><ChevronDown /></button>
         <div id="me" popover="auto" className="me-menu" onClick={(e) => e.currentTarget.hidePopover()}>
-          <p><b>{me.name}</b><small className="under">{me.isPlatformOwner ? 'Platform owner' : me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isStudent ? 'Student' : 'Parent')}</small></p>
+          <p><b>{me.name}</b><small className="under">{me.isPlatformOwner ? 'Platform owner' : me.roles.filter((r) => !me.standsIn || r !== 'admin').map((r) => ROLE_NAMES[r]).join(', ') || (me.isStudent ? 'Student' : 'Parent')}{me.standsIn && `, with the head’s access ${me.standsIn.until ? `until ${moment(me.standsIn.until)}` : 'for now'}`}</small></p>
           {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
           {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
           <Link to="/password"><KeyRound />Change password</Link>

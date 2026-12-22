@@ -13,6 +13,7 @@ const RULE = 'access-rule'
 export const Public = () => SetMetadata(RULE, { kind: 'public' } satisfies Rule)
 export const LoggedIn = () => SetMetadata(RULE, { kind: 'login' } satisfies Rule)
 export const PlatformOwner = () => SetMetadata(RULE, { kind: 'platform' } satisfies Rule)
+/** The head, and not someone who has the head's access for a time. */
 export const AdminOnly = () => SetMetadata(RULE, { kind: 'admin' } satisfies Rule)
 /** Only parents. The service must then check that the student is their own child. */
 export const ParentOnly = () => SetMetadata(RULE, { kind: 'parent' } satisfies Rule)
@@ -56,7 +57,8 @@ export class AccessGuard implements CanActivate {
       studentId: s.student_id,
       modules: s.modules,
       roles,
-      access: accessFor(roles, s.overrides as Override[], s.modules),
+      standsIn: s.stands_in,
+      access: accessFor(roles, s.overrides as Override[], s.modules, s.personal),
     })
     if (rule.kind === 'login') return true
     if (ctx.mustChangePassword) throw new AppError(403, 'CHANGE_PASSWORD', 'Set your own password to continue.')
@@ -70,7 +72,7 @@ export class AccessGuard implements CanActivate {
       return true
     }
     if (rule.kind === 'admin') {
-      if (!roles.includes('admin')) throw refused()
+      if (!roles.includes('admin') || ctx.standsIn) throw refused()
       return true
     }
     if (LEVELS.indexOf(ctx.access[rule.area]) < LEVELS.indexOf(rule.level)) throw refused()

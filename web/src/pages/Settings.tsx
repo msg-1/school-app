@@ -99,7 +99,7 @@ export function History({ s, can, onClose, onUndone }: { s: Setting; can: boolea
   )
 }
 
-const LEVELS: Record<Level, string> = { none: 'No access', own: 'Own only', view: 'Can see', edit: 'Can change' }
+export const LEVELS: Record<Level, string> = { none: 'No access', own: 'Own only', view: 'Can see', edit: 'Can change' }
 
 export function Permissions() {
   const { data, error, reload } = useLoad<{ roles: string[]; areas: { area: string; label: string; allowed: Level[]; access: Record<string, Level> }[] }>('/permissions')

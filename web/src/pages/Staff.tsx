@@ -1,6 +1,6 @@
 import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api, phoneText, ROLE_NAMES } from '../api'
 import { Alone, AskOwner, Confirm, DeleteForGood, Facts, Form, Page, Search, type Sort, sorted, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
@@ -54,7 +54,7 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
   const s = useSave()
   const toast = useToast()
   const { me } = useMe()
-  const isAdmin = me.roles.includes('admin')
+  const isAdmin = me.roles.includes('admin') && !me.standsIn
   const text = (k: 'firstName' | 'lastName' | 'qualification' | 'phone' | 'email', label: string, more = {}) => <Text label={label} value={v[k]} error={s.fields[k]} onChange={(x) => set({ ...v, [k]: x })} {...more} />
   const login = v.phone || v.email
   const wasHead = person?.is_active && person.roles.includes('admin')
@@ -98,6 +98,7 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
             <label key={k}><input type="checkbox" disabled={k === 'admin' && !isAdmin} checked={v.roles.includes(k)} onChange={(e) => set({ ...v, roles: e.target.checked ? [...v.roles, k] : v.roles.filter((r) => r !== k) })} />{label}</label>
           ))}
           <small>The head can see and change everything. A school has one head.</small>
+          {person && isAdmin && !wasHead && <small><Link to={`/school/person?who=${person.id}`}>Give {person.first_name} other access than the role</Link>, for a time or for always.</small>}
           {s.fields.roles && <small className="bad">{s.fields.roles}</small>}
         </fieldset>
       </Form>

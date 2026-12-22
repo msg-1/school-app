@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, count, day, names } from '../api'
 import { Confirm, Form, Page, PageIcon, Problem, Register, SaveBar, Select, Split, Tabs, Text, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
+import { PersonAccess } from './PersonAccess'
 import { History, Permissions, PREFERENCES, Rules, type Setting, words } from './Settings'
 
 /** Every heading is on the left, and only the chosen one opens on the right. A new group of rules gets its own heading by itself. */
@@ -19,7 +20,7 @@ export function SchoolDetails() {
     ...(school ? [part('boards', 'Boards and streams', 'Your school', <Boards />)] : []),
     ...(school && me.access.batches !== 'none' ? [part('years', 'Academic years', 'Your school', <Years />)] : []),
     ...[...new Set(rules?.map((s) => s.group))].map((g) => part(g.toLowerCase().replaceAll(' ', '-'), g, 'Rules', <Rules title={g} list={rules!.filter((s) => s.group === g)} reload={reload} />)),
-    ...(me.roles.includes('admin') ? [part('access', 'Who can do what', 'Staff', <Permissions />)] : []),
+    ...(me.roles.includes('admin') && !me.standsIn ? [part('access', 'Who can do what', 'Staff', <Permissions />), part('person', 'Access for one person', 'Staff', <PersonAccess />)] : []),
   ]
   const chosen = rows.find((x) => x.id === id)
   return (

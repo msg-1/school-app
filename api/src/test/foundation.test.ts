@@ -115,7 +115,7 @@ describe('roles', () => {
     'POST /platform/logins/find': [], 'POST /platform/logins/reset': [],
     'POST /public/forgot-password': 'open', 'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
-    'GET /permissions': admin, 'PUT /permissions': admin,
+    'GET /permissions': admin, 'PUT /permissions': admin, 'GET /permissions/people': admin, 'PUT /permissions/people/:id/full': admin, 'DELETE /permissions/people/:id/full': admin, 'PUT /permissions/people/:id/areas': admin,
     'GET /school': admin, 'PUT /school': admin, 'GET /years': sections, 'POST /years': admin, 'POST /years/:id/start': admin,
     'GET /structure': admin, 'PUT /structure/courses': admin, 'POST /structure/courses': admin, 'PUT /structure/courses/:id': admin, 'DELETE /structure/courses/:id': admin, 'POST /structure/courses/:id/classes': admin,
     'PUT /structure/classes/:id': admin, 'DELETE /structure/classes/:id': admin,

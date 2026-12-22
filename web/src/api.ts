@@ -39,13 +39,16 @@ export type Me = {
   mustChangePassword: boolean
   tourSeen: boolean
   isPlatformOwner: boolean
-  /** What waits for the platform owner. */
+  /** Set when their school is paused. */
   paused: { name: string; unpaid: boolean } | null
+  /** What waits for the platform owner. */
   waiting: { passwords: number; enquiries: number } | null
   staffId: string | null
   /** Students see the same pages as parents, about themselves, without fees, leave and admission details. */
   isStudent: boolean
   roles: string[]
+  /** Has the head's access for a time, or until the head stops it. */
+  standsIn: { until: string | null } | null
   access: Record<Area, Level>
   school: { id: string; name: string; phone: string; colour: string; icons: string; menu: string; font: string; textSize: string; modules: string[]; studentsWrite: boolean } | null
   children: Child[]

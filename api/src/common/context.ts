@@ -18,6 +18,8 @@ export type Ctx = {
   /** Parts of the app this school uses. Null means all. */
   modules: string[] | null
   roles: Role[]
+  /** Has the head's access for a time. `roles` then includes admin, but the head alone decides who is the head and who can do what. */
+  standsIn: boolean
   access: Access
 }
 /** The same, on a route that has already been checked for a school. */

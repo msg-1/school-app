@@ -56,6 +56,8 @@ export class StaffService {
       const old = await this.repo.find(q, id)
       if (!old) throw notFound('staff member')
       if (old.roles.includes('admin') || b.roles.includes('admin')) this.mustBeAdmin(ctx)
+      if (ctx.standsIn && id === ctx.staffId && [...b.roles].sort().join() !== [...old.roles].sort().join())
+        throw new AppError(403, 'OWN_ROLES', 'You have the head’s access for a time. Only the head can change your own roles.')
       const [was, will] = [old.is_active && old.roles.includes('admin'), b.isActive && b.roles.includes('admin')]
       if (was && !will && !(await this.repo.heads(q, id)).length)
         throw new AppError(409, 'LAST_ADMIN', 'A school always needs a head. Make another person the head first.')
@@ -114,7 +116,7 @@ export class StaffService {
 
   /** Stops someone with staff access from making themselves, or a friend, the head. */
   private mustBeAdmin(ctx: SchoolCtx) {
-    if (!ctx.roles.includes('admin')) throw new AppError(403, 'NOT_ALLOWED', 'Only the head can do this.')
+    if (!ctx.roles.includes('admin') || ctx.standsIn) throw new AppError(403, 'NOT_ALLOWED', 'Only the head can do this.')
   }
 
   /** Stops one school from taking over a login that another school also uses. */

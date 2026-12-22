@@ -76,6 +76,7 @@ export class AuthService {
         waiting,
         staffId: ctx.staffId,
         roles: ctx.roles,
+        standsIn: ctx.standsIn ? { until: await this.repo.standsUntil(q, ctx.staffId!) } : null,
         isStudent: !!ctx.studentId,
         access: ctx.access,
         school: ctx.schoolId ? { id: ctx.schoolId, ...school, ...(await this.settings.look(q)) } : null,

@@ -47,13 +47,13 @@ export function roleAccess(role: Role, area: Area, overrides: Override[]): Level
   return overrides.find((o) => o.role === role && o.area === area)?.access ?? start
 }
 
-/** A person with several roles gets the widest access any of them gives. */
-export function accessFor(roles: Role[], overrides: Override[], modules: string[] | null): Access {
+/** A person with several roles gets the widest access any of them gives. What the head set for this person alone goes before their roles, but takes nothing from someone with the head's access. */
+export function accessFor(roles: Role[], overrides: Override[], modules: string[] | null, personal: Partial<Access> = {}): Access {
   const isOff = (area: Area) => {
     const m = (AREAS[area] as AreaRule).module
     return !!m && !!modules && !modules.includes(m)
   }
   const widest = (area: Area) =>
-    isOff(area) ? 'none' : roles.map((r) => roleAccess(r, area, overrides)).reduce<Level>((a, b) => (LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a), 'none')
+    isOff(area) ? 'none' : personal[area] && !roles.includes('admin') ? personal[area] : roles.map((r) => roleAccess(r, area, overrides)).reduce<Level>((a, b) => (LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a), 'none')
   return Object.fromEntries(AREA_KEYS.map((a) => [a, widest(a)])) as Access
 }

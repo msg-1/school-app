@@ -3,7 +3,7 @@
  * The words are in `text/`, one file for each language. After changing a screen of the app, run `npm run pictures -w site`.
  */
 export const GUIDES = {
-  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'student-login', 'student-logins', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'style', 'password'] },
+  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'student-login', 'student-logins', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'stand-in', 'style', 'password'] },
   teacher: { icon: 'GraduationCap', first: ['login', 'my-sections', 'admit-many', 'my-timetable', 'attendance'], topics: ['login', 'attendance', 'leave', 'attendance-summary', 'diary', 'my-timetable', 'my-sections', 'student-logins', 'student-login', 'admit-many', 'tests', 'create-test', 'syllabus', 'marks', 'remarks', 'holidays-list', 'password'] },
   accountant: { icon: 'Banknote', first: ['login', 'fees', 'accounts', 'receive'], topics: ['login', 'accounts', 'receive', 'receipt', 'discount', 'remind', 'salary', 'expense', 'waived', 'fees', 'holidays-list', 'password'] },
   transport: { icon: 'Route', first: ['login', 'vehicles', 'routes', 'riders'], topics: ['login', 'vehicles', 'routes', 'riders', 'one-day', 'buses', 'holidays-list', 'password'] },
@@ -80,6 +80,11 @@ export const TOPICS = {
   'school-details': { page: '/school', views: [{ as: HEAD, go: '/school/details', list: '/school', do: [async (p) => { await p.getByLabel('Address').fill('School Road, Your City 500001') }], at: { 1: box('School name'), 2: box('School phone'), 3: b('Save details') } }] },
   rules: { page: '/school', views: [{ as: HEAD, go: '/school/fees', list: '/school', do: [async (p) => { await p.locator('.setting select').first().selectOption({ index: 0 }) }], h: 900, at: { 1: (p) => p.locator('.people a[href="/school/fees"]'), 2: c('.setting select'), 3: c('.apply .main'), 4: (p) => p.getByRole('button', { name: 'See past changes' }).first() } }] },
   access: { page: '/school', views: [{ as: HEAD, go: '/school/access', at: { 1: c('.tabs'), 2: c('.roles select') } }] },
+  'stand-in': { page: '/school', views: [
+    { as: HEAD, go: '/school/person', at: { 1: c('.person .panel-row >> nth=-2') } },
+    { as: HEAD, go: '/school/person', do: [async (p) => { await p.locator('.person .panel-row').nth(-2).click(); await b('Give full access')(p).waitFor() }], h: 1000, at: { 2: b('Give full access'), 4: c('.person .roles select') } },
+    { as: HEAD, go: '/school/person', do: [async (p) => { await p.locator('.person .panel-row').nth(-2).click(); await b('Give full access')(p).click(); await p.getByRole('dialog').waitFor() }], at: { 3: l('For how long') } },
+  ] },
   style: { page: '/school', views: [{ as: HEAD, go: '/school/colours-and-style', h: 1000, do: [async (p) => { await p.locator('.colours input').nth(3).check() }], at: { 1: c('.colours'), 2: c('.apply .main'), 3: c('.looks') } }] },
   password: { page: '/password', views: [
     { as: TEACHER, go: '/', do: [async (p) => { await p.locator('.top .me').click(); await p.waitForTimeout(200) }], h: 560, at: { 1: (p) => p.locator('#me a[href="/password"]'), 4: (p) => p.locator('#me').getByRole('button', { name: 'Log out' }) } },

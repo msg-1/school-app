@@ -8,7 +8,6 @@ import { AppError, notFound } from '../common/errors.js'
 import { PlatformOwner } from '../common/guard.js'
 import { id, Valid } from '../common/validate.js'
 import { notify } from '../diary/notifications.js'
-import { StaffRepository } from '../staff/staff.repository.js'
 
 /** How long a school may use an approval. */
 const APPROVED = `interval '3 days'`
@@ -32,7 +31,7 @@ export class LoginsRepository {
 /** A school asks to reset a login that another school uses too. Every method here works inside the caller's transaction. */
 @Injectable()
 export class PasswordRequests {
-  constructor(private auth: AuthRepository, private logins: LoginsRepository, private staff: StaffRepository) {}
+  constructor(private auth: AuthRepository, private logins: LoginsRepository) {}
 
   async ask(q: Tx, ctx: SchoolCtx, userId: string, name: string) {
     if ((await this.logins.find(q, { id: userId }))?.is_platform_owner) throw new AppError(409, 'SHARED_LOGIN', 'This is the platform owner’s login. Only they can change it.')
@@ -68,7 +67,7 @@ export class PasswordRequests {
     if (by) await enter(q, by)
   }
   async heads(q: Tx) {
-    return (await this.staff.heads(q, null)).map((h) => h.user_id as string)
+    return (await q.rows<{ user_id: string }>('select user_id from acting_heads')).map((h) => h.user_id)
   }
 }
 

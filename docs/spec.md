@@ -221,7 +221,11 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 ## School rules
 
-These are in School settings, under Rules and Who can do what. The head opens them, and can let another role see or change the rules. Only the head changes what each role can do. The year months and the highest discount are in School preferences.
+These are in School settings, under Rules and Who can do what. The head opens them, and can let another role see or change the rules. Only the head changes what each role can do.
+
+**Access for one person** is for a vice principal, or for a teacher who takes over while the head is away. The head finds one staff member and gives either full access, which is the head’s own, or another level on single pages in place of what the role gives, more or less. Both can start later, end at a day and time, or last until the head stops them. The database compares the times on every request, so access ends by itself and at once. Nobody shares a password: people keep their own login, and the audit log shows their own name. Alerts meant for the head reach them too. Someone standing in cannot give access or make it longer, change what roles can do, change who is the head, reset the head’s password or change their own roles, so a time that is given always ends.
+
+The year months and the highest discount are in School preferences.
 
 A school admin can change any school policy from a settings screen, without a code change. Boards and governments change their rules too: Telangana announced a new Class 10 marks scheme, then [put it on hold two months into the year](https://telanganatoday.com/telangana-government-takes-u-turn-on-ssc-exams-scheme).
 

@@ -72,7 +72,7 @@ export class DiaryRepository {
     const [teacher] = await q.rows<{ user_id: string }>(
       `select s.user_id from enrolments e join batches b on b.id = e.batch_id join staff s on s.id = b.class_teacher_id and s.is_active where e.student_id = $1 and e.to_date is null`, [studentId])
     if (teacher) return [teacher.user_id]
-    return (await q.rows<{ user_id: string }>(`select s.user_id from staff s join staff_roles r on r.staff_id = s.id and r.role = 'admin' where s.is_active`)).map((r) => r.user_id)
+    return (await q.rows<{ user_id: string }>('select user_id from acting_heads')).map((r) => r.user_id)
   }
 }
 
