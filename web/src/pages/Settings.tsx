@@ -4,9 +4,9 @@ import { api, day, type Level, moment, ROLE_NAMES } from '../api'
 import { Dialog, Page, Problem, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Option = { value: string | number; label: string }
-type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
+type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number' | 'bands'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
 
-const words = (s: Setting, value: any) => (s.input.kind === 'number' ? (s.input.unit === '₹' ? `₹${value.toLocaleString('en-IN')}` : `${value} ${s.input.unit}`) : s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
+const words = (s: Setting, value: any) => (s.input.kind === 'bands' ? value.map((b: any) => `${b.name} from ${b.from}%`).join(', ') : s.input.kind === 'number' ? (s.input.unit === '₹' ? `₹${value.toLocaleString('en-IN')}` : `${value} ${s.input.unit}`) : s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
 
 export function SettingsPage() {
   const { data, error, reload } = useLoad<Setting[]>('/settings')
@@ -41,6 +41,17 @@ function One({ s, reload }: { s: Setting; reload: () => Promise<void> }) {
         {kind === 'many' && <fieldset className="checks" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="checkbox" checked={value.includes(o.value)} onChange={(e) => setValue(options.map((x) => x.value).filter((x) => (x === o.value ? e.target.checked : value.includes(x))))} />{o.label}</label>)}</fieldset>}
         {kind === 'colour' && <fieldset className="colours" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="radio" name={s.key} checked={value === o.value} onChange={() => setValue(o.value)} /><i style={{ background: String(o.value) }} />{o.label}</label>)}</fieldset>}
         {kind === 'number' && <span className="unit">{s.input.unit === '₹' && '₹'}<input type="number" min={0} step={1} aria-labelledby={`s-${s.key}`} disabled={!can} value={value ?? ''} onChange={(e) => setValue(e.target.value === '' ? null : Number(e.target.value))} />{s.input.unit !== '₹' && s.input.unit}</span>}
+        {kind === 'bands' && (
+          <fieldset className="names" aria-labelledby={`s-${s.key}`} disabled={!can}>
+            {value.map((b: { name: string; from: number }, i: number) => (
+              <span key={i} className="unit"><input className="short" aria-label={`Grade ${i + 1}`} maxLength={12} value={b.name} onChange={(e) => setValue(value.map((x: any, j: number) => (j === i ? { ...x, name: e.target.value } : x)))} />from
+                <input className="short" type="number" min={0} max={100} aria-label={`${b.name || `Grade ${i + 1}`} starts at, percent`} disabled={i === value.length - 1} value={b.from ?? ''} onChange={(e) => setValue(value.map((x: any, j: number) => (j === i ? { ...x, from: e.target.value === '' ? null : Number(e.target.value) } : x)))} />%
+                {value.length > 1 && i < value.length - 1 && <button className="icon" aria-label={`Remove grade ${b.name}`} onClick={() => setValue(value.filter((_: any, j: number) => j !== i))}><X /></button>}</span>
+            ))}
+            <button className="add" onClick={() => setValue([{ name: '', from: null }, ...value])}><Plus />Add grade at the top</button>
+            <small>Highest first. Each must start lower than the one above, and the last starts at 0.</small>
+          </fieldset>
+        )}
         {kind === 'names' && (
           <fieldset className="names" aria-labelledby={`s-${s.key}`} disabled={!can}>
             {value.map((x: { id: string; label: string }, i: number) => (
