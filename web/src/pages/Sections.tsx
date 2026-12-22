@@ -1,8 +1,8 @@
-import { Plus, UserPlus } from 'lucide-react'
+import { KeyRound, Plus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, names } from '../api'
-import { Alone, Confirm, Facts, Field, Form, Page, Panel, Problem, SaveBar, Search, Select, type Sort, sorted, Split, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { Alone, Confirm, Dialog, Facts, Field, Form, type NewLogin, NewLogins, Page, Panel, Problem, SaveBar, Search, Select, type Sort, sorted, Split, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 import { Conversation, DiaryRow, useDiary } from './Diary'
 import { SectionFeeList } from './Fees'
 import { ChangeSection } from './Student'
@@ -86,7 +86,7 @@ function Section({ id, can }: { id: string; can: boolean }) {
   const chooses = now && b.subjectList.some((x: any) => x.is_elective) && (me.access.students === 'edit' || (me.access.students === 'own' && b.class_teacher_id === me.staffId))
   const open = b.subjectList.filter((x: any) => !x.teacher_id).length
   const name = `${b.standard} ${b.name}`
-  if (diary && now && me.access.diary !== 'none') return <Conversation batch={b.id} title={name} note="Announcements. Every parent here reads them" onBack={() => setDiary(false)} />
+  if (diary && now && me.access.diary !== 'none') return <Conversation batch={b.id} title={name} note="Announcements. Every parent and student here reads them" onBack={() => setDiary(false)} />
   return (
     <>
       <header className="who"><h2>{name}</h2><p>{b.year}{b.status === 'current' ? ', this year' : b.status === 'future' ? ', not started yet' : '. This year is over, so nothing here can change.'}</p></header>
@@ -94,7 +94,7 @@ function Section({ id, can }: { id: string; can: boolean }) {
       {me.access.fees !== 'none' && <Panel title="Fees"><SectionFeeList batch={b.id} /></Panel>}
       <Panel title="Subjects and teachers" note={open ? `${open} of ${b.subjectList.length} need a teacher` : `${b.subjectList.length} subjects`}><Subjects b={b} can={edits} reload={reload} /></Panel>
       {me.access.students !== 'none' && <Panel title="Students" note={`${b.students ?? ''}`}><SectionStudents b={b} name={name} chooses={chooses} /></Panel>}
-      {now && me.access.diary !== 'none' && <DiaryRow note="Announcements to every parent here" onOpen={() => setDiary(true)} />}
+      {now && me.access.diary !== 'none' && <DiaryRow note="Announcements to every parent and student here" onOpen={() => setDiary(true)} />}
       {b.status === 'current' && me.access.attendance !== 'none' && <p className="after"><Link to={`/attendance?batch=${b.id}`}>Open the attendance register</Link></p>}
     </>
   )
@@ -166,6 +166,8 @@ function SectionStudents({ b, name, chooses }: { b: any; name: string; chooses: 
   const { data, error, reload } = useLoad(`/students?batch=${b.id}&page=${page}`)
   const [moving, setMoving] = useState<any>()
   const [electives, setElectives] = useState(false)
+  const [logins, setLogins] = useState(false)
+  const [made, setMade] = useState<NewLogin[]>()
   const { me } = useMe()
   const toast = useToast()
   const edits = me.access.students === 'edit' && b.status !== 'passed'
@@ -173,7 +175,7 @@ function SectionStudents({ b, name, chooses }: { b: any; name: string; chooses: 
   if (electives) return <Electives batchId={b.id} onClose={() => setElectives(false)} />
   return (
     <>
-      {(admits || chooses) && <p className="actions">{admits && <Link className="button main" to={`/admissions?batch=${b.id}`}><UserPlus />Add new student</Link>}{chooses && data?.total > 0 && <button onClick={() => setElectives(true)}>Manage electives</button>}</p>}
+      {(admits || chooses) && <p className="actions">{admits && <Link className="button main" to={`/admissions?batch=${b.id}`}><UserPlus />Add new student</Link>}{chooses && data?.total > 0 && <button onClick={() => setElectives(true)}>Manage electives</button>}{admits && data?.total > 0 && <button onClick={() => setLogins(true)}><KeyRound />Create student logins</button>}</p>}
       <Problem error={error} />
       {data && !data.rows.length && <p className="faint">{b.status === 'passed' ? 'Everyone has moved on from this section.' : 'No students yet.'}</p>}
       <ul className="scores after">{data?.rows.map((s: any) => (
@@ -181,6 +183,8 @@ function SectionStudents({ b, name, chooses }: { b: any; name: string; chooses: 
           {edits && <button className="quiet" aria-label={`Change section of ${s.name}`} onClick={() => setMoving(s)}>Change section</button>}</li>
       ))}</ul>
       {data && <Pager page={page} size={data.size} total={data.total} onPage={setPage} />}
+      {logins && <Confirm title={`Create student logins for ${name}?`} action="Create logins" danger={false} onClose={() => setLogins(false)} onYes={async () => { const r = await api('POST', '/students/logins', { batchId: b.id }); setLogins(false); if (r.length) setMade(r); else toast('Everyone here already has a login') }}>Every student here without a login gets one. Those who have one are not changed. Small children can use their parent’s login instead.</Confirm>}
+      {made && <Dialog title={`Student logins for ${name}`} onClose={() => setMade(undefined)}><NewLogins list={made} /><footer><button onClick={() => setMade(undefined)}>Done</button></footer></Dialog>}
       {moving && <ChangeSection s={{ id: moving.id, section: name, batch_id: b.id }} onClose={() => setMoving(undefined)} onDone={() => { setMoving(undefined); toast('Section saved'); void reload() }} />}
     </>
   )

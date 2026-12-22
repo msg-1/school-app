@@ -15,13 +15,13 @@ export class AuthService {
 
   /** Returns the session token to put in the cookie. */
   async login(typed: string, password: string) {
-    const identifier = toPhone(typed) ?? typed.toLowerCase()
+    const identifier = toPhone(typed) ?? typed.toLowerCase().replace(/\s+/g, '')
     // shortcut: slows guesses per login name only, add a per-address limit at the proxy before public launch.
     const locked = await this.db.tx(null, (q) => this.repo.countAttempt(q, identifier))
     if (locked) throw new AppError(429, 'TOO_MANY_TRIES', 'Too many wrong passwords. Wait a few minutes, then try again.')
     const user = await this.db.tx(null, (q) => this.repo.findLogin(q, identifier))
     if (!(await checkPassword(user?.password_hash, password)) || !user)
-      throw new AppError(401, 'WRONG_LOGIN', 'The phone, email or password is wrong.')
+      throw new AppError(401, 'WRONG_LOGIN', 'The login name or password is wrong.')
     const token = newToken()
     await this.db.tx(null, async (q) => {
       await this.repo.clearAttempts(q, identifier)
@@ -66,16 +66,18 @@ export class AuthService {
     return this.db.tx(ctx, async (q) => {
       const p = await this.repo.person(q, ctx.userId)
       const school = ctx.schoolId ? await this.repo.schoolName(q) : null
+      const children = ctx.guardianId || ctx.studentId ? await this.repo.children(q, ctx.guardianId, ctx.studentId) : []
       return {
-        name: p?.first_name ? `${p.first_name} ${p.last_name}`.trim() : ctx.guardianId ? 'Parent' : (p?.email ?? p?.phone),
+        name: p?.first_name ? `${p.first_name} ${p.last_name}`.trim() : ctx.studentId ? children[0]!.name : ctx.guardianId ? 'Parent' : (p?.email ?? p?.phone),
         mustChangePassword: ctx.mustChangePassword,
         tourSeen: p?.tour_seen ?? true,
         isPlatformOwner: ctx.isPlatformOwner,
         staffId: ctx.staffId,
         roles: ctx.roles,
+        isStudent: !!ctx.studentId,
         access: ctx.access,
         school: ctx.schoolId ? { id: ctx.schoolId, ...school, ...(await this.settings.look(q)) } : null,
-        children: ctx.guardianId ? await this.repo.children(q, ctx.guardianId) : [],
+        children,
         unread: await this.repo.unread(q, ctx.userId),
         schools: await this.repo.schools(q, ctx.userId),
       }

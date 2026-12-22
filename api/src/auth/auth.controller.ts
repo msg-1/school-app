@@ -8,7 +8,7 @@ import { clearCookie, setCookie } from '../common/session.js'
 import { id, text, Valid } from '../common/validate.js'
 import { AuthService } from './auth.service.js'
 
-const Login = z.object({ identifier: text('your phone or email'), password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.').max(200) })
+const Login = z.object({ identifier: text('your phone, email or student login'), password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.').max(200) })
 const Change = z.object({ current: z.string().min(1, 'Enter your current password.').max(200), next: newPassword })
 const Choose = z.object({ schoolId: id })
 

@@ -160,17 +160,17 @@ export function ChildBus() {
     <Page title="My bus" note={child.name} action={me.school!.phone && <a className="button" href={`tel:${me.school!.phone}`}><Phone />Call school</a>}>
       {picker}<Problem error={error} />
       {!data && !error && <p className="wait">Loading…</p>}
-      {data && !b && <div className="empty"><p>{child.name} does not use the school bus. To start, ask the school office.</p></div>}
+      {data && !b && <div className="empty"><p>{me.isStudent ? 'You do' : `${child.name} does`} not use the school bus. To start, ask the school office.</p></div>}
       {b && <>
         {b.from && <p className="notice">Starts on {day(b.from)}.</p>}
-        <div className="pair ways">{b.ways.map((w: any) => <Way key={w.direction} w={w} later={!!b.from} />)}</div>
+        <div className="pair ways">{b.ways.map((w: any) => <Way key={w.direction} w={w} later={!!b.from} own={me.isStudent} />)}</div>
         <p className="hint after">This page updates by itself.</p>
       </>}
     </Page>
   )
 }
 
-function Way({ w, later }: { w: any; later: boolean }) {
+function Way({ w, later, own }: { w: any; later: boolean; own: boolean }) {
   const mine = w.stops.find((s: any) => s.isMine)
   const running = w.startedAt && !w.endedAt
   const last = w.stops.findLast((s: any) => s.reachedAt)
@@ -188,7 +188,7 @@ function Way({ w, later }: { w: any; later: boolean }) {
       <p>{w.route}, stop <b>{w.stop}</b>.</p>
       <p>{[w.vehicle, w.plate, w.driver && `Driver ${w.driver}`].filter(Boolean).join(', ')}</p>
       {w.driverPhone && <p className="after"><a className="button" href={`tel:${w.driverPhone}`}><Phone />Call driver</a></p>}
-      {w.missed && <p className="notice">The driver marked that your child did not get on.</p>}
+      {w.missed && <p className="notice">The driver marked that {own ? 'you' : 'your child'} did not get on.</p>}
       {running && <p className="faint after">{last ? `Last stop: ${last.name}, ${clock(last.reachedAt)}` : `Started at ${clock(w.startedAt)}`}</p>}
       {running && <ol className="track">{w.stops.map((s: any, i: number) => <li key={i} className={`${s.reachedAt ? 'done' : ''}${s.isMine ? ' mine' : ''}`}><span>{s.name}{s.isMine && <small className="under">Your stop</small>}</span><span>{s.reachedAt ? clock(s.reachedAt) : s.eta ? `about ${clock(s.eta)}` : ''}</span></li>)}</ol>}
     </section>

@@ -13,6 +13,8 @@ export type Ctx = {
   staffId: string | null
   /** Set when this person has a child at the school. */
   guardianId: string | null
+  /** Set when this person is a student here. */
+  studentId: string | null
   /** Parts of the app this school uses. Null means all. */
   modules: string[] | null
   roles: Role[]
@@ -20,7 +22,8 @@ export type Ctx = {
 }
 /** The same, on a route that has already been checked for a school. */
 export type SchoolCtx = Ctx & { schoolId: string; staffId: string }
-export type ParentCtx = Ctx & { schoolId: string; guardianId: string }
+/** A parent or a student. Parents have a guardianId, students a studentId. */
+export type FamilyCtx = Ctx & { schoolId: string }
 
 export type AppRequest = Request & { requestId: string; ctx?: Ctx }
 

@@ -124,6 +124,14 @@ export const SETTINGS = {
     check: oneOf(LOW),
     start: 75,
   },
+  studentsWrite: {
+    group: 'Diary',
+    label: 'Can students write to their teachers?',
+    help: 'Only students with their own login. Their parents see every message they send.',
+    input: { kind: 'choice', options: YES_NO },
+    check: textOf(YES_NO),
+    start: 'yes',
+  },
   admissionRequired: {
     group: 'Admission form',
     label: 'Must be filled in',

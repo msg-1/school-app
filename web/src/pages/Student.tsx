@@ -10,7 +10,7 @@ import { type FormField, StudentForm } from './StudentForm'
 import { useSections } from './Students'
 
 const canAll = (level: string) => ['view', 'edit'].includes(level)
-type Open = 'section' | 'exit' | 'change-exit' | 'return' | 'reset' | 'link'
+type Open = 'login' | 'stop' | 'section' | 'exit' | 'change-exit' | 'return' | 'reset' | 'link'
 
 /** One student, beside the list. Each part opens and closes. */
 export function Student({ id }: { id: string }) {
@@ -20,6 +20,7 @@ export function Student({ id }: { id: string }) {
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState<Open>()
   const [password, setPassword] = useState<{ name: string; phone: string; password: string } | null>(null)
+  const [own, setOwn] = useState<{ name: string; login: string; password: string }>()
   const [diary, setDiary] = useDiary()
   const save = useSave()
   const toast = useToast()
@@ -47,7 +48,7 @@ export function Student({ id }: { id: string }) {
         </div>
       </>
     )
-  if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note="Private: only this parent and the school can read it" onBack={() => setDiary(false)} />
+  if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note="Private: only this family and the school can read it" onBack={() => setDiary(false)} />
   const groups = [...new Set(form.data.map((f) => f.group))]
   const here = !s.exited_on
   const teaches = s.class_teacher_id === me.staffId
@@ -81,10 +82,14 @@ export function Student({ id }: { id: string }) {
         <p>{s.parent ? <>The parent logs in with <b>{phoneText(s.phone)}</b>{s.parent.hasLoggedIn ? '.' : ' and the temporary password you gave them.'}</> : 'Add a phone number to create the login.'}</p>
         {can && s.parent && <p className="after"><button onClick={() => setOpen('reset')}>Reset parent’s password</button></p>}
       </Panel>}
+      {here && <Panel title="Student login" note={!s.login ? 'No login' : s.login.hasLoggedIn ? 'In use' : 'Not used yet'}>
+        <p>{s.login ? <>The student logs in with <b>{s.login.name}</b>{s.login.hasLoggedIn ? '. The parent can reset the password too.' : ' and the temporary password you gave them.'}</> : 'With their own login, a student sees their timetable, attendance, diary, tests, report cards and bus, but not the fees. Small children can use the parent’s login instead.'}</p>
+        {(can || (me.access.students === 'own' && teaches)) && <p className="actions after">{s.login ? <><button onClick={() => setOpen('login')}>Reset student’s password</button><button className="quiet" onClick={() => setOpen('stop')}>Turn off login</button></> : <button className="main" onClick={() => setOpen('login')}>Create student login</button>}</p>}
+      </Panel>}
       {me.access.fees !== 'none' && <Panel title="Fees and payments"><FeeAccount id={s.id} /></Panel>}
-      {here && me.access.diary !== 'none' && <DiaryRow note="Private: only this parent and the school" onOpen={() => setDiary(true)} />}
+      {here && me.access.diary !== 'none' && <DiaryRow note="Private: only this family and the school" onOpen={() => setDiary(true)} />}
       {here && can && <Panel title="Exit student">
-        <p>Use this when {s.first_name} leaves the school. Records stay in Alumni, and the parent’s login stops working for this student.</p>
+        <p>Use this when {s.first_name} leaves the school. Records stay in Alumni, and the logins of the parent and the student stop working for them.</p>
         <p className="after"><button onClick={() => setOpen('exit')}>Record exit</button></p>
       </Panel>}
 
@@ -93,6 +98,9 @@ export function Student({ id }: { id: string }) {
       {open === 'change-exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Exit details saved'); close() }} />}
       {open === 'return' && <Confirm title={`Bring ${s.name} back?`} action="Bring back" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { await api('POST', `/students/${s.id}/return`); toast('Choose a section for them next'); close() }}>Use this when an exit was recorded by mistake or they rejoin. The exit details are cleared, but stay in the audit log.</Confirm>}
       {open === 'reset' && <Confirm title="Reset parent’s password?" action="Reset password" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setPassword(await api('POST', `/students/${s.id}/reset-password`)); setOpen(undefined) }}>They are logged out everywhere and get a temporary password.</Confirm>}
+      {open === 'login' && <Confirm title={s.login ? 'Reset student’s password?' : `Create a login for ${s.name}?`} action={s.login ? 'Reset password' : 'Create login'} danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setOwn(await api('POST', `/students/${s.id}/login`)); setOpen(undefined) }}>{s.login ? 'They are logged out everywhere and get a temporary password.' : 'They get a login name and a temporary password, and choose their own password when they first log in.'}</Confirm>}
+      {open === 'stop' && <Confirm title={`Turn off the login of ${s.name}?`} action="Turn off login" onClose={() => setOpen(undefined)} onYes={async () => { await api('DELETE', `/students/${s.id}/login`); toast('Login turned off'); close() }}>They are logged out at once. Their messages and test answers stay. You can create the login again at any time.</Confirm>}
+      {own && <TemporaryPassword name={own.name} login={own.login} password={own.password} onClose={() => { setOwn(undefined); void reload() }} />}
       {open === 'link' && <AskParent s={s} onClose={() => setOpen(undefined)} />}
       {password && <TemporaryPassword name={`${password.name}’s parent`} login={phoneText(password.phone)} password={password.password} onClose={() => { setPassword(null); void reload() }} />}
     </>

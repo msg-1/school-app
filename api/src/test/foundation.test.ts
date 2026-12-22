@@ -81,7 +81,7 @@ describe('roles', () => {
     'GET /students': sections, 'GET /students/form': sections, 'GET /students/export': sections, 'GET /students/:id': sections,
     'GET /students/electives/:batchId': sections, 'PUT /students/electives/:batchId': sections, 'POST /students': sections, 'POST /students/bulk': sections,
     'POST /students/past': admin, 'PUT /students/:id': admin, 'POST /students/:id/section': admin, 'POST /students/:id/exit': admin, 'PUT /students/:id/exit': admin, 'POST /students/:id/return': admin,
-    'POST /students/:id/reset-password': admin, 'POST /students/:id/link': admin, 'POST /students/:id/review': admin,
+    'POST /students/:id/reset-password': admin, 'POST /students/:id/link': admin, 'POST /students/logins': sections, 'POST /students/:id/login': sections, 'DELETE /students/:id/login': sections, 'POST /students/:id/review': admin,
     'GET /update-link/:token': 'open', 'POST /update-link/:token': 'open',
     'GET /attendance/sections': teaching, 'GET /attendance/summary': teaching, 'GET /attendance/:batchId': teaching,
     'GET /attendance/:batchId/roll-call': teaching, 'PUT /attendance/:batchId/roll-call': teaching,
@@ -106,7 +106,7 @@ describe('roles', () => {
     'PUT /transport/routes/:id/day': buses, 'DELETE /transport/routes/:id/day/:date': buses, 'PUT /transport/stops/:id': buses, 'DELETE /transport/stops/:id': buses,
     'GET /trips': crew, 'POST /trips': crew, 'GET /trips/:id': crew, 'POST /trips/:id/position': crew, 'POST /trips/:id/stops/:stopId': crew, 'DELETE /trips/:id/stops/:stopId': crew, 'PUT /trips/:id/missed/:studentId': crew, 'POST /trips/:id/end': crew,
     'GET /my/:child/bus': [], 'GET /my/holidays': [], 'GET /my/:child/attendance': [], 'POST /my/:child/leave': [], 'POST /my/:child/leave/:leaveId/cancel': [],
-    'GET /my/:child/timetable': [], 'GET /my/:child/diary': [], 'POST /my/:child/diary': [], 'GET /my/:child/details': [], 'POST /my/:child/details': [],
+    'GET /my/:child/timetable': [], 'GET /my/:child/diary': [], 'POST /my/:child/diary': [], 'GET /my/:child/details': [], 'GET /my/:child/login': [], 'POST /my/:child/login': [], 'POST /my/:child/details': [],
   }
   const registered = CONTROLLERS.flatMap((c) =>
     Object.getOwnPropertyNames(c.prototype).filter((m) => m !== 'constructor').flatMap((m) => {

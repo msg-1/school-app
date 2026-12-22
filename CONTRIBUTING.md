@@ -11,10 +11,10 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - `web/src/theme.ts`: every page icon (Lucide), its colour, and the fonts. Pages show one with `<PageIcon path="/students" />`. The shades of the school colour are at the top of `web/src/style.css`. Keep it soft: large areas stay white or nearly white, a chosen item gets a pale fill, and only the main button is filled. Writing stays dark, never in the school colour, and uses only the `--t-…` sizes.
 
 ## Rules that must hold
-- **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@ParentOnly`, `@Public`). A route with none is refused.
+- **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@ParentOnly`, `@ParentOrStudent`, `@Public`). A route with none is refused.
 - **The `admin` role is shown as "Head".** A school has one, and `takeOver` in `staff/staff.service.ts` moves it.
 - **`"own"` access must be filtered** by `ctx.staffId` in the service.
-- **Parent routes (`/my/...`) check the child** through `forChild` in `parents/parents.ts`.
+- **Family routes (`/my/...`) check the child** through `forChild` in `parents/parents.ts`. A student sees only themselves, and never fees, leave, admission details or notes meant for the parent alone (`for_student` in the diary).
 - **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins and the student's own parents.
 - **All queries go through `db.tx(ctx, ...)`**, which limits them to one school. Never open another connection.
 - **New tables with a `school_id`** get row security, and foreign keys that include `school_id`. The isolation test must cover them.
@@ -22,7 +22,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted, and the database refuses anything else. Lock the student (`FeesRepository.lock`) before changing their money.
 - What a student owes comes only from the `fee_balances` view. After changing a fee structure or a student's section, call `FeesRepository.sync`.
 - A bus's position is compared with its next stops and never saved.
-- Parents never get the right answers of a test before its last day is over (`childTest` in `learning/tests.ts`).
+- Parents and students never get the right answers of a test before its last day is over (`childTest` in `learning/tests.ts`).
 - A published report card is a fixed copy in `report_cards.data`. Marks are locked until an admin takes it back.
 - Dates are `'YYYY-MM-DD'` text. "Today" is India's date: use `TODAY` from `common/db.ts`.
 - Test and demo data is made up. In the demo everyone is named after their work (Principal, Teacher One, Student 001), because its pictures are on the public website. Never commit real student data, passwords or keys.

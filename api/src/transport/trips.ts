@@ -147,7 +147,7 @@ export class TripsService {
     })
   }
   private async tell(q: Tx, ctx: SchoolCtx, riders: Row[], type: string, ref: string, body: (name: string) => string) {
-    const parents = Map.groupBy(await this.students.parentsOf(q, riders.map((r) => r.id)), (p) => p.student_id)
+    const parents = Map.groupBy(await this.students.familyOf(q, riders.map((r) => r.id)), (p) => p.student_id)
     for (const r of riders) if (parents.has(r.id)) await notify(q, ctx.schoolId, parents.get(r.id)!.map((p) => p.user_id), type, `${ref}/${r.id}`, body(r.name), `/my/bus?child=${r.id}`)
   }
 
@@ -241,10 +241,10 @@ export class TripsService {
   }
 
   /** What a parent sees: progress by stop, never the bus's place on a map or who else is on it. */
-  async forStudent(q: Tx, studentId: string) {
+  async forStudent(q: Tx, studentId: string, forParent: boolean) {
     const rides = await this.repo.rides(q, studentId)
     if (!rides.length) return null
-    const showPhone = (await this.settings.values(q)).callDriver === 'yes'
+    const showPhone = forParent && (await this.settings.values(q)).callDriver === 'yes'
     const ways = await Promise.all(rides.map(async (ride) => {
       const r = (await this.repo.today(q, ride.route_id)).find((x) => x.direction === ride.direction)!
       const t = r.trip && (await this.repo.trip(q, r.trip.id))

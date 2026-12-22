@@ -12,7 +12,7 @@ import { date, id, optionalText, text, Valid } from '../common/validate.js'
 import { notify } from '../diary/notifications.js'
 import { FeesService } from '../fees/fees.service.js'
 import { SettingsService } from '../settings/settings.service.js'
-import { StudentsRepository } from '../students/students.repository.js'
+import { FAMILY, StudentsRepository } from '../students/students.repository.js'
 
 const someone = id.nullish().transform((v) => v ?? null)
 const time = z.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time.')]).nullish().transform((v) => v || null)
@@ -203,10 +203,10 @@ export class TransportRepository {
   async removeDay(q: Tx, routeId: string, day: string, ways: string[]) {
     return (await q.rows('delete from route_days where route_id = $1 and date = $2 and direction = any($3) returning direction', [routeId, day, ways])).length > 0
   }
-  /** Parents of everyone riding these trips on a day, each once. */
-  async parents(q: Tx, routeId: string, day: string, ways: string[]) {
+  /** Parents and students of these trips on a day, each once. */
+  async families(q: Tx, routeId: string, day: string, ways: string[]) {
     return (await q.rows<{ user_id: string }>(
-      `select distinct g.user_id from rides r join stops s on s.id = r.stop_id join guardian_students l on l.student_id = r.student_id join guardians g on g.id = l.guardian_id where s.route_id = $1 and r.direction = any($3) and ${RIDES('r', '$2::date')}`,
+      `select distinct f.user_id from rides r join stops s on s.id = r.stop_id join ${FAMILY} f on f.student_id = r.student_id where s.route_id = $1 and r.direction = any($3) and ${RIDES('r', '$2::date')}`,
       [routeId, day, ways],
     )).map((r) => r.user_id)
   }
@@ -377,7 +377,7 @@ export class TransportService {
       if (!ways.length) throw new AppError(400, 'INVALID_INPUT', `This route does not run in the ${d.trip}.`, { trip: 'Choose the other trip.' })
       for (const way of ways) await this.repo.setDay(q, ctx.schoolId, routeId, way, d)
       const news = d.isCancelled ? 'No bus' : [d.delayMinutes && `About ${d.delayMinutes} minutes late`, bus && `Another bus: ${bus.name}${bus.plate && `, ${bus.plate}`}`, !bus && (d.driverId || d.attendantId) && 'Different staff on the bus'].filter(Boolean).join('. ')
-      await notify(q, ctx.schoolId, await this.repo.parents(q, routeId, d.date, ways), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')
+      await notify(q, ctx.schoolId, await this.repo.families(q, routeId, d.date, ways), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')
       await audit(q, ctx, 'changed for one day', 'route', routeId, null, { name: r.name, date: d.date, trip: d.trip, change: news, note: d.note })
     })
   }
@@ -385,7 +385,7 @@ export class TransportService {
     return this.db.tx(ctx, async (q) => {
       const r = await this.findRoute(q, routeId)
       if (!(await this.repo.removeDay(q, routeId, day, waysOf(t)))) throw notFound('change')
-      await notify(q, ctx.schoolId, await this.repo.parents(q, routeId, day, waysOf(t)), 'bus_change', randomUUID(), `${r.name}, ${nice(day)}${only(t)}: back to normal.`, '/my/bus')
+      await notify(q, ctx.schoolId, await this.repo.families(q, routeId, day, waysOf(t)), 'bus_change', randomUUID(), `${r.name}, ${nice(day)}${only(t)}: back to normal.`, '/my/bus')
       await audit(q, ctx, 'back to normal', 'route', routeId, null, { name: r.name, date: day, trip: t })
     })
   }

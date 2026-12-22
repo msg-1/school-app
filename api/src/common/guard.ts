@@ -6,7 +6,7 @@ import { Db } from './db.js'
 import { AppError } from './errors.js'
 import { accessFor, type Area, LEVELS, type Level, type Override, type Role } from './permissions.js'
 
-type Rule = { kind: 'public' } | { kind: 'login' } | { kind: 'platform' } | { kind: 'admin' } | { kind: 'parent' } | { kind: 'area'; area: Area; level: Level }
+type Rule = { kind: 'public' } | { kind: 'login' } | { kind: 'platform' } | { kind: 'admin' } | { kind: 'parent' } | { kind: 'family' } | { kind: 'area'; area: Area; level: Level }
 const RULE = 'access-rule'
 
 /** Every route needs exactly one of these. A route with none is refused, so forgetting one is safe. */
@@ -16,6 +16,8 @@ export const PlatformOwner = () => SetMetadata(RULE, { kind: 'platform' } satisf
 export const AdminOnly = () => SetMetadata(RULE, { kind: 'admin' } satisfies Rule)
 /** Only parents. The service must then check that the student is their own child. */
 export const ParentOnly = () => SetMetadata(RULE, { kind: 'parent' } satisfies Rule)
+/** Parents, and students for themselves. The service must check the student in the same way. */
+export const ParentOrStudent = () => SetMetadata(RULE, { kind: 'family' } satisfies Rule)
 /** "own" lets through people limited to their own records; the service must then filter by ctx.staffId. */
 export const Needs = (area: Area, level: Exclude<Level, 'none'>) => SetMetadata(RULE, { kind: 'area', area, level } satisfies Rule)
 
@@ -51,6 +53,7 @@ export class AccessGuard implements CanActivate {
       schoolId: s.school_id,
       staffId: s.staff_id,
       guardianId: s.guardian_id,
+      studentId: s.student_id,
       modules: s.modules,
       roles,
       access: accessFor(roles, s.overrides as Override[], s.modules),
@@ -62,8 +65,8 @@ export class AccessGuard implements CanActivate {
       return true
     }
     if (!ctx.schoolId) throw refused()
-    if (rule.kind === 'parent') {
-      if (!ctx.guardianId) throw refused()
+    if (rule.kind === 'parent' || rule.kind === 'family') {
+      if (!ctx.guardianId && !(rule.kind === 'family' && ctx.studentId)) throw refused()
       return true
     }
     if (rule.kind === 'admin') {

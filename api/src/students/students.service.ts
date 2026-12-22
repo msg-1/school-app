@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { audit } from '../audit/audit.service.js'
 import { AuthRepository } from '../auth/auth.repository.js'
-import type { SchoolCtx } from '../common/context.js'
+import type { Ctx, SchoolCtx } from '../common/context.js'
 import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { csv, rupees } from '../common/money.js'
@@ -19,6 +19,7 @@ export type StudentInput = {
   admissionNo: string; joinedOn: string; details: Record<string, unknown>
 }
 export type BulkRow = { firstName: string; lastName: string; phone: string | null; admissionNo: string }
+type StudentPassword = { name: string; login: string; password: string }
 type Password = { name: string; phone: string; password: string }
 
 const PAGE = 50
@@ -70,15 +71,18 @@ export class StudentsService {
 
   get(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
-      const s = await this.repo.find(q, id, this.ownOnly(ctx))
-      if (!s) throw notFound('student')
+      const found = await this.repo.find(q, id, this.ownOnly(ctx))
+      if (!found) throw notFound('student')
       const fields = await this.form(q, isAdmin(ctx))
       const g = await this.repo.guardian(q, id)
       const p = ctx.access.students === 'edit' ? await this.repo.pending(q, id) : null
+      const own = await this.repo.loginOf(q, id)
+      const { user_id: _, login_on: __, ...s } = found
       return {
         ...s,
         details: Object.fromEntries(fields.map((f) => [f.key, s.details[f.key] ?? ''])),
         parent: g ? { phone: g.phone, hasLoggedIn: !g.must_change_password } : null,
+        login: own?.login_on ? { name: own.username.toUpperCase(), hasLoggedIn: !own.must_change_password } : null,
         history: await this.repo.history(q, id),
         pending: p && {
           submitted_at: p.submitted_at, byLogin: p.by_login,
@@ -95,26 +99,28 @@ export class StudentsService {
     }))
   }
 
-  /** Returns temporary passwords only for parents who had no login. */
-  async admit(ctx: SchoolCtx, b: StudentInput, batchId: string | null) {
-    const { ids, passwords } = await this.admitAll(ctx, [b], batchId, true)
-    return { id: ids[0], password: passwords[0] ?? null }
+  /** Returns temporary passwords only for parents who had no login, and for the students when `logins` asks for theirs. */
+  async admit(ctx: SchoolCtx, b: StudentInput, batchId: string | null, logins: boolean) {
+    const { ids, passwords, students } = await this.admitAll(ctx, [b], batchId, true, logins)
+    return { id: ids[0], password: passwords[0] ?? null, student: students[0] ?? null }
   }
-  async bulkAdmit(ctx: SchoolCtx, batchId: string, joinedOn: string, rows: BulkRow[]) {
-    const { ids, passwords } = await this.admitAll(ctx, rows.map((r) => ({ ...r, email: '', address: '', joinedOn, details: {} })), batchId, false)
-    return { added: ids.length, passwords }
+  async bulkAdmit(ctx: SchoolCtx, batchId: string, joinedOn: string, rows: BulkRow[], logins: boolean) {
+    const { ids, passwords, students } = await this.admitAll(ctx, rows.map((r) => ({ ...r, email: '', address: '', joinedOn, details: {} })), batchId, false, logins)
+    return { added: ids.length, passwords, students }
   }
 
-  private async admitAll(ctx: SchoolCtx, list: StudentInput[], batchId: string | null, single: boolean) {
+  private async admitAll(ctx: SchoolCtx, list: StudentInput[], batchId: string | null, single: boolean, logins: boolean) {
     // Hashing is slow on purpose, so it is done before the database is held up.
     const phones = [...new Set(list.map((b) => b.phone).filter((p) => p !== null))]
     const made = new Map(await Promise.all(phones.map(async (p) => { const password = temporaryPassword(); return [p, { password, hash: await hashPassword(password) }] as const })))
+    const ready = await this.passwords(logins ? list.length : 0)
     return this.db.tx(ctx, async (q) => {
       const batch = batchId ? await this.openBatch(q, ctx, batchId) : null
       if (!batch && ctx.access.students === 'own') throw new AppError(403, 'NOT_ALLOWED', 'Choose your own section. Only the class teacher or the office can admit students.')
       const fields = await this.form(q, isAdmin(ctx))
       const ids: string[] = []
       const passwords: Password[] = []
+      const students: StudentPassword[] = []
       for (const [i, b] of list.entries()) {
         const d = readDetails(fields, b.details, single)
         if (Object.keys(d.errors).length) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', d.errors)
@@ -129,11 +135,12 @@ export class StudentsService {
           await this.repo.setGuardian(q, ctx.schoolId, id, userId)
           if (isNew) passwords.push({ name: `${b.firstName} ${b.lastName}`.trim(), phone: b.phone, password: m.password })
         }
-        await audit(q, ctx, 'admitted', 'student', id, null, { ...forLog({ ...b, details: d.values }), section: batch?.section })
+        if (logins) students.push(await this.giveLogin(q, { id, name: `${b.firstName} ${b.lastName}`.trim() }, ready[i]!))
+        await audit(q, ctx, 'admitted', 'student', id, null, { ...forLog({ ...b, details: d.values }), section: batch?.section, ...(logins && { studentLogin: 'made' }) })
         ids.push(id)
       }
       if (batch) await this.charge(q, ids)
-      return { ids, passwords }
+      return { ids, passwords, students }
     })
   }
 
@@ -244,6 +251,62 @@ export class StudentsService {
       await audit(q, ctx, 'password reset', 'parent of student', id, null, { name: s.name })
       return { name: s.name, phone: g.phone, password }
     })
+  }
+
+  /** Gives a login to every student of a section who has none. The passwords are shown once. */
+  async makeLogins(ctx: SchoolCtx, batchId: string) {
+    // Read first, because hashing is slow on purpose and must not hold up the database.
+    const count = await this.db.tx(ctx, async (q) => { await this.openBatch(q, ctx, batchId); return (await this.repo.withoutLogin(q, batchId)).length })
+    const ready = await this.passwords(count)
+    return this.db.tx(ctx, async (q) => {
+      const b = await this.openBatch(q, ctx, batchId)
+      const list = await this.repo.withoutLogin(q, batchId)
+      if (list.length > ready.length) throw new AppError(409, 'LIST_CHANGED', 'The students of this section have changed. Try again.')
+      const made: StudentPassword[] = []
+      for (const [i, s] of list.entries()) made.push(await this.giveLogin(q, s, ready[i]!))
+      if (made.length) await audit(q, ctx, 'made logins for', 'section', batchId, null, { section: b.section, students: made.map((m) => m.name) })
+      return made
+    })
+  }
+  /** Makes one student's login, or gives it a new temporary password. */
+  async resetLogin(ctx: SchoolCtx, id: string) {
+    const [ready] = await this.passwords(1)
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.mayManage(q, ctx, id)
+      const made = await this.giveLogin(q, s, ready!)
+      await audit(q, ctx, s.login_on ? 'password reset' : 'made a login for', 'student', id, null, { name: s.name })
+      return made
+    })
+  }
+  stopLogin(ctx: SchoolCtx, id: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.mayManage(q, ctx, id)
+      if (!s.login_on) throw new AppError(409, 'NO_LOGIN', `${s.name} has no login.`)
+      await this.repo.loginOff(q, id)
+      await this.auth.endSessions(q, s.user_id)
+      await audit(q, ctx, 'turned off the login of', 'student', id, { name: s.name }, null)
+    })
+  }
+  /** A parent may give their child a new password, so that the school is not needed for it. Only the school makes a login. */
+  async resetByParent(ctx: Ctx & { schoolId: string }, q: Tx, s: Row, ready: { password: string; hash: string }) {
+    if (!s.login_on) throw new AppError(409, 'NO_LOGIN', `${s.name} has no login yet. Ask the school for one.`)
+    const made = await this.giveLogin(q, s, ready)
+    await audit(q, ctx, 'password reset', 'student', s.id, null, { name: s.name, by: 'parent' })
+    return made
+  }
+  passwords(count: number) {
+    return Promise.all(Array.from({ length: count }, async () => { const password = temporaryPassword(); return { password, hash: await hashPassword(password) } }))
+  }
+  private async giveLogin(q: Tx, s: Row, made: { password: string; hash: string }): Promise<StudentPassword> {
+    const u = await this.repo.setLogin(q, s.id, made.hash)
+    await this.auth.setPassword(q, u.user_id, made.hash, true)
+    return { name: s.name, login: u.username.toUpperCase(), password: made.password }
+  }
+  /** The office, or the class teacher for their own section. */
+  private async mayManage(q: Tx, ctx: SchoolCtx, id: string) {
+    const s = await this.present(q, id)
+    if (ctx.access.students !== 'edit' && !(ctx.access.students === 'own' && s.class_teacher_id === ctx.staffId)) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can do this.')
+    return s
   }
 
   async createLink(ctx: SchoolCtx, id: string) {

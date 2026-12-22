@@ -40,9 +40,11 @@ export type Me = {
   tourSeen: boolean
   isPlatformOwner: boolean
   staffId: string | null
+  /** Students see the same pages as parents, about themselves, without fees, leave and admission details. */
+  isStudent: boolean
   roles: string[]
   access: Record<Area, Level>
-  school: { id: string; name: string; phone: string; colour: string; icons: string; menu: string; font: string; textSize: string; modules: string[] } | null
+  school: { id: string; name: string; phone: string; colour: string; icons: string; menu: string; font: string; textSize: string; modules: string[]; studentsWrite: boolean } | null
   children: Child[]
   unread: number
   schools: { id: string; name: string }[]

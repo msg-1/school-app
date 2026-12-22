@@ -20,7 +20,7 @@ import { FeesDue } from './pages/FeesDue'
 import { Holidays } from './pages/Holidays'
 import { Home } from './pages/Home'
 import { Marks } from './pages/Marks'
-import { ChildAttendance, ChildDetails, ChildDiary, ChildFees, ChildHolidays, ChildTimetable, ParentHome } from './pages/Parent'
+import { ChildAttendance, ChildDetails, ChildDiary, ChildFees, ChildHolidays, ChildLogin, ChildTimetable, ParentHome } from './pages/Parent'
 import { Platform } from './pages/Platform'
 import { Enquiries } from './pages/Enquiries'
 import { Promote } from './pages/Promote'
@@ -65,7 +65,7 @@ const GROUPS: Group[] = [
     { to: '/attendance-summary', label: 'Attendance summary', does: 'Every section on one day', show: can('attendance'), page: AttendanceSummary },
     { to: '/tests', label: 'Tests', does: 'Give online tests and see scores', show: can('tests'), page: Tests, at: '/tests/:id?' },
     { to: '/exams', label: 'Exams and report cards', does: 'Enter marks and publish report cards', show: can('exams'), page: Exams, at: '/exams/:id?' },
-    { to: '/diary', label: 'Diary', does: 'Write to parents and read replies', show: can('diary'), page: Diary },
+    { to: '/diary', label: 'Diary', does: 'Write to parents and students, and read replies', show: can('diary'), page: Diary },
     { to: '/timetable', label: 'Timetable', does: 'Periods, subjects and teachers for the week', show: can('timetable'), page: Timetable },
   ] },
   { label: 'Finance and transport', about: 'Everything about money and buses.', items: [
@@ -90,18 +90,23 @@ const GROUPS: Group[] = [
     { to: '/audit', label: 'Audit log', does: 'Who changed what, and when', show: can('audit'), page: Audit },
   ] },
 ]
+const parentOnly = (me: Me) => !me.isStudent
 const PARENT: Item[] = [
   { to: '/my', label: 'My children', does: '', show: () => true, page: ParentHome },
   { to: '/my/attendance', label: 'Attendance and leave', does: '', show: usesModule('attendance'), page: ChildAttendance },
   { to: '/my/diary', label: 'Diary', does: '', show: usesModule('diary'), page: ChildDiary },
   { to: '/my/tests', label: 'Tests', does: '', show: usesModule('tests'), page: ChildTests },
   { to: '/my/reports', label: 'Report cards', does: '', show: usesModule('exams'), page: ChildReports },
-  { to: '/my/fees', label: 'Fees and receipts', does: '', show: usesModule('fees'), page: ChildFees },
+  { to: '/my/fees', label: 'Fees and receipts', does: '', show: (me) => parentOnly(me) && usesModule('fees')(me), page: ChildFees },
   { to: '/my/bus', label: 'My bus', does: '', show: usesModule('transport'), page: ChildBus },
   { to: '/my/timetable', label: 'Timetable', does: '', show: usesModule('timetable'), page: ChildTimetable },
   { to: '/my/holidays', label: 'Holidays', does: '', show: () => true, page: ChildHolidays },
-  { to: '/my/details', label: 'Admission details', does: '', show: () => true, page: ChildDetails },
+  { to: '/my/details', label: 'Admission details', does: '', show: parentOnly, page: ChildDetails },
+  { to: '/my/login', label: 'Student login', does: '', show: parentOnly, page: ChildLogin },
 ]
+
+/** Students read the same pages about themselves. */
+const STUDENT_LABELS: Record<string, string> = { '/my': 'My page', '/my/attendance': 'Attendance' }
 
 /** Tells the public website, which shares this address, that this person already uses the app. Its guides then hide Contact us and Book a live demo. */
 const member = (yes: boolean) => { try { yes ? localStorage.setItem('member', 'yes') : localStorage.removeItem('member') } catch { /* storage is off */ } }
@@ -165,7 +170,7 @@ function Shell() {
   const groups: Group[] = [
     ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'Add schools and their heads.', items: [{ to: '/platform', label: 'Schools', does: 'Schools on this install', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }] }] : []),
     ...(me.school ? GROUPS : []),
-    ...(me.children.length ? [{ label: me.roles.length ? 'As a parent' : '', about: 'Everything about your own children.', items: PARENT }] : []),
+    ...(me.children.length ? [{ label: me.roles.length ? 'As a parent' : '', about: 'Everything about your own children.', items: PARENT.map((i) => ({ ...i, label: (me.isStudent && STUDENT_LABELS[i.to]) || i.label })) }] : []),
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.show(me)) })).filter((g) => g.items.length)
   const start = groups[0]?.items[0]?.to
   // Parents with several children stay on the same child from page to page.
@@ -186,7 +191,7 @@ function Shell() {
         {me.school && <NavLink className="bell" to="/alerts" aria-label={me.unread ? `Alerts, ${me.unread} new` : 'Alerts'}><Bell />{me.unread > 0 && <b>{me.unread > 99 ? '99+' : me.unread}</b>}</NavLink>}
         <button className="me" popoverTarget="me" aria-label={`${me.name}, your account`}><CircleUser /><span>{me.name}</span><ChevronDown /></button>
         <div id="me" popover="auto" className="me-menu" onClick={(e) => e.currentTarget.hidePopover()}>
-          <p><b>{me.name}</b><small className="under">{me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isPlatformOwner ? 'Platform owner' : 'Parent')}</small></p>
+          <p><b>{me.name}</b><small className="under">{me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isPlatformOwner ? 'Platform owner' : me.isStudent ? 'Student' : 'Parent')}</small></p>
           {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
           {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
           <Link to="/password"><KeyRound />Change password</Link>
@@ -214,7 +219,7 @@ function Shell() {
           {can('fees')(me) && <Route path="/students/:id/fees" element={<StudentFees />} />}
           {can('fees')(me) && <Route path="/receipts/:id" element={<Receipt />} />}
           {me.access.batches === 'edit' && <Route path="/promote" element={<Promote />} />}
-          {me.children.length > 0 && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
+          {me.children.length > 0 && !me.isStudent && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
           {me.school && <Route path="/alerts" element={<Alerts />} />}
           <Route path="/password" element={<ChangePassword />} />
           <Route path="/choose-school" element={<ChooseSchool />} />

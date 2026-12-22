@@ -87,7 +87,7 @@ async function demo() {
   const tt = await must(admin('GET', '/timetable'))
   const teaching = tt.periods.filter((p: any) => !p.is_break)
   // Shifted by section, so teachers are not in two places at once.
-  await must(admin('PUT', '/timetable/days', { weekdays: tt.weekdays, slots: tt.batches.filter((b: any) => b.subjects.some((s: any) => s.teacher)).slice(0, 3).flatMap((b: any, i: number) => teaching.map((p: any, j: number) => ({ batchId: b.id, periodId: p.id, subjectId: b.subjects[(i + j) % Math.min(b.subjects.length, 3)].id }))) }))
+  await must(admin('PUT', '/timetable/days', { weekdays: tt.weekdays, slots: tt.batches.filter((_: any, i: number) => [0, 2, 8].includes(i)).flatMap((b: any, i: number) => teaching.map((p: any, j: number) => ({ batchId: b.id, periodId: p.id, subjectId: b.subjects[(i + j) % Math.min(b.subjects.length, 3)].id }))) }))
 
   const now = new Date(Date.now() + 5.5 * 3_600_000)
   const day = (back: number) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10)
@@ -136,16 +136,26 @@ async function demo() {
   ] }))
   const bank = (await must(admin('GET', `/syllabus/${one.subjects[1].id}`))).chapters[0].questions.map((x: any) => x.id)
   await must(admin('POST', '/tests', { subjectId: one.subjects[1].id, batchIds: [one.id], title: 'Numbers quiz', lastDate: day(-5), questionIds: bank }))
+  // Class 6 has student logins, a science test and report cards too.
+  const six = tt.batches[8]
+  const science = six.subjects.find((s: any) => /science/i.test(s.name) && !/social|computer/i.test(s.name))
+  const plants = await must(admin('POST', `/syllabus/${science.id}/chapters`, { title: 'Plants' }))
+  await must(admin('POST', `/syllabus/chapters/${plants.id}/questions`, { questions: [
+    { body: 'Which part of a plant makes its food?', options: ['Root', 'Stem', 'Leaf', 'Flower'], answer: 2, marks: 1 },
+    { body: 'What do plants take in through their roots?', options: ['Water', 'Sunlight', 'Oxygen from the air'], answer: 0, marks: 1 },
+    { body: 'Which gas do plants use to make food?', options: ['Oxygen', 'Nitrogen', 'Carbon dioxide', 'Hydrogen'], answer: 2, marks: 2 },
+  ] }))
+  await must(admin('POST', '/tests', { subjectId: science.id, batchIds: [six.id], title: 'Plants quiz', lastDate: day(-4), questionIds: (await must(admin('GET', `/syllabus/${science.id}`))).chapters[0].questions.map((x: any) => x.id) }))
   // Half-yearly marks for everyone. The first section's report cards are published.
   const exam = await must(admin('POST', '/exams', { name: 'Half-yearly', weight: 40, batchIds: tt.batches.map((b: any) => b.id), theoryMax: 80, internalMax: 20 }))
   for (const [i, p] of (await must(admin('GET', `/exams/${exam.id}`))).papers.entries()) {
     const { list } = await must(admin('GET', `/exams/papers/${p.id}`))
     // A few papers are left open, as they would be in a real school.
-    if (i % 9 !== 8 || p.batch_id === one.id) await must(admin('PUT', `/exams/papers/${p.id}/marks`, { marks: list.map((x: any, j: number) => ({ studentId: x.id, status: (i + j) % 29 === 28 ? 'absent' : 'present', theory: 30 + ((i * 7 + j * 11) % 50), internal: 10 + ((i + j * 3) % 10) })) }))
+    if (i % 9 !== 8 || [one.id, six.id].includes(p.batch_id)) await must(admin('PUT', `/exams/papers/${p.id}/marks`, { marks: list.map((x: any, j: number) => ({ studentId: x.id, status: (i + j) % 29 === 28 ? 'absent' : 'present', theory: 30 + ((i * 7 + j * 11) % 50), internal: 10 + ((i + j * 3) % 10) })) }))
   }
   const { rows: pupils } = await must(admin('GET', `/reports?batch=${one.id}&exam=${exam.id}`))
   await must(admin('PUT', '/reports/remark', { batchId: one.id, examId: exam.id, studentId: pupils[0].id, remark: 'Good progress this term. Reads with confidence.' }))
-  await must(admin('POST', '/reports/publish', { batchId: one.id, examId: exam.id }))
+  for (const b of [one, six]) await must(admin('POST', '/reports/publish', { batchId: b.id, examId: exam.id }))
   // Two buses. The first section rides on the first route.
   const bus = async (name: string, plate: string, capacity: number, driverId: string | null, attendantId: string | null) => (await must(admin('POST', '/transport/vehicles', { name, plate, capacity, driverId, attendantId }))).id
   const routes: [string, string, [string, number, number][]][] = [
@@ -156,7 +166,7 @@ async function demo() {
     const r = await must(admin('POST', '/transport/routes', { name, vehicleId }))
     const at: string[] = []
     for (const [stop, both, one] of stops) at.push((await must(admin('POST', `/transport/routes/${r.id}/stops`, { name: stop, monthlyPaise: both * 100, oneWayPaise: one * 100 }))).id)
-    const { rows } = await must(admin('GET', `/students?batch=${tt.batches[i].id}`))
+    const { rows } = await must(admin('GET', `/students?batch=${[one, six][i].id}`))
     for (const [j, x] of rows.slice(0, 6).entries()) await must(admin('PUT', `/transport/students/${x.id}`, { stopId: at[(j + 1) % at.length], mode: ['both', 'both', 'pickup', 'both', 'drop'][j % 5], from: day(20) }))
   }
   await must(admin('POST', '/diary', { body: 'The annual sports day is on 23 January. Parents are welcome from 9 am.' }))
@@ -166,8 +176,14 @@ async function demo() {
   await must(parent('POST', `/my/${me.children[0].id}/diary`, { body: 'Thank you for the information.' }))
   await must(parent('POST', `/my/${me.children[0].id}/leave`, { from: day(-1), to: day(-2), reason: 'Family function' }))
   await must(parent('POST', `/my/${me.children[0].id}/details`, { values: { motherName: 'Mother’s name', address: 'Home address, Your City' } }))
+  const [first] = await must(admin('POST', '/students/logins', { batchId: six.id }))
+  const student = await firstLogin(base, first.login, first.password)
+  const { children } = await must(student('GET', '/auth/me'))
+  await must(admin('POST', '/diary', { batchId: six.id, body: 'Bring your science notebook tomorrow. We will draw a plant and name its parts.' }))
+  await must(student('POST', `/my/${children[0].id}/diary`, { body: 'Can I use a pencil for the labels?' }))
+  await must(admin('POST', '/diary', { studentId: children[0].id, forStudent: true, body: 'Yes. Please use a sharp pencil.' }))
   await app.close()
-  console.log(`Demo school is ready. Every login uses the password ${DEMO_PASSWORD}:\n  owner@demo.test (platform owner), admin@demo.test, teacher@demo.test, accountant@demo.test, transport@demo.test (transport manager), driver@demo.test, 80000 10001 (parent)`)
+  console.log(`Demo school is ready. Every login uses the password ${DEMO_PASSWORD}:\n  owner@demo.test (platform owner), admin@demo.test, teacher@demo.test, accountant@demo.test, transport@demo.test (transport manager), driver@demo.test, 80000 10001 (parent), ${first.login} (student)`)
 }
 
 if (process.argv[1]?.endsWith('demo.js')) await demo()

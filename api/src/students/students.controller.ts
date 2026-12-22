@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query } from '@nestjs/common'
 import { z } from 'zod'
 import { type SchoolCtx, Who } from '../common/context.js'
 import { Needs, Public } from '../common/guard.js'
@@ -19,15 +19,17 @@ const Student = z.object({
   joinedOn: date,
   details: z.record(z.string(), z.string()).default({}),
 })
-const Admit = Student.extend({ batchId: id.nullish().transform((v) => v ?? null) })
+const Admit = Student.extend({ batchId: id.nullish().transform((v) => v ?? null), studentLogin: z.boolean().default(false) })
 // The phone may be added later, so a class can be admitted from a name list.
 const Change = Student.extend({ phone: optionalPhone })
 const Past = Change.extend({ exitedOn: date, tcNo: optionalText(40), exitReason: optionalText(200) })
 const Bulk = z.object({
   batchId: id,
   joinedOn: date,
+  studentLogin: z.boolean().default(false),
   rows: z.array(z.object({ ...basics, phone: optionalPhone })).min(1, 'Add at least one student.').max(100, 'Admit up to 100 students at a time.'),
 })
+const Logins = z.object({ batchId: id })
 const Section = z.object({ batchId: id, from: date })
 const Exit = z.object({ on: date, tcNo: text('the TC number', 40), reason: text('a reason', 200) })
 const Review = z.object({ accept: z.boolean() })
@@ -70,12 +72,12 @@ export class StudentsController {
     return this.service.get(ctx, studentId)
   }
   @Post() @Needs('students', 'own')
-  admit(@Who() ctx: SchoolCtx, @Body(new Valid(Admit)) { batchId, ...b }: z.infer<typeof Admit>) {
-    return this.service.admit(ctx, b, batchId)
+  admit(@Who() ctx: SchoolCtx, @Body(new Valid(Admit)) { batchId, studentLogin, ...b }: z.infer<typeof Admit>) {
+    return this.service.admit(ctx, b, batchId, studentLogin)
   }
   @Post('bulk') @Needs('students', 'own')
   bulk(@Who() ctx: SchoolCtx, @Body(new Valid(Bulk)) b: z.infer<typeof Bulk>) {
-    return this.service.bulkAdmit(ctx, b.batchId, b.joinedOn, b.rows)
+    return this.service.bulkAdmit(ctx, b.batchId, b.joinedOn, b.rows, b.studentLogin)
   }
   @Post('past') @Needs('students', 'edit')
   past(@Who() ctx: SchoolCtx, @Body(new Valid(Past)) b: z.infer<typeof Past>) {
@@ -104,6 +106,18 @@ export class StudentsController {
   @Post(':id/reset-password') @Needs('students', 'edit')
   reset(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {
     return this.service.resetParentPassword(ctx, studentId)
+  }
+  @Post('logins') @Needs('students', 'own')
+  logins(@Who() ctx: SchoolCtx, @Body(new Valid(Logins)) b: z.infer<typeof Logins>) {
+    return this.service.makeLogins(ctx, b.batchId)
+  }
+  @Post(':id/login') @Needs('students', 'own')
+  login(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {
+    return this.service.resetLogin(ctx, studentId)
+  }
+  @Delete(':id/login') @HttpCode(204) @Needs('students', 'own')
+  async stopLogin(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {
+    await this.service.stopLogin(ctx, studentId)
   }
   @Post(':id/link') @Needs('students', 'edit')
   link(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {

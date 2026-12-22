@@ -5,7 +5,7 @@ import { SESSION_DAYS } from '../common/session.js'
 @Injectable()
 export class AuthRepository {
   findLogin(q: Tx, identifier: string) {
-    return q.one<{ id: string; password_hash: string }>('select id, password_hash from users where email = $1 or phone = $1', [identifier])
+    return q.one<{ id: string; password_hash: string }>('select id, password_hash from users where email = $1 or phone = $1 or username = $1', [identifier])
   }
   passwordHash(q: Tx, userId: string) {
     return q.one<{ password_hash: string }>('select password_hash from users where id = $1', [userId])
@@ -46,18 +46,21 @@ export class AuthRepository {
     await q.rows('update users set password_hash = $2, must_change_password = $3 where id = $1', [userId, hash, temporary])
     await q.rows('delete from sessions where user_id = $1 and token_hash <> $2', [userId, keepSession])
   }
+  endSessions(q: Tx, userId: string) {
+    return q.rows('delete from sessions where user_id = $1', [userId])
+  }
   /** Says whether this was the first time. */
   async setTourSeen(q: Tx, userId: string) {
     return (await q.rows('update users set tour_seen = true where id = $1 and not tour_seen returning id', [userId])).length > 0
   }
-  /** The parent's children, and how many alerts they have not opened. Needs a school. */
-  children(q: Tx, guardianId: string) {
+  /** The parent's children, or the student alone, and how many alerts they have not opened. Needs a school. */
+  children(q: Tx, guardianId: string | null, studentId: string | null) {
     return q.rows(
       `select c.id, trim(c.first_name || ' ' || c.last_name) as name, t.name || ' ' || b.name as section
-       from guardian_students l join students c on c.id = l.student_id left join enrolments e on e.student_id = c.id and e.to_date is null
+       from students c left join enrolments e on e.student_id = c.id and e.to_date is null
        left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
-       where l.guardian_id = $1 and c.exited_on is null order by c.first_name`,
-      [guardianId],
+       where (c.id = $2 or c.id in (select l.student_id from guardian_students l where l.guardian_id = $1)) and c.exited_on is null order by c.first_name`,
+      [guardianId, studentId],
     )
   }
   async unread(q: Tx, userId: string) {

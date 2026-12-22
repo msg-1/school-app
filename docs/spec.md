@@ -25,7 +25,7 @@ Version 1 covers the screens below, seven additions, and a small platform panel 
 
 The server checks every permission; hiding a menu item is never the only protection. A staff member can hold several roles and gets the combined access.
 
-| Area | Admin / Head | Teacher | Accountant | Transport manager | Driver / attendant | Parent / student |
+| Area | Admin / Head | Teacher | Accountant | Transport manager | Driver / attendant | Parent |
 | --- | --- | --- | --- | --- | --- | --- |
 | School setup, staff, roles | Edit | No | No | No | No | No |
 | Batches | Edit | Own batches | View | No | No | No |
@@ -41,6 +41,8 @@ The server checks every permission; hiding a menu item is never the only protect
 | Holidays | Edit | View | View | View | View | View |
 | Audit log | View | No | Fee entries | No | No | No |
 
+**Students** can have their own login too. It opens their own timetable, attendance, diary, tests, report cards, bus and holidays. It never shows fees, leave notices, admission details, the driver’s phone number, or what the parent and the school write to each other. `@ParentOnly` routes are for parents, and `@ParentOrStudent` for both.
+
 A separate platform owner adds schools and their first admin. That role does not open student records.
 
 A school has one head, who can see and change everything (the `admin` role in the code). Making someone else the head takes the role from the one before, who must keep another role.
@@ -53,6 +55,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 - Log in with email or phone; change password; log out
 - Temporary passwords must be changed at first login (G)
+- A student logs in with a name made from the school’s short code and the admission number, such as YSN-ADM-0001. It stays the same when either changes later
+- The office, or the class teacher for their own section, makes student logins: for one student, for a whole section, or while admitting. They can reset or turn one off. A parent can reset their own child’s password, but not make a login
 - Dashboard with setup progress, next-step suggestions, quick actions and school counts (counts: G)
 - A website with picture guides for each role, in English, Telugu and Hindi. The app opens it at the current screen
 
@@ -88,7 +92,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - One grid per day for all sections. Periods, times, breaks and subjects are edited in the grid and saved together. A day can be copied to others
 - A red box where a teacher is in two sections at once, and a row with the teachers who are free (New)
 - View-only weeks by section and by teacher, ready to print
-- Announcements to the school or a section. Parents read them and cannot write there
+- Announcements to the school or a section. Parents and students read them and cannot write there
+- A note about one student goes to the parent alone, unless the box “Show it to the student too” is ticked. A student’s message is always shown to the parent. A school can stop students from writing (School settings, Diary)
 - A private conversation between one family and the school, which either side can start
 - Alerts for absence, fees due and bus delay (New)
 
@@ -284,7 +289,7 @@ Every table except schools, users and sessions carries a school ID, and the data
 
 - Money is stored as whole paise, never as decimals.
 - An enrolment has a start and end date, so changing batch keeps the old history.
-- Parents are separate from students, so one login can cover several children.
+- Parents are separate from students, so one login can cover several children. A student’s own login is `students.user_id`.
 - Only the last four Aadhaar digits are stored.
 
 **Login and dues**

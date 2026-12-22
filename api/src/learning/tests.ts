@@ -121,7 +121,7 @@ export class TestsService {
   private async notPast(q: Tx, lastDate: string) {
     if (lastDate < (await this.students.today(q))) throw new AppError(400, 'INVALID_INPUT', 'Choose today or a later day.', { lastDate: 'This day is over.' })
   }
-  /** Gives the same test to each section, and tells the parents. */
+  /** Gives the same test to each section, and tells the parents and students. */
   add(ctx: SchoolCtx, b: z.infer<typeof New>) {
     return this.db.tx(ctx, async (q) => {
       await this.notPast(q, b.lastDate)
@@ -135,7 +135,7 @@ export class TestsService {
         ids.push(testId)
         await audit(q, ctx, 'gave', 'test', testId, null, { title: b.title, section: t.section, subject: t.subject, questions: questions.length, lastDate: b.lastDate })
         const students = await this.repo.students(q, testId)
-        for (const [studentId, parents] of Map.groupBy(await this.students.parentsOf(q, students.map((s) => s.id)), (p) => p.student_id))
+        for (const [studentId, parents] of Map.groupBy(await this.students.familyOf(q, students.map((s) => s.id)), (p) => p.student_id))
           await notify(q, ctx.schoolId, parents.map((p) => p.user_id), 'test', `${testId}/${studentId}`, `New ${t.subject} test for ${students.find((s) => s.id === studentId)!.name}: ${b.title}. Last day ${nice(b.lastDate)}.`, `/my/tests?child=${studentId}`)
       }
       return { ids }
@@ -178,7 +178,7 @@ export class TestsService {
     })
   }
 
-  /** For a parent. The right answers are left out until the last day is over. */
+  /** For a parent or student. The right answers are left out until the last day is over. */
   async childTests(q: Tx, studentId: string) {
     const list = await this.repo.forStudent(q, studentId)
     return Promise.all(list.map(async ({ answers, ...t }) => ({ ...t, score: answers && scoreOf(await this.repo.questions(q, t.id), answers) })))

@@ -452,7 +452,7 @@ main .entry { margin: 1rem 0 1.4rem; }
 .review { margin-bottom: 1rem; }
 .panel-row { justify-content: flex-start; gap: .7rem; width: 100%; min-height: 3rem; margin-bottom: .7rem; padding: .4rem .9rem; border-color: var(--rule); border-radius: var(--r); text-align: left; }
 .panel-row span { margin-left: auto; color: var(--soft); font-weight: 400; text-align: right; }
-.save-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; padding: .6rem .8rem; background: var(--note); border: 1px solid var(--note-edge); border-radius: var(--r); }
+.save-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; padding: .6rem .8rem; background: var(--note); border: 1px solid var(--note-edge); border-radius: var(--r); }
 .save-bar span { margin-right: auto; font-weight: 500; }
 .changed { background: #fdf9ee; }
 .every { display: flex; flex-wrap: wrap; gap: .5rem; padding: .7rem; background: var(--desk); border-radius: var(--r); }
@@ -519,6 +519,7 @@ main > .balance { margin-top: 0; }
 .chat li.date, .chat li.older { align-self: center; padding: .15rem .8rem; color: var(--soft); font-size: var(--t-s); background: var(--sheet); border-radius: 999px; }
 .chat li.older { background: none; border: 0; }
 .chat form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .7rem; align-items: end; padding: .7rem 1rem .5rem; border-top: 1px solid var(--rule); }
+.chat form .both { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; cursor: pointer; } .chat > .hint { padding: .8rem 1rem; border-top: 1px solid var(--rule); }
 .chat form > .problem, .chat form > small { grid-column: 1 / -1; margin: 0; }
 
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 44rem; margin-top: 1rem; border: 1px solid var(--rule); border-width: 1px 0 0 1px; }
@@ -756,4 +757,10 @@ main section .facts > div:last-child { border-bottom: 0; }
   .scroll { overflow: visible; }
   .diary { display: block; }
   :root { background: none; }
+}
+/* New logins must be readable in one look. On a phone, the login stands under the name. */
+.logins :is(th, td) { white-space: nowrap; padding-right: .8rem; } .logins tbody th { white-space: normal; }
+@media (max-width: 40rem) {
+  .logins thead { display: none; } .logins tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: .4rem 0; border-bottom: 1px solid var(--rule); }
+  .logins tbody :is(th, td) { padding: 0; border: 0; } .logins td:last-child { grid-area: 1 / 2 / 3; align-self: center; }
 }

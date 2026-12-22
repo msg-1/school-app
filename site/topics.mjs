@@ -3,15 +3,16 @@
  * The words are in `text/`, one file for each language. After changing a screen of the app, run `npm run pictures -w site`.
  */
 export const GUIDES = {
-  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'style', 'password'] },
-  teacher: { icon: 'GraduationCap', first: ['login', 'my-sections', 'admit-many', 'my-timetable', 'attendance'], topics: ['login', 'attendance', 'leave', 'attendance-summary', 'diary', 'my-timetable', 'my-sections', 'admit-many', 'tests', 'create-test', 'syllabus', 'marks', 'remarks', 'holidays-list', 'password'] },
+  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'student-login', 'student-logins', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'style', 'password'] },
+  teacher: { icon: 'GraduationCap', first: ['login', 'my-sections', 'admit-many', 'my-timetable', 'attendance'], topics: ['login', 'attendance', 'leave', 'attendance-summary', 'diary', 'my-timetable', 'my-sections', 'student-logins', 'student-login', 'admit-many', 'tests', 'create-test', 'syllabus', 'marks', 'remarks', 'holidays-list', 'password'] },
   accountant: { icon: 'Banknote', first: ['login', 'fees', 'accounts', 'receive'], topics: ['login', 'accounts', 'receive', 'receipt', 'discount', 'remind', 'salary', 'expense', 'waived', 'fees', 'holidays-list', 'password'] },
   transport: { icon: 'Route', first: ['login', 'vehicles', 'routes', 'riders'], topics: ['login', 'vehicles', 'routes', 'riders', 'one-day', 'buses', 'holidays-list', 'password'] },
   driver: { icon: 'Bus', first: ['login', 'trip-first', 'trip-daily', 'trip-end'], topics: ['login', 'trip-start', 'trip-first', 'trip-daily', 'trip-missed', 'trip-end', 'password'] },
-  parent: { icon: 'UsersRound', first: ['login', 'child', 'child-details', 'child-bus'], topics: ['login', 'child', 'child-bus', 'child-attendance', 'child-leave', 'child-diary', 'child-timetable', 'child-tests', 'child-reports', 'child-fees', 'child-details', 'holidays-list', 'password'] },
+  parent: { icon: 'UsersRound', first: ['login', 'child', 'child-details', 'child-bus'], topics: ['login', 'child', 'child-bus', 'child-attendance', 'child-leave', 'child-diary', 'child-timetable', 'child-tests', 'child-reports', 'child-fees', 'child-details', 'child-login', 'holidays-list', 'password'] },
+  student: { icon: 'Backpack', first: ['login', 'mine', 'mine-timetable', 'mine-diary'], topics: ['login', 'mine', 'mine-timetable', 'mine-diary', 'mine-tests', 'mine-reports', 'mine-attendance', 'mine-bus', 'holidays-list', 'password'] },
 }
 
-const [HEAD, TEACHER, CLASS_TEACHER, ACCOUNTANT, TRANSPORT, DRIVER, PARENT] = ['admin@demo.test', 'teacher@demo.test', 'teacher3@demo.test', 'accountant@demo.test', 'transport@demo.test', 'driver@demo.test', '80000 10001']
+const [HEAD, TEACHER, CLASS_TEACHER, ACCOUNTANT, TRANSPORT, DRIVER, PARENT, STUDENT] = ['admin@demo.test', 'teacher@demo.test', 'teacher3@demo.test', 'accountant@demo.test', 'transport@demo.test', 'driver@demo.test', '80000 10001', 'YSN-ADM-0070']
 // What a step points at. Each takes the page and gives the element.
 const b = (name) => (p) => p.locator('main, dialog, .top').getByRole('button', { name, exact: typeof name === 'string' }).first()
 const l = (label) => (p) => p.getByLabel(label, { exact: typeof label === 'string' }).first()
@@ -32,7 +33,7 @@ const open = (name) => async (p) => { await panel(name)(p).click(); await p.wait
  * photograph first on a phone, where a list and what it opens do not fit side by side.
  */
 export const TOPICS = {
-  login: { views: [{ as: null, w: 900, h: 560, at: { 1: box('Phone or email'), 2: box('Password'), 3: b('Log in') } }] },
+  login: { views: [{ as: null, w: 900, h: 560, at: { 1: box('Phone, email or student login'), 2: box('Password'), 3: b('Log in') } }] },
   home: { page: '/', views: [{ as: HEAD, go: '/', at: { 1: c('#menu', '.menu-button'), 2: c('.stats'), 3: c('.tour-button'), 4: c('.top > .help', '.top .me') } }] },
   boards: { page: '/school', views: [{ as: HEAD, go: '/school/boards', h: 1240, do: [async (p) => { await p.locator('.courses input:not(:checked)').first().check() }], at: { 1: c('.tabs'), 2: c('.courses li:has(input:checked)'), 3: c('.save-bar .main'), 4: c('.add-own') } }] },
   classes: { page: '/classes', views: [{ as: HEAD, do: [first('/classes', 3)], list: '/classes', h: 980, at: { 1: row(3), 2: box('Class or grade'), 3: c('.subject-rows li'), 4: b('Save class') } }] },
@@ -43,8 +44,14 @@ export const TOPICS = {
   'subject-teachers': { page: '/sections', views: [{ as: HEAD, do: [first('/sections'), open('Subjects and teachers'), async (p) => { await p.getByLabel('Teacher for Numbers and Thinking').selectOption({ index: 1 }) }], list: '/sections', h: 1060, at: { 1: row(), 2: panel('Subjects and teachers'), 3: l('Teacher for Numbers and Thinking'), 4: c('.save-bar .main') } }] },
   admit: { page: '/admissions', views: [{ as: HEAD, go: '/admissions', h: 920, at: { 1: c('.tabs'), 2: box('First name *'), 3: (p) => p.locator('summary').filter({ hasText: 'Add optional details' }), 4: b('Admit student') } }] },
   'admit-many': { page: '/admissions', views: [{ as: HEAD, go: '/admissions', do: [(p) => b('A whole class')(p).click()], at: { 1: b('A whole class'), 2: box('Section'), 3: l(/Copy the rows from Excel/), 4: b('Admit students') } }] },
-  students: { page: '/students', views: [{ as: HEAD, do: [first('/students', 1)], list: '/students', at: { 1: c('.people .search'), 2: row(1), 3: panel('Student profile'), 4: panel('Fees and payments') } }] },
+  students: { page: '/students', views: [{ as: HEAD, do: [first('/students', 1)], list: '/students', h: 900, at: { 1: c('.people .search'), 2: row(1), 3: panel('Student profile'), 4: panel('Fees and payments') } }] },
   'parent-password': { page: '/students', views: [{ as: HEAD, do: [first('/students', 1), open('Parent login')], h: 960, at: { 1: panel('Parent login'), 2: b('Reset parent’s password') } }] },
+  'student-login': { page: '/students', views: [{ as: HEAD, do: [async (p) => { await p.goto('/students'); await p.locator('.people .search input').first().fill('Student 071'); await p.waitForTimeout(900); await row()(p).click(); await p.locator('.pane').waitFor() }, open('Student login')], h: 1000, at: { 1: panel('Student login'), 2: b('Reset student’s password'), 3: b('Turn off login') } }] },
+  // The list can be made only once for a section, so the phone uses the next one.
+  'student-logins': { page: '/sections', views: [
+    { as: HEAD, do: [first('/sections', 6), open('Students')], h: 900, at: { 1: panel('Students'), 2: b('Create student logins') } },
+    { as: HEAD, do: [async (p) => { await first('/sections', p.viewportSize().width < 500 ? 5 : 6)(p) }, open('Students'), async (p) => { await b('Create student logins')(p).click(); await b('Create logins')(p).click(); await p.locator('dialog table').waitFor() }], at: { 3: c('dialog table') } },
+  ] },
   qr: { page: '/students', views: [{ as: HEAD, do: [first('/students', 2), open('Self-update'), async (p) => { await b('Make QR code')(p).click(); await p.locator('dialog').getByRole('button', { name: 'Make QR code' }).click(); await p.locator('.qr').waitFor() }], at: { 1: c('.qr'), 2: c('.link') } }] },
   review: { page: '/students', views: [{ as: HEAD, do: [first('/students')], list: '/students', at: { 1: c('.waiting'), 2: part('Details to review'), 3: b('Accept') } }] },
   attendance: { page: '/attendance', views: [
@@ -129,6 +136,18 @@ export const TOPICS = {
   'child-reports': { page: '/my/reports', views: [{ as: PARENT, go: '/my/reports', at: { 1: c('.card'), 2: b('Print or save as PDF') } }] },
   'child-fees': { page: '/my/fees', views: [{ as: PARENT, go: '/my/fees', at: { 1: c('.sums'), 2: part('Receipts') } }] },
   'child-details': { page: '/my/details', views: [{ as: PARENT, go: '/my/details', h: 900, at: { 1: part('What the school has'), 2: part('Fill in what is missing') } }] },
+  'child-login': { page: '/my/login', views: [{ as: PARENT, go: '/my/login', h: 620, at: { 1: c('main .facts, main dl'), 2: b('Reset password') } }] },
+
+  mine: { page: '/my', where: ['My page'], views: [{ as: STUDENT, go: '/my', at: { 1: c('main .child .actions'), 2: part('Latest from school'), 3: c('.bell') } }] },
+  'mine-timetable': { page: '/my/timetable', views: [{ as: STUDENT, go: '/my/timetable', at: { 1: c('main table tr.now', 'main .tabs') } }] },
+  'mine-attendance': { page: '/my/attendance', where: ['Attendance'], views: [{ as: STUDENT, go: '/my/attendance', at: { 1: c('.month'), 2: c('.calendar'), 3: c('main .counts') } }] },
+  'mine-diary': { page: '/my/diary', views: [{ as: STUDENT, go: '/my/diary', at: { 1: c('.chat li:not(.date)', '.chat li:not(.date) >> nth=1'), 2: c('.chat textarea'), 3: b('Send to school') } }] },
+  'mine-tests': { page: '/my/tests', views: [
+    { as: STUDENT, go: '/my/tests', at: { 1: b(/Plants quiz/) } },
+    { as: STUDENT, go: '/my/tests', do: [async (p) => { await b(/Plants quiz/)(p).click(); await p.locator('.take').waitFor(); await p.getByLabel('Leaf', { exact: true }).check() }], h: 960, at: { 2: c('.take fieldset, .take li'), 3: b('Hand in') } },
+  ] },
+  'mine-reports': { page: '/my/reports', views: [{ as: STUDENT, go: '/my/reports', at: { 1: c('.card'), 2: b('Print or save as PDF') } }] },
+  'mine-bus': { page: '/my/bus', views: [{ as: STUDENT, go: '/my/bus', at: { 1: part('Morning'), 2: (p) => p.getByRole('link', { name: 'Call school' }) } }] },
 }
 
 /** Where a page is in the menu of the app: the group, then the page. The app itself is in English. */
@@ -137,5 +156,5 @@ export const WHERE = {
   '/accounts': ['Finance and transport', 'Accounts'], '/fees-due': ['Finance and transport', 'Fees due'], '/fees': ['Finance and transport', 'Fee structures'], '/bus': ['Finance and transport', 'My bus'], '/transport': ['Finance and transport', 'Transport'],
   '/staff': ['Staff and alumni', 'Staff'], '/staff-attendance': ['Staff and alumni', 'Staff attendance'], '/alumni': ['Daily', 'Students'],
   '/holidays': ['Setup and academics', 'Holidays'], '/syllabus': ['Setup and academics', 'Syllabus'], '/classes': ['Setup and academics', 'Classes and subjects'], '/school': ['Setup and academics', 'School settings'],
-  '/my': ['My children'], '/my/attendance': ['Attendance and leave'], '/my/diary': ['Diary'], '/my/tests': ['Tests'], '/my/reports': ['Report cards'], '/my/fees': ['Fees and receipts'], '/my/bus': ['My bus'], '/my/timetable': ['Timetable'], '/my/details': ['Admission details'],
+  '/my': ['My children'], '/my/attendance': ['Attendance and leave'], '/my/diary': ['Diary'], '/my/tests': ['Tests'], '/my/reports': ['Report cards'], '/my/fees': ['Fees and receipts'], '/my/bus': ['My bus'], '/my/timetable': ['Timetable'], '/my/details': ['Admission details'], '/my/login': ['Student login'],
 }

@@ -65,7 +65,7 @@ ${body({ x, up, own, pic: (f) => `${up}assets/pictures/${f}` })}
 
 const shot = (list, pic, alt) => { const s = list[0]; return `<img src="${pic(s.file)}" width="${s.width}" height="${s.height}" alt="${safe(alt)}" loading="lazy">` }
 const cards = (list, names) => `<ul class="cards">${list.map(([h, p], i) => `<li>${tile(names[i], i % 6)}<h3>${h}</h3><p>${rich(p)}</p></li>`).join('')}</ul>`
-const roles = (x, own) => `<ul class="cards roles">${Object.entries(GUIDES).map(([g, { icon: i, topics }], n) => `<li><a href="${own}guides/${g}.html">${tile(i, n)}<h3>${x.roles[g].name}</h3><p>${x.roles[g].does}</p><small><span>${topics.length} ${x.ui.topics}</span><b>${x.ui.open} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul>`
+const roles = (x, own) => `<ul class="cards roles">${Object.entries(GUIDES).map(([g, { icon: i, topics }], n) => `<li><a href="${own}guides/${g}.html">${tile(i, n % 6)}<h3>${x.roles[g].name}</h3><p>${x.roles[g].does}</p><small><span>${topics.length} ${x.ui.topics}</span><b>${x.ui.open} ${icon('ArrowRight')}</b></small></a></li>`).join('')}</ul>`
 
 const buttons = (x, own, more = '') => `<p class="buttons"><a class="button main public" href="${own}demo.html">${icon('CalendarCheck')}${x.ui.book}</a><a class="button go" href="${safe(APP_URL)}">${x.ui.app}</a><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a>${more}</p>`
 const head = (d, cls = '') => `<header class="head ${cls}">${d.pill ? `<span class="pill">${d.pill}</span>` : ''}<h2>${d.h}</h2>${d.p ? `<p class="lead">${d.p}</p>` : ''}</header>`
@@ -87,7 +87,7 @@ const home = ({ x, own, pic }) => {
     `<p>${leave.p}</p><div class="sides" data-leave>${side(leave.left, `<p class="pays"><button class="off">${leave.send}</button><button class="on">${leave.cancel}</button></p>`)}${side(leave.right, `<div aria-live="polite">${status(leave.teacher, leave.none, leave.on)}${status(leave.driver, leave.none, leave.on)}</div>`)}</div>`,
   ]
   const first = (id, kind) => pictures[id][0][kind][0]
-  const pages = [['home', 'computer'], ['my-sections', 'computer'], ['accounts', 'computer'], ['trip-daily', 'phone'], ['child', 'phone']]
+  const pages = [['home', 'computer'], ['my-sections', 'computer'], ['accounts', 'computer'], ['trip-daily', 'phone'], ['child', 'phone'], ['mine-timetable', 'computer']]
   return `<section class="hero"><div><span class="pill">${h.pill}</span><h1>${h.h1}</h1><p>${h.p}</p>${buttons(x, own)}</div>
 <figure class="pair"><div class="screen">${shot(pictures.home[0].computer, pic, x.ui.alt).replace(' loading="lazy"', '')}</div><div class="screen phone">${shot(pictures.child[0].phone, pic, x.ui.alt).replace(' loading="lazy"', '')}</div><figcaption>${h.caption}</figcaption></figure></section>
 <ul class="facts">${h.facts.map(([n, t]) => `<li><b>${n}</b><span>${t}</span></li>`).join('')}</ul>

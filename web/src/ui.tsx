@@ -346,6 +346,21 @@ export function TemporaryPassword({ name, login, password, onClose }: { name: st
   )
 }
 
+export type NewLogin = { name: string; login: string; password: string }
+/** Several new logins at once. They are shown only this time. */
+export function NewLogins({ list }: { list: NewLogin[] }) {
+  const toast = useToast()
+  const copy = () => navigator.clipboard.writeText(['Name\tLogin\tPassword', ...list.map((p) => [p.name, p.login, p.password].join('\t'))].join('\n')).then(() => toast('List copied'), () => toast('Could not copy. Select the table instead.'))
+  return (
+    <>
+      <p>Give each person their login and temporary password. This list is shown only once, so copy it before you leave.</p>
+      <div className="scroll"><table className="logins"><thead><tr><th>Name</th><th>Login</th><th>Password</th></tr></thead>
+        <tbody>{list.map((p) => <tr key={p.login}><th scope="row">{p.name}</th><td>{p.login}</td><td><b>{p.password}</b></td></tr>)}</tbody></table></div>
+      <p className="after"><button className="main" onClick={copy}>Copy list</button></p>
+    </>
+  )
+}
+
 /** Two or more ways to look at the same page. */
 export function Tabs<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (

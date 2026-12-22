@@ -5,6 +5,10 @@ import { HEADLINE, type Row, TODAY, type Tx } from '../common/db.js'
 export const taughtBy = (param: string) =>
   `(select id from batches where class_teacher_id = ${param} union select batch_id from batch_subjects where teacher_id = ${param})`
 
+/** Each student with the logins of their parent and, when they have one, their own. */
+export const FAMILY = `(select l.student_id, g.user_id from guardian_students l join guardians g on g.id = l.guardian_id
+  union all select id, user_id from students where login_on)`
+
 const FROM = `from students c left join enrolments e on e.student_id = c.id and e.to_date is null
   left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id left join courses o on o.id = t.course_id left join academic_years y on y.id = b.year_id`
 const NAME = `trim(c.first_name || ' ' || c.last_name)`
@@ -130,6 +134,39 @@ export class StudentsRepository {
       'select l.student_id, g.user_id from guardian_students l join guardians g on g.id = l.guardian_id where l.student_id = any($1)',
       [studentIds],
     )
+  }
+
+  /** For news that both the parent and the student should get. */
+  familyOf(q: Tx, studentIds: string[]) {
+    return q.rows<{ student_id: string; user_id: string }>(`select * from ${FAMILY} f where student_id = any($1)`, [studentIds])
+  }
+
+  /** Students of a section who have no working login. Held, so that two people cannot make them at the same time. */
+  withoutLogin(q: Tx, batchId: string) {
+    return q.rows<{ id: string; name: string; user_id: string | null }>(
+      `select c.id, ${NAME} as name, c.user_id from students c where not c.login_on and c.exited_on is null
+         and exists (select 1 from enrolments e where e.student_id = c.id and e.batch_id = $1 and e.to_date is null) order by ${BY_NAME} for update of c`,
+      [batchId],
+    )
+  }
+  /** Makes the student's own login, or turns it on again. It keeps its name even when the admission number changes later. */
+  async setLogin(q: Tx, studentId: string, hash: string) {
+    // Spaces are left out, as they are when someone logs in. Two numbers that then look the same get different ends.
+    await q.rows(
+      `with n as (select s.code || '-' || lower(regexp_replace(c.admission_no, '\\s', '', 'g')) as name from students c join schools s on s.id = c.school_id where c.id = $1 and c.user_id is null),
+         made as (insert into users (username, password_hash) select case when exists (select 1 from users u where u.username = n.name) then n.name || '-' || left($1::text, 4) else n.name end, $2 from n returning id)
+       update students set user_id = made.id from made where students.id = $1`,
+      [studentId, hash],
+    )
+    return (await q.one<{ user_id: string; username: string }>(
+      'update students c set login_on = true from users u where c.id = $1 and u.id = c.user_id returning c.user_id, u.username', [studentId]))!
+  }
+  loginOf(q: Tx, studentId: string) {
+    return q.one<{ user_id: string; username: string; login_on: boolean; must_change_password: boolean }>(
+      'select c.user_id, u.username, c.login_on, u.must_change_password from students c join users u on u.id = c.user_id where c.id = $1 for update of c', [studentId])
+  }
+  loginOff(q: Tx, studentId: string) {
+    return q.rows('update students set login_on = false where id = $1', [studentId])
   }
 
   addLink(q: Tx, hash: string, schoolId: string, studentId: string) {

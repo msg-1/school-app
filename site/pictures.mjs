@@ -39,6 +39,8 @@ const indiaToday = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().sl
 async function prepare() {
   const parent = await ask('80000 10001', 'get', '/auth/me')
   await ask('80000 10001', 'post', `/my/${parent.children[0].id}/leave`, { from: indiaToday(), to: indiaToday(), reason: 'Fever' }).catch(() => {})
+  // The first child gets a login, for the parent's page about it.
+  await ask('admin@demo.test', 'post', `/students/${parent.children[0].id}/login`)
   // A discount and a waiver, so that the list of concessions has something to show.
   const students = await ask('admin@demo.test', 'get', '/students')
   for (const [i, kind, percent, reason] of [[8, 'discount', 10, 'Sibling concession'], [11, 'waiver', 100, 'Approved by management']]) {

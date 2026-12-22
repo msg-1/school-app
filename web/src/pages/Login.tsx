@@ -10,10 +10,10 @@ export function Login({ onDone }: { onDone: () => Promise<void> }) {
     <main className="alone">
       <h1>Log in</h1>
       <Form busy={s.busy} error={s.error} save="Log in" onSubmit={() => s.run(async () => { await api('POST', '/auth/login', v); await onDone() })}>
-        <Text label="Phone or email" autoComplete="username" autoCapitalize="none" value={v.identifier} error={s.fields.identifier} onChange={(identifier) => set({ ...v, identifier })} autoFocus />
+        <Text label="Phone, email or student login" autoComplete="username" autoCapitalize="none" value={v.identifier} error={s.fields.identifier} onChange={(identifier) => set({ ...v, identifier })} autoFocus />
         <Text label="Password" type="password" autoComplete="current-password" value={v.password} error={s.fields.password} onChange={(password) => set({ ...v, password })} />
       </Form>
-      <p className="hint">Forgot your password? Ask your school office to reset it.</p>
+      <p className="hint">Forgot your password? Ask your school office to reset it. A parent can reset their child’s password too.</p>
     </main>
   )
 }

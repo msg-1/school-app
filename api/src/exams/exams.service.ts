@@ -255,7 +255,7 @@ export class ExamsService {
       const due = w.rows.filter((r) => !r.publishedAt)
       const gaps = due.filter((r) => r.missing.length)
       if (gaps.length) throw new AppError(409, 'MARKS_MISSING', `Marks are missing for ${gaps.length} ${gaps.length === 1 ? 'student' : 'students'}. Enter them, or mark the student absent or excused.`)
-      const parents = Map.groupBy(await this.students.parentsOf(q, due.map((r) => r.id)), (p) => p.student_id)
+      const parents = Map.groupBy(await this.students.familyOf(q, due.map((r) => r.id)), (p) => p.student_id)
       for (const r of due) {
         const id = await this.repo.publish(q, ctx.schoolId, { studentId: r.id, yearId: b.year_id, examId, batchId, data: r.card })
         await notify(q, ctx.schoolId, (parents.get(r.id) ?? []).map((p) => p.user_id), 'report', id, `${r.name}’s report card is ready: ${r.card.title}.`, `/my/reports?child=${r.id}`)

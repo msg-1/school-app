@@ -15,7 +15,7 @@ export const tourFor = (me: Me, groups: Group[]): Step[] => [
   { at: '.stats', title: 'Your school today', text: 'The numbers that matter most. Choose a box to open its page.' },
   { at: '.quick', title: 'What to do next', text: 'This box tells you where to start. Close it when you do not need it.' },
   { at: 'section:has(> .tiles)', title: 'Quick actions', text: 'All your pages again, each with a line about what it is for.' },
-  { at: 'main .child', title: 'Your child', text: 'Open attendance, the diary, fees and more from these buttons.' },
+  { at: 'main .child', title: me.isStudent ? 'Your pages' : 'Your child', text: me.isStudent ? 'Open your timetable, attendance, tests and more from these buttons.' : 'Open attendance, the diary, fees and more from these buttons.' },
   { at: '.bell', title: 'Alerts', text: 'New messages for you show here, with how many you have not read.' },
   { at: '.help', title: 'Guide', text: 'Find extra information here. It shows every task step by step, with pictures that point to the right place.' },
   { at: '.top > .me', title: 'Your account', text: 'Change your password or log out here. On a phone, the Guide is here too, with extra information and pictures for every task.' },

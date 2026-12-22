@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, day, monthName, moment, phoneText, today, WEEKDAYS } from '../api'
 import { MODES, rupees } from '../money'
-import { Facts, Form, Page, PageIcon, Problem, Register, Tabs, Text, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Facts, Form, Page, PageIcon, Problem, Register, Tabs, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { MARKS, MonthPicker } from './Attendance'
 import { Chat } from './Diary'
 import { ChargeList, Sums } from './StudentFees'
@@ -22,15 +22,16 @@ export function ParentHome() {
   const alerts = useLoad<any[]>('/notifications')
   const uses = (m: string) => me.school!.modules.includes(m)
   return (
-    <Page title={me.children.length > 1 ? 'My children' : 'My child'} note={me.school!.name}>
+    <Page title={me.isStudent ? 'My page' : me.children.length > 1 ? 'My children' : 'My child'} note={me.school!.name}>
       {me.children.map((c) => (
         <section key={c.id} className="child">
           <h2>{c.name}</h2><p>{c.section ?? 'No section yet'}</p>
           <p className="actions">
-            {uses('attendance') && <Link className="button" to={`/my/attendance?child=${c.id}`}><PageIcon path="/my/attendance" />Attendance and leave</Link>}
+            {uses('attendance') && <Link className="button" to={`/my/attendance?child=${c.id}`}><PageIcon path="/my/attendance" />{me.isStudent ? 'Attendance' : 'Attendance and leave'}</Link>}
             {uses('diary') && <Link className="button" to={`/my/diary?child=${c.id}`}><PageIcon path="/my/diary" />Diary</Link>}
             {uses('tests') && <Link className="button" to={`/my/tests?child=${c.id}`}><PageIcon path="/my/tests" />Tests</Link>}
-            {uses('fees') && <Link className="button" to={`/my/fees?child=${c.id}`}><PageIcon path="/my/fees" />Fees</Link>}
+            {uses('exams') && me.isStudent && <Link className="button" to={`/my/reports?child=${c.id}`}><PageIcon path="/my/reports" />Report cards</Link>}
+            {uses('fees') && !me.isStudent && <Link className="button" to={`/my/fees?child=${c.id}`}><PageIcon path="/my/fees" />Fees</Link>}
             {uses('transport') && <Link className="button" to={`/my/bus?child=${c.id}`}><PageIcon path="/my/bus" />Bus</Link>}
             {uses('timetable') && <Link className="button" to={`/my/timetable?child=${c.id}`}><PageIcon path="/my/timetable" />Timetable</Link>}
           </p>
@@ -47,12 +48,13 @@ export function ParentHome() {
 }
 
 export function ChildAttendance() {
+  const { me } = useMe()
   const { child, picker } = useChild()
   const [month, setMonth] = useState(today().slice(0, 7))
   const { data, error, reload } = useLoad(`/my/${child.id}/attendance?month=${month}`)
   const count = (m: string) => Object.values(data?.marks ?? {}).filter((x) => x === m).length
   return (
-    <Page title="Attendance and leave" note={child.name}>
+    <Page title={me.isStudent ? 'Attendance' : 'Attendance and leave'} note={child.name}>
       {picker}
       <MonthPicker month={month} onChange={setMonth} />
       <Problem error={error} />
@@ -66,7 +68,7 @@ export function ChildAttendance() {
               <span>{Number(d.slice(8))}</span><small>{m?.[1] ?? (data.off[d] === 'Weekly off' ? '' : data.off[d])}</small></li>
           })}
         </ol>
-        <Leave key={child.id} child={child.id} list={data.leave} reload={reload} />
+        {!me.isStudent && <Leave key={child.id} child={child.id} list={data.leave} reload={reload} />}
       </>}
     </Page>
   )
@@ -99,7 +101,7 @@ function Leave({ child, list, reload }: { child: string; list: any[]; reload: ()
 export function ChildDiary() {
   const { me } = useMe()
   const { child, picker } = useChild()
-  return <Page title="Diary" note={child.name}>{picker}<Chat key={child.id} title={me.school!.name} note="What you write is private, between you and the school" mine="parent" path={`/my/${child.id}/diary`} placeholder="Write to the class teacher" button="Send to school" send={(body) => api('POST', `/my/${child.id}/diary`, { body })} /></Page>
+  return <Page title="Diary" note={child.name}>{picker}<Chat key={child.id} title={me.school!.name} note={me.isStudent ? 'Your teachers and your parent can read what you write' : 'What you write is private, between you and the school'} mine={me.isStudent ? 'student' : 'parent'} closed={me.isStudent && !me.school!.studentsWrite} path={`/my/${child.id}/diary`} placeholder="Write to the class teacher" button="Send to school" send={(body) => api('POST', `/my/${child.id}/diary`, { body })} /></Page>
 }
 
 export function ChildTimetable() {
@@ -151,6 +153,27 @@ export function ChildHolidays() {
       <Register rows={data?.filter((h) => h.to_date >= now).toReversed()} error={error} empty={<p>No holidays are coming up yet.</p>}>
         {(h) => <><b>{h.reason}</b><span>{day(h.from_date)}{h.days > 1 && ` to ${day(h.to_date)}`}</span></>}
       </Register>
+    </Page>
+  )
+}
+
+/** For parents: their child's own login. The school makes it, and a parent can give a new password. */
+export function ChildLogin() {
+  const { child, picker } = useChild()
+  const { data, error, reload } = useLoad<{ login: { name: string; hasLoggedIn: boolean } | null }>(`/my/${child.id}/login`)
+  const [asking, setAsking] = useState(false)
+  const [made, setMade] = useState<{ login: string; password: string }>()
+  return (
+    <Page title="Student login" note={child.name}>
+      {picker}<Problem error={error} />
+      {data && !data.login && <div className="empty"><p>{child.name} has no login of their own. If you want one, ask the class teacher or the school office.</p></div>}
+      {data?.login && <section>
+        <Facts rows={[['Login name', data.login.name], ['Used', data.login.hasLoggedIn ? 'Yes' : 'Not yet']]} />
+        <p className="after">With it, your child sees their timetable, attendance, diary, tests, report cards and bus. They do not see fees, leave notices or what you and the school write to each other.</p>
+        <p className="after"><button className="main" onClick={() => setAsking(true)}>Reset password</button></p>
+      </section>}
+      {asking && <Confirm title={`Reset the password of ${child.name}?`} action="Reset password" danger={false} onClose={() => setAsking(false)} onYes={async () => { setMade(await api('POST', `/my/${child.id}/login`)); setAsking(false) }}>They are logged out everywhere and get a temporary password.</Confirm>}
+      {made && <TemporaryPassword name={child.name} login={made.login} password={made.password} onClose={() => { setMade(undefined); void reload() }} />}
     </Page>
   )
 }

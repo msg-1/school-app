@@ -37,7 +37,7 @@ for (const l of Object.keys(LANGUAGES)) test(`${LANGUAGES[l]} says everything En
 test('every link and picture of the website exists', () => {
   const dist = new URL('./dist/', import.meta.url)
   const pages = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith('.html'))
-  assert.equal(pages.length, 11 * Object.keys(LANGUAGES).length)
+  assert.equal(pages.length, 12 * Object.keys(LANGUAGES).length)
   for (const f of pages) {
     const at = new URL(f, dist)
     const html = readFileSync(at, 'utf8')

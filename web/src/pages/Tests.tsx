@@ -17,7 +17,7 @@ export function Tests() {
   const [active, closed] = [found?.filter((t) => !t.is_over), found?.filter((t) => t.is_over)]
   const count = (list?: any[]) => (list ? ` (${list.length})` : '')
   return (
-    <Page title="Tests" note="Students take these in the parent app. Scores are worked out at once.">
+    <Page title="Tests" note="Students take these with their own login, or with the parent’s. Scores are worked out at once.">
       <Split id={id} base="/tests" all="All tests" add={!!data?.targets.length && 'Add new test'} rows={sorted({ open: active, over: closed, all: found }[tab], sort, (t) => t.title)} error={error} reload={reload}
         filters={<><Search label="Test, section or subject" value={find} onChange={setFind} sorts={['new', 'az', 'za']} sort={sort} onSort={setSort} />
           <Tabs label="Show" value={tab} onChange={setTab} options={[{ value: 'open', label: `Active${count(active)}` }, { value: 'over', label: `Closed${count(closed)}` }, { value: 'all', label: `All${count(found)}` }]} /></>}
