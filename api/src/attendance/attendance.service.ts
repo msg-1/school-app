@@ -13,7 +13,7 @@ export const dayMark = (m: { present: number; held: number }): DayMark => (m.pre
 
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10)
 const weekday = (d: string) => String(new Date(d).getUTCDay())
-const nice = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+export const nice = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 /** '2026-12' gives its first and last day. */
 export function monthDays(month: string) {

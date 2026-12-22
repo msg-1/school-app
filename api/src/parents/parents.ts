@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Query } from '@nestjs/common'
 import { z } from 'zod'
 import { AttendanceRepository } from '../attendance/attendance.repository.js'
-import { AttendanceService, dayMark, monthDays } from '../attendance/attendance.service.js'
+import { AttendanceService, dayMark, monthDays, nice } from '../attendance/attendance.service.js'
 import { type ParentCtx, Who } from '../common/context.js'
 import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
@@ -59,7 +59,7 @@ export class ParentsService {
       if (l.from < (await this.attendance.today(q))) throw new AppError(400, 'INVALID_INPUT', 'Choose today or a later day.', { from: 'This day is over.' })
       if (Date.parse(l.to) - Date.parse(l.from) > 60 * 86_400_000) throw new AppError(400, 'INVALID_INPUT', 'For more than 60 days, speak to the school.', { to: 'This is more than 60 days.' })
       const row = await this.attendance.addLeave(q, ctx.schoolId, id, l, ctx.userId)
-      const when = l.from === l.to ? l.from : `${l.from} to ${l.to}`
+      const when = l.from === l.to ? nice(l.from) : `${nice(l.from)} to ${nice(l.to)}`
       await notify(q, ctx.schoolId, await this.diary.officeFor(q, id), 'leave', row!.id, `${child.name} is on leave: ${when}. ${l.reason}`, '/attendance')
       return row
     })

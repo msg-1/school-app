@@ -71,8 +71,8 @@ export function Page({ title, note, action, children }: { title: string; note?: 
 }
 
 /** Shows a list like a school register: numbered in the margin, one ruled line each. */
-export function Register<T extends { id: string }>({ rows, error, empty, children, onOpen }: {
-  rows?: T[]; error?: ApiError; empty: ReactNode; children: (row: T) => ReactNode; onOpen?: (row: T) => void
+export function Register<T extends { id: string }>({ rows, error, empty, children, onOpen, after = 0 }: {
+  rows?: T[]; error?: ApiError; empty: ReactNode; children: (row: T) => ReactNode; onOpen?: (row: T) => void; after?: number
 }) {
   if (error) return <Problem error={error} />
   if (!rows) return <p className="wait">Loading…</p>
@@ -81,7 +81,7 @@ export function Register<T extends { id: string }>({ rows, error, empty, childre
     <ol className="register">
       {rows.map((r, i) => (
         <li key={r.id}>
-          <span className="serial" aria-hidden>{i + 1}</span>
+          <span className="serial" aria-hidden>{after + i + 1}</span>
           {onOpen ? <button className="line" onClick={() => onOpen(r)}>{children(r)}</button> : <div className="line">{children(r)}</div>}
         </li>
       ))}
@@ -162,8 +162,11 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 export function Form({ onSubmit, busy, error, save, children, extra }: {
   onSubmit: () => void; busy: boolean; error: ApiError | null; save: string; children: ReactNode; extra?: ReactNode
 }) {
+  const ref = useRef<HTMLFormElement>(null)
+  // On a long form the marked field may be out of sight.
+  useEffect(() => { if (error) ref.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus() }, [error])
   return (
-    <form noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit() }}>
+    <form ref={ref} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit() }}>
       {children}
       {error && !Object.keys(error.fields).length && <Problem error={error} />}
       <footer>{extra}<button className="main" disabled={busy}>{busy ? 'Saving…' : save}</button></footer>
@@ -204,3 +207,17 @@ export function TemporaryPassword({ name, login, password, onClose }: { name: st
     </Dialog>
   )
 }
+
+/** Two or more ways to look at the same page. */
+export function Tabs<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="tabs" role="group" aria-label={label}>
+      {options.map((o) => <button key={o.value} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>)}
+    </div>
+  )
+}
+
+/** Pairs of a label and what is saved. */
+export const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
+  <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || <span className="faint">Not filled in</span>}</dd></div>)}</dl>
+)

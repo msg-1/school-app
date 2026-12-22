@@ -2,9 +2,9 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { Confirm, Dialog, Form, Page, Problem, Register, Select, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Dialog, Form, Page, Problem, Register, Select, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
-type Batch = { id: string; name: string; standard: string; course: string; year: string; year_id: string; status: string; class_teacher_id: string | null; class_teacher: string; subjects: number; without_teacher: number }
+type Batch = { id: string; name: string; standard: string; course: string; year: string; year_id: string; status: string; class_teacher_id: string | null; class_teacher: string; subjects: number; students: number; without_teacher: number }
 type Teacher = { id: string; name: string }
 const options = (t?: Teacher[]) => t?.map((x) => ({ value: x.id, label: x.name })) ?? []
 
@@ -26,6 +26,7 @@ export function Sections() {
         empty={<p>{can ? 'No sections in this year yet. Add one for each classroom, such as Class 5 A.' : 'You have no sections in this year.'}</p>}>
         {(b) => <>
           <b>{b.standard} {b.name}</b>
+          <span>{b.students} {b.students === 1 ? 'student' : 'students'}</span>
           <span>{b.class_teacher || <em className="mark">No class teacher</em>}</span>
           <span>{b.without_teacher ? <em className="mark">{b.without_teacher} of {b.subjects} subjects need a teacher</em> : `${b.subjects} subjects`}</span>
         </>}
@@ -72,6 +73,8 @@ function Loaded({ b, can, reload, onClose }: { b: any; can: boolean; reload: () 
   const s = useSave()
   const t = useSave()
   const toast = useToast()
+  const { me } = useMe()
+  const canChoose = b.status !== 'passed' && b.subjectList.some((x: any) => x.is_elective) && (me.access.students === 'edit' || (me.access.students === 'own' && b.class_teacher_id === me.staffId))
   const title = `${b.standard} ${b.name}, ${b.year}`
   if (removing) return <Confirm title="Remove section?" action="Remove section" onClose={() => setRemoving(false)} onYes={async () => { await api('DELETE', `/batches/${b.id}`); toast('Section removed'); onClose() }}>{title} and its teacher list are removed.</Confirm>
   return (
@@ -104,6 +107,27 @@ function Loaded({ b, can, reload, onClose }: { b: any; can: boolean; reload: () 
           </li>
         ))}
       </ul>
+      {canChoose && <Electives batchId={b.id} />}
+      {me.access.students !== 'none' && <p className="after"><Link to={`/students?batch=${b.id}`}>See the students</Link></p>}
     </Dialog>
+  )
+}
+
+function Electives({ batchId }: { batchId: string }) {
+  const { data, error, reload } = useLoad(`/students/electives/${batchId}`)
+  const s = useSave()
+  return (
+    <details><summary>Who takes each elective</summary>
+      <p className="hint">Each tick saves straight away.</p>
+      <Problem error={error ?? s.error} />
+      {data && (data.students.length ? (
+        <div className="scroll"><table><thead><tr><th>Student</th>{data.subjects.map((x: any) => <th key={x.id}>{x.name}</th>)}</tr></thead>
+          <tbody>{data.students.map((c: any) => (
+            <tr key={c.id}><th scope="row">{c.name}</th>{data.subjects.map((x: any) => (
+              <td key={x.id}><input type="checkbox" aria-label={`${c.name} takes ${x.name}`} disabled={s.busy} checked={c.subjects.includes(x.id)} onChange={(e) => s.run(async () => { await api('PUT', `/students/electives/${batchId}`, { studentId: c.id, subjectId: x.id, on: e.target.checked }); await reload() })} /></td>
+            ))}</tr>
+          ))}</tbody></table></div>
+      ) : <p>No students in this section yet.</p>)}
+    </details>
   )
 }

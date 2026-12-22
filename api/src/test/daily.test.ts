@@ -105,6 +105,9 @@ describe('admissions', () => {
     assert.equal((await ok(admin('GET', '/students?state=past&find=Tara'))).total, 1)
     assert.deepEqual(await code(admin('POST', `/students/${c.ids[0]}/exit`, { on: today, tcNo: 'TC-1', reason: 'x' })), [409, 'HAS_LEFT'])
     await ok(admin('POST', `/students/${c.ids[0]}/return`))
+    // Back in the same section on the same day still counts as one student.
+    await ok(admin('POST', `/students/${c.ids[0]}/section`, { batchId: c.batchId, from: today }))
+    assert.equal((await ok(admin('GET', '/attendance/summary'))).sections.find((s: any) => s.id === c.batchId).students, 1)
     assert.equal((await c.parent('GET', `/my/${c.ids[0]}/details`)).status, 200)
   })
   test('electives take only elective subjects of the section', async () => {
