@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bell, ChevronDown, CircleUser, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu } from 'lucide-react'
+import { ArrowRightLeft, Bell, ChevronDown, CircleUser, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { api, ApiError, type Area, type Me, ROLE_NAMES } from './api'
@@ -142,9 +142,15 @@ export function App() {
   )
 }
 
+const MINI = 'small-menu'
+// Storage can be switched off in a browser. The menu then starts at full size each time.
+const wasMini = () => { try { return localStorage.getItem(MINI) === 'yes' } catch { return false } }
+
 function Shell() {
   const { me } = useMe()
   const [open, setOpen] = useState(false)
+  const [mini, setMini] = useState(wasMini)
+  const resize = () => { setMini(!mini); try { localStorage.setItem(MINI, mini ? 'no' : 'yes') } catch { /* see above */ } }
   const { pathname } = useLocation()
   useLayoutEffect(() => applyTheme(me.school), [me.school])
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [pathname])
@@ -158,9 +164,10 @@ function Shell() {
   // Parents with several children stay on the same child from page to page.
   const child = params.get('child')
   return (
-    <div className="shell">
+    <div className={mini ? 'shell mini' : 'shell'}>
       <header className="top">
         <button className="menu-button" aria-expanded={open} aria-controls="menu" aria-label="Menu" onClick={() => setOpen(!open)}><Menu /></button>
+        <button className="mini-button" aria-pressed={mini} aria-controls="menu" aria-label="Small menu" title={mini ? 'Show the full menu' : 'Make the menu small'} onClick={resize}>{mini ? <PanelLeftOpen /> : <PanelLeftClose />}</button>
         <p className="school-name">{me.school?.name ?? 'Platform'}</p>
         {me.school && <a className="help" href={`/guide#${pathname}`} target="_blank" rel="noreferrer" aria-label="User guide, opens in a new tab"><LifeBuoy /><span>Guide</span><ExternalLink /></a>}
         {me.school && <NavLink className="bell" to="/alerts" aria-label={me.unread ? `Alerts, ${me.unread} new` : 'Alerts'}><Bell />{me.unread > 0 && <b>{me.unread > 99 ? '99+' : me.unread}</b>}</NavLink>}
@@ -177,7 +184,7 @@ function Shell() {
           {groups.map((g) => (
             <section key={g.label} aria-label={g.label || undefined}>
               {g.label && <h2>{g.label}</h2>}
-              {g.items.map((m) => <NavLink key={m.to} to={m.to.startsWith('/my') && child ? `${m.to}?child=${child}` : m.to} end={['/', '/my'].includes(m.to)}><PageIcon path={m.to} />{m.label}</NavLink>)}
+              {g.items.map((m) => <NavLink key={m.to} title={mini ? m.label : undefined} to={m.to.startsWith('/my') && child ? `${m.to}?child=${child}` : m.to} end={['/', '/my'].includes(m.to)}><PageIcon path={m.to} /><span>{m.label}</span></NavLink>)}
             </section>
           ))}
         </nav>

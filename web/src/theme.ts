@@ -14,19 +14,19 @@ import type { Me } from './api'
  * Icons come from Lucide. Find more at https://lucide.dev/icons, add the name to the list above, and use it below.
  */
 
-/** Each colour is strong for a filled icon, and pale for the space behind one. White must stay readable on the strong one. */
+/** Soft colours. The first is the icon, and the second is the pale space behind it. White must stay readable on the first. */
 const TONES = {
-  blue: ['#2563eb', '#dfe9ff'],
-  indigo: ['#4f46e5', '#e6e5ff'],
-  purple: ['#8b32d9', '#f1e3ff'],
-  pink: ['#d0246f', '#ffe1ee'],
-  red: ['#d62828', '#ffe2e0'],
-  orange: ['#d4540b', '#ffe8d8'],
-  amber: ['#a86400', '#ffefc9'],
-  green: ['#178443', '#daf5e3'],
-  teal: ['#0b7f7a', '#d5f4f1'],
-  sky: ['#0a78b5', '#d9f0fd'],
-  slate: ['#4b5a75', '#e6eaf2'],
+  blue: ['#4f77b0', '#eaf0f9'],
+  indigo: ['#6768b3', '#eeeefa'],
+  purple: ['#8a66ab', '#f4eefa'],
+  pink: ['#b3608a', '#fbeef5'],
+  red: ['#bb5f59', '#fbeeed'],
+  orange: ['#b36d3f', '#fbf0e8'],
+  amber: ['#96752f', '#f8f2e0'],
+  green: ['#4c8263', '#e9f4ed'],
+  teal: ['#3f7f85', '#e7f3f4'],
+  sky: ['#437fa3', '#e8f2f8'],
+  slate: ['#677387', '#eff1f5'],
 } as const
 export type Tone = keyof typeof TONES
 
@@ -94,19 +94,20 @@ export const iconOf = (path: string) => { const [icon, tone] = ICONS[path] ?? IC
 export const hasIcon = (path: string) => path in ICONS
 
 /** Wide letters are set a little smaller, so that every font needs about the same room. */
-export const FONTS: Record<string, { family: string; size: string }> = {
-  lexend: { family: "'Lexend Variable'", size: '.97rem' },
-  nunito: { family: "'Nunito Variable'", size: '1.03rem' },
-  poppins: { family: 'Poppins', size: '.94rem' },
-  mukta: { family: 'Mukta', size: '1.0625rem' },
+export const FONTS: Record<string, { family: string; size: string; bold: string }> = {
+  lexend: { family: "'Lexend Variable'", size: '.97rem', bold: '600' },
+  nunito: { family: "'Nunito Variable'", size: '1.03rem', bold: '700' },
+  poppins: { family: 'Poppins', size: '.94rem', bold: '700' },
+  mukta: { family: 'Mukta', size: '1.0625rem', bold: '700' },
 }
 
 /** Puts the choices from School settings on the page. Before anyone logs in, these are the usual ones. */
 export function applyTheme(school?: Me['school']) {
   const { style, dataset } = document.documentElement
   const font = FONTS[school?.font ?? 'lexend'] ?? FONTS.lexend!
-  style.setProperty('--school', school?.colour ?? '#1f3a6e')
+  style.setProperty('--school', school?.colour ?? '#4a6d9e')
   style.setProperty('--font', font.family)
   style.setProperty('--size', font.size)
-  dataset.menu = school?.menu ?? 'light'
+  style.setProperty('--bold', font.bold)
+  dataset.menu = school?.menu ?? 'white'
 }

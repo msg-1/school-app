@@ -15,7 +15,7 @@ export const useCan = (area: keyof Me['access']) => useMe().me.access[area] === 
 export function PageIcon({ path, look }: { path: string; look?: string }) {
   const me = useMe()?.me
   const { icon: Icon, strong, pale } = iconOf(path)
-  return <span className={`page-icon ${look ?? me?.school?.icons ?? 'solid'}`} style={{ '--strong': strong, '--pale': pale } as CSSProperties} aria-hidden><Icon /></span>
+  return <span className={`page-icon ${look ?? me?.school?.icons ?? 'soft'}`} style={{ '--strong': strong, '--pale': pale } as CSSProperties} aria-hidden><Icon /></span>
 }
 
 const ToastContext = createContext<(message: string) => void>(() => {})

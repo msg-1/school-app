@@ -359,13 +359,13 @@ describe('classes and years', () => {
 describe('settings', () => {
   const value = async (key: string) => (await ok(w.a.admin('GET', '/settings'))).find((s: any) => s.key === key)
   test('change, history and undo', async () => {
-    await ok(w.a.admin('PUT', '/settings/colour', { value: '#7a1f2b' }))
-    assert.equal((await ok(w.a.admin('GET', '/auth/me'))).school.colour, '#7a1f2b')
-    await ok(w.a.admin('PUT', '/settings/colour', { value: '#14532d' }))
+    await ok(w.a.admin('PUT', '/settings/colour', { value: '#985a6d' }))
+    assert.equal((await ok(w.a.admin('GET', '/auth/me'))).school.colour, '#985a6d')
+    await ok(w.a.admin('PUT', '/settings/colour', { value: '#4b775f' }))
     await ok(w.a.admin('POST', '/settings/colour/undo'))
-    assert.equal((await value('colour')).value, '#7a1f2b')
+    assert.equal((await value('colour')).value, '#985a6d')
     assert.equal((await ok(w.a.admin('GET', '/settings/colour/history'))).length, 3)
-    assert.equal((await ok(w.b.admin('GET', '/auth/me'))).school.colour, '#1f3a6e')
+    assert.equal((await ok(w.b.admin('GET', '/auth/me'))).school.colour, '#4a6d9e')
   })
   test('a later date waits, and can be undone', async () => {
     await ok(w.a.admin('PUT', '/settings/yearStart', { value: 4, from: '2099-01-01' }))

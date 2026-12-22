@@ -7,7 +7,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - `api/`: NestJS server. One folder per module in `api/src/`, plus `common/` for shared code.
 - `api/migrations/`: numbered SQL files. Never edit one that has been released; add the next number.
 - `web/`: React screens. One file per screen in `web/src/pages/`. The menu and its groups are in `web/src/App.tsx`. When a screen changes, update its steps in `Guide.tsx`.
-- `web/src/theme.ts`: every page icon (Lucide), its colour, and the fonts. Pages show one with `<PageIcon path="/students" />`. The shades of the school colour are at the top of `web/src/style.css`.
+- `web/src/theme.ts`: every page icon (Lucide), its colour, and the fonts. Pages show one with `<PageIcon path="/students" />`. The shades of the school colour are at the top of `web/src/style.css`. Keep it soft: large areas stay white or nearly white, a chosen item gets a pale fill, and only the main button is filled.
 
 ## Rules that must hold
 - **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@ParentOnly`, `@Public`). A route with none is refused.

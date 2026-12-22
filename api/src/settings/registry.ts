@@ -28,24 +28,22 @@ export const MODULES = [
   { value: 'exams', label: 'Exams and report cards' },
   { value: 'transport', label: 'Transport' },
 ]
-// Dark enough for white text on every one.
+// Soft colours, but deep enough for white text on every one.
 const COLOURS = [
-  { value: '#1f3a6e', label: 'Ink blue' },
-  { value: '#7a1f2b', label: 'Maroon' },
-  { value: '#14532d', label: 'Bottle green' },
-  { value: '#4a2a6b', label: 'Purple' },
-  { value: '#0f4c5c', label: 'Teal' },
-  { value: '#1d4ed8', label: 'Royal blue' },
-  { value: '#4338ca', label: 'Indigo' },
-  { value: '#9d174d', label: 'Berry' },
-  { value: '#0b6b4f', label: 'Emerald' },
-  { value: '#9a3412', label: 'Rust' },
-  { value: '#2f3640', label: 'Slate' },
+  { value: '#4a6d9e', label: 'Soft blue' },
+  { value: '#5c6a8a', label: 'Slate blue' },
+  { value: '#3f777c', label: 'Teal' },
+  { value: '#4b775f', label: 'Sage green' },
+  { value: '#6c7041', label: 'Olive' },
+  { value: '#74639a', label: 'Lavender' },
+  { value: '#985a6d', label: 'Rose' },
+  { value: '#965f45', label: 'Clay' },
+  { value: '#636b77', label: 'Grey' },
 ]
 // What each of these looks like is in `web/src/theme.ts`, under the same names.
 const FONTS = [{ value: 'lexend', label: 'Lexend, clear and open' }, { value: 'nunito', label: 'Nunito, soft and round' }, { value: 'poppins', label: 'Poppins, modern and bold' }, { value: 'mukta', label: 'Mukta, simple and narrow' }]
-const ICONS = [{ value: 'solid', label: 'Bright' }, { value: 'soft', label: 'Light' }, { value: 'plain', label: 'One colour' }]
-const MENUS = [{ value: 'light', label: 'White' }, { value: 'dark', label: 'School colour' }]
+const ICONS = [{ value: 'soft', label: 'Soft' }, { value: 'solid', label: 'Filled' }, { value: 'plain', label: 'One colour' }]
+const MENUS = [{ value: 'white', label: 'White' }, { value: 'tint', label: 'Light school colour' }]
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((label, i) => ({ value: String(i), label }))
 const fieldOptions = FIELDS.map((f) => ({ value: f.key, label: f.label }))
@@ -271,13 +269,13 @@ export const SETTINGS = {
   colour: {
     group: 'Colours and style',
     label: 'School colour',
-    help: 'Used for the top bar, headings and buttons.',
+    help: 'Used for buttons, links and the page that is open.',
     input: { kind: 'colour', options: COLOURS },
     check: z.enum(COLOURS.map((c) => c.value) as [string, ...string[]]),
     start: COLOURS[0]!.value,
   },
-  icons: { group: 'Colours and style', label: 'Icons', help: 'In the menu and on every page.', input: { kind: 'look', options: ICONS }, check: textOf(ICONS), start: 'solid' },
-  menu: { group: 'Colours and style', label: 'Side menu', help: 'The colour behind the menu.', input: { kind: 'look', options: MENUS }, check: textOf(MENUS), start: 'light' },
+  icons: { group: 'Colours and style', label: 'Icons', help: 'In the menu and on every page.', input: { kind: 'look', options: ICONS }, check: textOf(ICONS), start: 'soft' },
+  menu: { group: 'Colours and style', label: 'Side menu', help: 'The colour behind the menu.', input: { kind: 'look', options: MENUS }, check: textOf(MENUS), start: 'white' },
   font: { group: 'Colours and style', label: 'Letters', help: 'The style of all text in the app.', input: { kind: 'look', options: FONTS }, check: textOf(FONTS), start: 'lexend' },
 } as const satisfies Record<string, SettingDef>
 export type SettingKey = keyof typeof SETTINGS
