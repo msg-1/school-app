@@ -57,13 +57,16 @@ export class AuthService {
   me(ctx: Ctx) {
     return this.db.tx(ctx, async (q) => {
       const p = await this.repo.person(q, ctx.userId)
+      const school = ctx.schoolId ? await this.repo.schoolName(q) : null
       return {
-        name: p?.first_name ? `${p.first_name} ${p.last_name}`.trim() : (p?.email ?? p?.phone),
+        name: p?.first_name ? `${p.first_name} ${p.last_name}`.trim() : ctx.guardianId ? 'Parent' : (p?.email ?? p?.phone),
         mustChangePassword: ctx.mustChangePassword,
         isPlatformOwner: ctx.isPlatformOwner,
         roles: ctx.roles,
         access: ctx.access,
-        school: ctx.schoolId ? { id: ctx.schoolId, name: p?.school_name, ...(await this.settings.look(q)) } : null,
+        school: ctx.schoolId ? { id: ctx.schoolId, ...school, ...(await this.settings.look(q)) } : null,
+        children: ctx.guardianId ? await this.repo.children(q, ctx.guardianId) : [],
+        unread: await this.repo.unread(q, ctx.userId),
         schools: await this.repo.schools(q, ctx.userId),
       }
     })

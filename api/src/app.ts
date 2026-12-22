@@ -10,6 +10,9 @@ import helmet from 'helmet'
 import { AcademicsController } from './academics/academics.controller.js'
 import { AcademicsRepository } from './academics/academics.repository.js'
 import { AcademicsService } from './academics/academics.service.js'
+import { AttendanceController } from './attendance/attendance.controller.js'
+import { AttendanceRepository } from './attendance/attendance.repository.js'
+import { AttendanceService } from './attendance/attendance.service.js'
 import { AuditController, AuditService } from './audit/audit.service.js'
 import { AuthController } from './auth/auth.controller.js'
 import { AuthRepository } from './auth/auth.repository.js'
@@ -18,7 +21,10 @@ import type { AppRequest } from './common/context.js'
 import { Db } from './common/db.js'
 import { ErrorFilter } from './common/errors.js'
 import { AccessGuard } from './common/guard.js'
+import { DiaryController, DiaryRepository, DiaryService } from './diary/diary.js'
+import { NotificationsController, NotificationsService } from './diary/notifications.js'
 import { HolidaysController, HolidaysRepository, HolidaysService } from './holidays/holidays.js'
+import { ParentsController, ParentsService } from './parents/parents.js'
 import { PlatformController, PlatformRepository, PlatformService } from './platform/platform.js'
 import { SettingsController } from './settings/settings.controller.js'
 import { SettingsRepository } from './settings/settings.repository.js'
@@ -26,8 +32,15 @@ import { SettingsService } from './settings/settings.service.js'
 import { StaffController } from './staff/staff.controller.js'
 import { StaffRepository } from './staff/staff.repository.js'
 import { StaffService } from './staff/staff.service.js'
+import { StudentsController, UpdateLinkController } from './students/students.controller.js'
+import { StudentsRepository } from './students/students.repository.js'
+import { StudentsService } from './students/students.service.js'
+import { TimetableController, TimetableRepository, TimetableService } from './timetable/timetable.js'
 
-export const CONTROLLERS = [AuthController, PlatformController, SettingsController, AcademicsController, StaffController, HolidaysController, AuditController]
+export const CONTROLLERS = [
+  AuthController, PlatformController, SettingsController, AcademicsController, StaffController, HolidaysController, AuditController,
+  StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
+]
 
 @Module({
   controllers: CONTROLLERS,
@@ -35,6 +48,8 @@ export const CONTROLLERS = [AuthController, PlatformController, SettingsControll
     { provide: APP_GUARD, useClass: AccessGuard },
     Db, AuthService, AuthRepository, PlatformService, PlatformRepository, SettingsService, SettingsRepository,
     AcademicsService, AcademicsRepository, StaffService, StaffRepository, HolidaysService, HolidaysRepository, AuditService,
+    StudentsService, StudentsRepository, AttendanceService, AttendanceRepository, TimetableService, TimetableRepository,
+    DiaryService, DiaryRepository, NotificationsService, ParentsService,
   ],
 })
 export class AppModule {}
