@@ -25,6 +25,8 @@ export function toPhone(raw: string): string | null {
   const m = raw.replace(/[\s()-]/g, '').match(/^(?:\+?91|0)?([6-9]\d{9})$/)
   return m ? `+91${m[1]}` : null
 }
+/** What someone types to log in, as it is stored: a phone, an email or a student's login name. */
+export const loginName = (typed: string) => toPhone(typed) ?? typed.toLowerCase().replace(/\s+/g, '')
 export const phone = z.string().trim().transform((v, c) => {
   if (!v) return null
   const p = toPhone(v)

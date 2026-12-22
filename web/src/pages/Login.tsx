@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router'
 export function Login({ onDone }: { onDone: () => Promise<void> }) {
   const [v, set] = useState({ identifier: '', password: '' })
   const s = useSave()
+  const [forgot, setForgot] = useState(false)
+  if (forgot) return <Forgot start={v.identifier} onBack={() => setForgot(false)} />
   return (
     <main className="alone">
       <h1>Log in</h1>
@@ -13,7 +15,30 @@ export function Login({ onDone }: { onDone: () => Promise<void> }) {
         <Text label="Phone, email or student login" autoComplete="username" autoCapitalize="none" value={v.identifier} error={s.fields.identifier} onChange={(identifier) => set({ ...v, identifier })} autoFocus />
         <Text label="Password" type="password" autoComplete="current-password" value={v.password} error={s.fields.password} onChange={(password) => set({ ...v, password })} />
       </Form>
-      <p className="hint">Forgot your password? Ask your school office to reset it. A parent can reset their child’s password too.</p>
+      <p className="after"><button className="quiet" onClick={() => setForgot(true)}>Forgot your password?</button></p>
+    </main>
+  )
+}
+
+/** Nothing is sent by email or SMS. The person who can reset the password gets an alert in the app. */
+function Forgot({ start, onBack }: { start: string; onBack: () => void }) {
+  const [login, setLogin] = useState(start)
+  const [sent, setSent] = useState(false)
+  const s = useSave()
+  return (
+    <main className="alone">
+      <h1>Forgot your password?</h1>
+      {sent ? <>
+        <p className="notice" role="status">If this login exists, your school has been told.</p>
+        <p className="after">They call you on the number they have, and give you a temporary password. You then choose your own.</p>
+        <p className="hint after">If nobody calls, contact your school office. A student can also ask a parent, who can reset it from their own login.</p>
+      </> : <>
+        <p>Enter what you log in with. Your school gets an alert and gives you a new password.</p>
+        <div className="after"><Form busy={s.busy} error={s.error} save="Ask for a new password" onSubmit={() => s.run(async () => { await api('POST', '/public/forgot-password', { login }); setSent(true) })}>
+          <Text label="Phone, email or student login" autoComplete="username" autoCapitalize="none" value={login} error={s.fields.login} onChange={setLogin} autoFocus />
+        </Form></div>
+      </>}
+      <p className="after"><button className="quiet" onClick={onBack}>Back to log in</button></p>
     </main>
   )
 }

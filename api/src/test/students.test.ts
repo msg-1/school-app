@@ -107,6 +107,56 @@ describe('a student login', () => {
     await ok(w.a.admin('POST', `/students/${one.id}/exit`, { on: today, tcNo: '1', reason: 'Moved' }))
     assert.equal((await esha('GET', `/my/${one.id}/timetable`)).status, 403)
   })
+  test('a parent with children in two schools is helped by the platform owner, and by no school', async () => {
+    const phone = '98222 33333'
+    const add = (school: World['a'], n: string) => ok(school.admin('POST', '/students', { firstName: 'Gita', admissionNo: n, phone, joinedOn: school.year.starts_on }))
+    const one = await add(w.a, 'G-1')
+    const parent = await firstLogin(w.base, phone, one.password.password)
+    const two = await add(w.b, 'G-2')
+    assert.equal(two.password, null)
+    assert.equal((await w.a.admin('POST', `/students/${one.id}/reset-password`)).status, 409)
+    assert.equal((await w.b.admin('POST', `/students/${two.id}/reset-password`)).status, 409)
+    const found = await ok(w.owner('POST', '/platform/logins/find', { login: '+91 98222-33333' }))
+    assert.deepEqual(found.schools, [{ name: 'School a', roles: [], parent: true, student: false }, { name: 'School b', roles: [], parent: true, student: false }])
+    assert.ok(!JSON.stringify(found).includes('Gita'))
+    const r = await ok(w.owner('POST', '/platform/logins/reset', { userId: found.userId }))
+    assert.equal((await parent('GET', '/auth/me')).status, 401)
+    await firstLogin(w.base, phone, r.temporaryPassword)
+    for (const s of [w.a, w.b]) {
+      const [entry] = await ok(s.admin('GET', '/audit'))
+      assert.deepEqual([entry.action, entry.who, entry.after.login], ['password reset', 'Platform owner', '+919822233333'])
+    }
+  })
+  test('someone who forgot their password reaches whoever can reset it, and no one learns which logins exist', async () => {
+    const nobody = await client(w.base)
+    const forgot = (login: string) => ok(nobody('POST', '/public/forgot-password', { login }))
+    const alerts = async (c: Client) => (await ok(c('GET', '/notifications'))).filter((n: any) => n.type === 'password')
+    const owner = async () => (await ok(w.owner('GET', '/platform/enquiries'))).filter((e: any) => e.topic === 'password')
+    assert.equal(await forgot('90000 12345'), null)
+    // Twice on one day is one alert.
+    for (const login of [room.phone, room.phone, room.teacher.email, 'SA-S-2']) assert.equal(await forgot(login), null)
+    const head = await alerts(w.a.admin)
+    assert.deepEqual(head.map((n: any) => n.link).toSorted(), [`/staff/${room.teacher.id}`, `/students/${room.ids[0]}`].toSorted())
+    assert.deepEqual((await alerts(room.teacher.as)).map((n: any) => n.body), ['Bala forgot their password. You can reset it.'])
+    assert.equal((await alerts(w.b.admin)).length, 0)
+    assert.equal((await owner()).length, 0)
+    // A student's parent can help too.
+    await forgot('SA-S-1')
+    assert.deepEqual((await alerts(room.parent)).map((n: any) => n.link), [`/my/login?child=${room.ids[0]}`])
+    // The head, and a parent at two schools: only the platform owner can help.
+    for (const login of ['admin.a@test.test', 'admin.a@test.test', '98222 33333', 'owner@test.test']) await forgot(login)
+    assert.deepEqual((await owner()).map((e: any) => e.school).toSorted(), ['Head of School a', 'Used at more than one school'])
+    assert.equal((await alerts(w.a.admin)).length, 2)
+  })
+  test('the platform owner finds one exact login, and never a platform owner’s', async () => {
+    const find = (login: string) => w.owner('POST', '/platform/logins/find', { login })
+    assert.equal((await ok(find('sa-s-2'))).schools[0].student, true)
+    assert.equal((await find('98222')).status, 404)
+    assert.equal((await find('owner@test.test')).status, 409)
+    const me = (await w.db.query(`select id from users where is_platform_owner`)).rows[0].id
+    assert.equal((await w.owner('POST', '/platform/logins/reset', { userId: me })).status, 409)
+    assert.equal((await w.a.admin('POST', '/platform/logins/find', { login: 'sa-s-2' })).status, 403)
+  })
   test('nobody without a login gets in with an admission number', async () => {
     const c = await client(w.base)
     assert.equal((await c('POST', '/auth/login', { identifier: 'S-1', password: DEMO_PASSWORD })).status, 401)

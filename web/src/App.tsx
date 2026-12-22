@@ -23,6 +23,7 @@ import { Marks } from './pages/Marks'
 import { ChildAttendance, ChildDetails, ChildDiary, ChildFees, ChildHolidays, ChildLogin, ChildTimetable, ParentHome } from './pages/Parent'
 import { Platform } from './pages/Platform'
 import { Enquiries } from './pages/Enquiries'
+import { ResetPassword } from './pages/ResetPassword'
 import { Promote } from './pages/Promote'
 import { Receipt } from './pages/Receipt'
 import { PrintReports, Reports, StudentReports } from './pages/Reports'
@@ -168,7 +169,7 @@ function Shell() {
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [pathname])
   const [params] = useSearchParams()
   const groups: Group[] = [
-    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'Add schools and their heads.', items: [{ to: '/platform', label: 'Schools', does: 'Schools on this install', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }] }] : []),
+    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'Add schools and their heads.', items: [{ to: '/platform', label: 'Schools', does: 'Schools on this install', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }, { to: '/reset-password', label: 'Reset a password', does: 'For someone their school cannot help', show: () => true, page: ResetPassword }] }] : []),
     ...(me.school ? GROUPS : []),
     ...(me.children.length ? [{ label: me.roles.length ? 'As a parent' : '', about: 'Everything about your own children.', items: PARENT.map((i) => ({ ...i, label: (me.isStudent && STUDENT_LABELS[i.to]) || i.label })) }] : []),
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.show(me)) })).filter((g) => g.items.length)

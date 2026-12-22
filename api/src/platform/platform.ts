@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Body, Controller, Get, Injectable, Param, Post } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Injectable, Param, Post } from '@nestjs/common'
 import { z } from 'zod'
 import { AcademicsRepository } from '../academics/academics.repository.js'
 import { yearDates } from '../academics/academics.service.js'
@@ -7,10 +7,10 @@ import { audit } from '../audit/audit.service.js'
 import { AuthRepository } from '../auth/auth.repository.js'
 import { type Ctx, Who } from '../common/context.js'
 import { Db, type Tx } from '../common/db.js'
-import { notFound } from '../common/errors.js'
+import { AppError, notFound } from '../common/errors.js'
 import { PlatformOwner } from '../common/guard.js'
 import { hashPassword, temporaryPassword } from '../common/passwords.js'
-import { contact, contactMessage, email, optionalText, phone, text, Valid } from '../common/validate.js'
+import { contact, contactMessage, email, id, loginName, optionalText, phone, text, Valid } from '../common/validate.js'
 import { type Pack, PACKS, SETTINGS } from '../settings/registry.js'
 import { SettingsRepository } from '../settings/settings.repository.js'
 import { StaffRepository } from '../staff/staff.repository.js'
@@ -27,11 +27,28 @@ const School = z
   })
   .refine(contact, contactMessage)
 type SchoolInput = z.infer<typeof School>
+const Find = z.object({ login: text('a phone, email or student login') })
+const Reset = z.object({ userId: id })
 
 @Injectable()
 export class PlatformRepository {
   schools(q: Tx) {
     return q.rows('select id, name, pack, created_at from schools order by name')
+  }
+  login(q: Tx, by: { name: string } | { id: string }) {
+    return q.one<{ id: string; login: string; is_platform_owner: boolean }>(
+      `select id, coalesce(phone, email, upper(username)) as login, is_platform_owner from users where ${'id' in by ? 'id = $1' : 'phone = $1 or email = $1 or username = $1'}`, ['id' in by ? by.id : by.name])
+  }
+  /** The rest of this transaction works in the given school. */
+  enter(q: Tx, schoolId: string) {
+    return q.rows(`select set_config('app.school_id', $1, true)`, [schoolId])
+  }
+  /** What someone is in the school the transaction is in, and no names, so that no school's records are shown. */
+  async usedAs(q: Tx, userId: string) {
+    return (await q.one<{ roles: string[]; parent: boolean; student: boolean }>(
+      `select coalesce((select array_agg(r.role order by r.role) from staff s join staff_roles r on r.staff_id = s.id where s.user_id = $1 and s.is_active), '{}') as roles,
+         exists (select 1 from guardians g join guardian_students l on l.guardian_id = g.id join students c on c.id = l.student_id where g.user_id = $1 and c.exited_on is null) as parent,
+         exists (select 1 from students c where c.user_id = $1 and c.login_on and c.exited_on is null) as student`, [userId]))!
   }
   addSchool(q: Tx, id: string, name: string, pack: string) {
     return q.rows('insert into schools (id, name, pack) values ($1, $2, $3)', [id, name, pack])
@@ -76,6 +93,37 @@ export class PlatformService {
     })
   }
 
+  /** Finds one login by its exact phone, email or name. There is no list to look through. */
+  findLogin(ctx: Ctx, typed: string) {
+    return this.db.tx({ schoolId: null, isPlatformOwner: ctx.isPlatformOwner }, async (q) => {
+      const u = await this.repo.login(q, { name: loginName(typed) })
+      if (!u) throw new AppError(404, 'NOT_FOUND', 'Nobody logs in with this. Check it and try again.', { login: 'Nobody logs in with this.' })
+      if (u.is_platform_owner) throw new AppError(409, 'OWN_LOGIN', 'This is a platform owner’s login. It cannot be reset here.')
+      const schools = []
+      for (const s of await this.auth.schools(q, u.id)) {
+        await this.repo.enter(q, s.id)
+        schools.push({ name: s.name, ...(await this.repo.usedAs(q, u.id)) })
+      }
+      return { userId: u.id, login: u.login, schools }
+    })
+  }
+  /** For someone no school can help, such as a parent with children in two schools. Every school they belong to sees it in its audit log. */
+  async resetLogin(ctx: Ctx, userId: string) {
+    const password = temporaryPassword()
+    const hash = await hashPassword(password)
+    return this.db.tx({ schoolId: null, isPlatformOwner: ctx.isPlatformOwner }, async (q) => {
+      const u = await this.repo.login(q, { id: userId })
+      const schools = u && !u.is_platform_owner ? await this.auth.schools(q, u.id) : []
+      if (!u || !schools.length) throw new AppError(409, 'NOT_IN_USE', 'No school uses this login now, so it cannot be reset.')
+      await this.auth.setPassword(q, u.id, hash, true)
+      for (const s of schools) {
+        await this.repo.enter(q, s.id)
+        await audit(q, { ...ctx, schoolId: s.id }, 'password reset', 'login', u.id, null, { login: u.login })
+      }
+      return { login: u.login, temporaryPassword: password }
+    })
+  }
+
   /** For a head who forgot their password, since nobody in the school can reset it. The school sees this in its audit log. */
   async resetHead(ctx: Ctx, schoolId: string) {
     const password = temporaryPassword()
@@ -105,5 +153,19 @@ export class PlatformController {
   @Post(':id/reset-head') @PlatformOwner()
   resetHead(@Who() ctx: Ctx, @Param('id') schoolId: string) {
     return this.service.resetHead(ctx, schoolId)
+  }
+}
+
+/** Looking someone up is a POST, so that no phone number stands in an address or a log. */
+@Controller('platform/logins')
+export class PlatformLoginsController {
+  constructor(private service: PlatformService) {}
+  @Post('find') @HttpCode(200) @PlatformOwner()
+  find(@Who() ctx: Ctx, @Body(new Valid(Find)) b: z.infer<typeof Find>) {
+    return this.service.findLogin(ctx, b.login)
+  }
+  @Post('reset') @PlatformOwner()
+  reset(@Who() ctx: Ctx, @Body(new Valid(Reset)) b: z.infer<typeof Reset>) {
+    return this.service.resetLogin(ctx, b.userId)
   }
 }

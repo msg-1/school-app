@@ -43,7 +43,7 @@ The server checks every permission; hiding a menu item is never the only protect
 
 **Students** can have their own login too. It opens their own timetable, attendance, diary, tests, report cards, bus and holidays. It never shows fees, leave notices, admission details, the driver’s phone number, or what the parent and the school write to each other. `@ParentOnly` routes are for parents, and `@ParentOrStudent` for both.
 
-A separate platform owner adds schools and their head, and can give a head who forgot it a new temporary password. The school’s audit log shows that. That role does not open student records.
+A separate platform owner adds schools and their head, and can give a head who forgot it a new temporary password. On the page Reset a password, the owner can do the same for any one login, found by its exact phone, email or name. It is for people no school may reset, such as a parent with children in two schools. The page shows the schools and roles of the login, but no names. The audit log of each school shows that. That role does not open student records.
 
 A school has one head, who can see and change everything (the `admin` role in the code). Making someone else the head takes the role from the one before, who must keep another role.
 
@@ -55,6 +55,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 - Log in with email or phone; change password; log out
 - The app makes every first password. It is shown once to the person who adds or resets the login, who passes it on. Nothing is sent by email or SMS. Only a hash is stored, so nobody can look a password up later
+- “Forgot your password?” on the login page sends an alert inside the app, never an email or SMS. For staff and parents it goes to the head, for a student to the class teacher and the parent, and for a head or a login used at two schools to the platform owner’s Enquiries. The page answers the same whether or not the login exists
 - Temporary passwords must be changed at first login (G)
 - A student logs in with a name made from the school’s short code and the admission number, such as YSN-ADM-0001. It stays the same when either changes later
 - The office, or the class teacher for their own section, makes student logins: for one student, for a whole section, or while admitting. They can reset or turn one off. A parent can reset their own child’s password, but not make a login

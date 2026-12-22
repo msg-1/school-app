@@ -5,7 +5,7 @@ import { Db } from '../common/db.js'
 import { AppError } from '../common/errors.js'
 import { checkPassword, hashPassword } from '../common/passwords.js'
 import { hashToken, newToken } from '../common/session.js'
-import { toPhone } from '../common/validate.js'
+import { loginName } from '../common/validate.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { AuthRepository } from './auth.repository.js'
 
@@ -15,7 +15,7 @@ export class AuthService {
 
   /** Returns the session token to put in the cookie. */
   async login(typed: string, password: string) {
-    const identifier = toPhone(typed) ?? typed.toLowerCase().replace(/\s+/g, '')
+    const identifier = loginName(typed)
     // shortcut: slows guesses per login name only, add a per-address limit at the proxy before public launch.
     const locked = await this.db.tx(null, (q) => this.repo.countAttempt(q, identifier))
     if (locked) throw new AppError(429, 'TOO_MANY_TRIES', 'Too many wrong passwords. Wait a few minutes, then try again.')

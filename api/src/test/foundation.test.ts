@@ -77,8 +77,8 @@ describe('roles', () => {
   const crew = ['admin', 'transport_manager', 'driver', 'attendant']
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
-    'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [],
-    'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],
+    'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [], 'POST /platform/logins/find': [], 'POST /platform/logins/reset': [],
+    'POST /public/forgot-password': 'open', 'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
     'GET /permissions': admin, 'PUT /permissions': admin,
     'GET /school': admin, 'PUT /school': admin, 'GET /years': sections, 'POST /years': admin, 'POST /years/:id/start': admin,
