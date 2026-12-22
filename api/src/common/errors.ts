@@ -1,0 +1,58 @@
+import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException } from '@nestjs/common'
+import type { Response } from 'express'
+import type { AppRequest } from './context.js'
+
+/** An expected problem, shown to the user as written. `code` is stable, so it can be searched for. */
+export class AppError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly fields?: Record<string, string>,
+  ) {
+    super(message)
+  }
+}
+
+export const notFound = (what: string) => new AppError(404, 'NOT_FOUND', `This ${what} no longer exists. Refresh the page.`)
+
+const DUPLICATES: Record<string, string> = {
+  users_email_key: 'This email already belongs to another login.',
+  users_phone_key: 'This phone number already belongs to another login.',
+  staff_one_per_school: 'This person is already on your staff list.',
+  academic_years_name: 'This academic year already exists.',
+  courses_name: 'You already have a board or stream with this name.',
+  standards_name: 'This board already has a class with this name.',
+  subjects_name: 'This class already has a subject with this name.',
+  batches_name: 'This class already has a section with this name in the same year.',
+}
+
+function translate(e: unknown): AppError | null {
+  if (e instanceof AppError) return e
+  if (e instanceof HttpException) {
+    const status = e.getStatus()
+    return new AppError(status, status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST', e.message)
+  }
+  const pg = e as { code?: string; constraint?: string }
+  if (pg.code === '23505') return new AppError(409, 'DUPLICATE', DUPLICATES[pg.constraint ?? ''] ?? 'This already exists.')
+  if (pg.code === '23503') return new AppError(409, 'IN_USE', 'This is used elsewhere, or something it depends on was removed.')
+  if (pg.code === '22P02') return new AppError(404, 'NOT_FOUND', 'This link is not valid.')
+  return null
+}
+
+@Catch()
+export class ErrorFilter implements ExceptionFilter {
+  catch(error: unknown, host: ArgumentsHost) {
+    const req = host.switchToHttp().getRequest<AppRequest>()
+    const res = host.switchToHttp().getResponse<Response>()
+    const known = translate(error)
+    // Log the route pattern, never the body: bodies hold personal details.
+    if (!known) console.error(JSON.stringify({ requestId: req.requestId, route: `${req.method} ${req.path}`, error: String((error as Error)?.stack ?? error) }))
+    res.status(known?.status ?? 500).json({
+      code: known?.code ?? 'SERVER_ERROR',
+      message: known?.message ?? 'Something went wrong on our side. Nothing was saved.',
+      fields: known?.fields,
+      requestId: req.requestId,
+    })
+  }
+}

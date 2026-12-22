@@ -1,0 +1,36 @@
+# School app
+
+Web app that runs a school: admissions, attendance, fees, teaching and buses. Many schools share one install.
+The design is in `docs/spec.md`. Read the section for the module you are changing before you start.
+
+## Layout
+- `api/`: NestJS server. One folder per module in `api/src/`, plus `common/` for shared code.
+- `api/migrations/`: numbered SQL files. Never edit one that has been released; add the next number.
+- `web/`: React screens. One file per screen in `web/src/pages/`.
+
+## Rules that must hold
+- **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@Public`). A route with none is refused.
+- **`"own"` access must be filtered** by `ctx.staffId` in the service.
+- **All queries go through `db.tx(ctx, ...)`**, which limits them to one school. Never open another connection.
+- **New tables with a `school_id`** get row security, and foreign keys that include `school_id`. The isolation test must cover them.
+- **Every change writes an audit row in the same transaction.** Never put passwords or tokens in it.
+- Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted.
+- Dates are `'YYYY-MM-DD'` text. "Today" is India's date: use `TODAY` from `common/db.ts`.
+- Test and demo data is made up. Never commit real student data, passwords or keys.
+
+## Where to look when something is wrong
+| Problem | File |
+| --- | --- |
+| Someone sees too much or too little | `common/permissions.ts`, `common/guard.ts` |
+| A form is rejected | the module's `*.controller.ts` (schemas) |
+| A rule or total is wrong | the module's `*.service.ts` |
+| Data is missing or slow | the module's `*.repository.ts` |
+Every error shows a request ID. Search the server log and the `audit_log` table for it.
+
+## A new admin setting
+Add one entry to `api/src/settings/registry.ts`. The settings screen, history and undo pick it up.
+
+## Commands
+`npm run build`, `npm test` (needs PostgreSQL, see `README.md`), `npm run migrate`, `npm run demo`
+
+Write interface text in plain, short sentences that a school clerk understands.
