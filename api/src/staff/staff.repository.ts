@@ -47,6 +47,15 @@ export class StaffRepository {
   async otherActiveAdmins(q: Tx, exceptId: string) {
     return (await q.rows(`select s.id from staff s join staff_roles r on r.staff_id = s.id where r.role = 'admin' and s.is_active and s.id <> $1`, [exceptId])).length
   }
+  /** Buses this person drives or looks after, now or on a changed day, in a role they would no longer have. */
+  buses(q: Tx, id: string, roles: string[]) {
+    return q.rows<{ name: string }>(
+      `select distinct name from (select v.name, v.driver_id, v.attendant_id from vehicles v
+         union all select r.name, d.driver_id, d.attendant_id from route_days d join routes r on r.id = d.route_id where d.date >= (now() at time zone 'Asia/Kolkata')::date) x
+       where (x.driver_id = $1 and not 'driver' = any($2)) or (x.attendant_id = $1 and not 'attendant' = any($2)) order by name`,
+      [id, roles],
+    )
+  }
   teaching(q: Tx, id: string) {
     return q.rows<{ name: string }>(
       `select distinct t.name || ' ' || b.name as name from batches b join standards t on t.id = b.standard_id join academic_years y on y.id = b.year_id

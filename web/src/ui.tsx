@@ -47,6 +47,14 @@ export function useLoad<T = any>(path: string | null) {
   return { data, error, reload }
 }
 
+/** Keeps a page fresh every 10 seconds while someone is looking at it. */
+export function useEvery(reload: () => Promise<void>) {
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void reload() }, 10_000)
+    return () => clearInterval(t)
+  }, [reload])
+}
+
 export function Problem({ error }: { error?: ApiError | null }) {
   if (!error) return null
   return (

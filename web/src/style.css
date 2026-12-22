@@ -318,6 +318,34 @@ summary { padding: .6rem .2rem; cursor: pointer; }
 .signs span { flex: 1; padding-top: .3rem; border-top: 1px solid var(--ink); text-align: center; font-size: .95rem; }
 dialog .card { border: 0; padding: 0; margin: 0; }
 
+/* Bus stops along a line, as on a route board. */
+.stops > li, .run > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; align-items: center; padding: .7rem 0 .7rem 1.8rem; border-bottom: 1px solid var(--rule); }
+.stops > li::before, .run > li::before, .track li::before { content: ''; position: absolute; left: .55rem; top: 0; bottom: -1px; width: 3px; background: var(--rule); }
+.stops > li::after, .run > li::after, .track li::after { content: ''; position: absolute; left: .1rem; top: 1.05rem; width: 1rem; height: 1rem; border: 3px solid var(--school); border-radius: 50%; background: var(--sheet); }
+:is(.stops, .run) > li:first-child::before, .track li:first-child::before { top: 1.5rem; }
+:is(.stops, .run) > li:last-child::before, .track li:last-child::before { bottom: auto; height: 1.4rem; }
+:is(.stops, .run) small { display: block; }
+.stops > li > p { display: flex; }
+.stops ul, .run ul { grid-column: 1 / -1; }
+.stops ul { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
+.stops ul button { min-height: 2.2rem; padding: 0; border: 0; background: none; color: inherit; font-weight: 400; }
+.stops ul button:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.stops ul button:disabled { opacity: 1; }
+.stops ul small { display: inline; }
+.run { max-width: 48rem; }
+.run .done::after, .track .done::after { background: var(--school); }
+.run .done::before, .track .done::before { background: var(--school); }
+.run > .next { background: var(--note); }
+.run ul li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; padding-block: .35rem; }
+.run .ask { display: flex; gap: .5rem; margin-left: auto; }
+.ways li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: .6rem; border-top: 1px solid var(--rule); }
+.ways li:first-child { margin-top: .6rem; }
+.news { font-size: 1.35rem; font-weight: 700; }
+.track { max-width: 34rem; margin-top: .6rem; }
+.track li { position: relative; display: flex; justify-content: space-between; gap: 1rem; min-height: 3.1rem; padding: .7rem 0 .4rem 1.8rem; }
+.track .mine { font-weight: 700; }
+.track small { font-weight: 400; }
+
 /* The same box around each part of a page and each group in a form. */
 main section:has(> h2):not(.review), .group { padding: .2rem 1.2rem 1.2rem; border: 1px solid #8391ab; border-radius: 4px; }
 main section:not(.review) > h2 { width: fit-content; max-width: 100%; margin: -1rem 0 .5rem -.6rem; padding-inline: .6rem; background: var(--sheet); }
@@ -338,7 +366,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .shell > main { min-height: calc(100dvh - 3.6rem); padding: 1.4rem 1rem 4rem 2.9rem; background-position: 2rem 0, calc(2rem + 3px) 0, 0 0; }
   .serial { left: -2.8rem; width: 1.7rem; font-size: .9rem; }
   .line { grid-auto-flow: row; min-height: 0; padding-block: .6rem; }
-  .setting, .class { grid-template-columns: minmax(0, 1fr); }
+  .setting, .class, .stops > li { grid-template-columns: minmax(0, 1fr); }
   .bell { position: static; order: 2; padding-right: 1rem; }
   .staff-day li { grid-template-columns: 1fr 9rem; }
   .receipt { padding: .9rem; }

@@ -52,6 +52,7 @@ const APPROVERS = [{ value: 'admin', label: 'Admins only' }, { value: 'everyone'
 const LATE_FEES = [{ value: 'none', label: 'No late fee' }, { value: 'once', label: 'Once for each fee' }, { value: 'day', label: 'For each day' }, { value: 'month', label: 'For each month' }]
 const ENTRY_DAYS = [{ value: 0, label: 'The same day only' }, { value: 1, label: '1 day back' }, { value: 7, label: '7 days back' }, { value: 31, label: '31 days back' }]
 const RECEIPTS = [{ value: 'plain', label: '00012' }, { value: 'letter', label: 'R-00012' }, { value: 'year', label: '2026-27/00012' }]
+const PART_MONTHS = [{ value: 'full', label: 'The full month' }, { value: 'half', label: 'Half, when starting after the 15th' }, { value: 'day', label: 'Only the days left' }]
 const YES_NO = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
 const SHOWS = [{ value: 'marks', label: 'Marks' }, { value: 'attendance', label: 'Attendance' }, { value: 'remarks', label: 'Class teacher’s remarks' }, { value: 'rank', label: 'Rank in the section' }]
 // The CBSE bands. Highest first, and the last one starts at 0 so that every mark has a grade.
@@ -209,6 +210,30 @@ export const SETTINGS = {
     input: { kind: 'choice', options: YES_NO },
     check: textOf(YES_NO),
     start: 'yes',
+  },
+  busPartMonth: {
+    group: 'Transport',
+    label: 'A student who starts using the bus during a month pays',
+    help: 'Later months are charged in full. Fees come from the student’s stop.',
+    input: { kind: 'choice', options: PART_MONTHS },
+    check: textOf(PART_MONTHS),
+    start: 'full',
+  },
+  callDriver: {
+    group: 'Transport',
+    label: 'Can parents see the driver’s phone number?',
+    help: 'Only parents of students on that bus. They can always call the school.',
+    input: { kind: 'choice', options: YES_NO },
+    check: textOf(YES_NO),
+    start: 'yes',
+  },
+  stopRadius: {
+    group: 'Transport',
+    label: 'How near counts as reaching a stop?',
+    help: 'Make it larger if stops are missed, and smaller if they are marked too early.',
+    input: { kind: 'number', options: [], unit: 'metres' },
+    check: z.int().min(30).max(1000),
+    start: 150,
   },
   receiptStyle: {
     group: 'Accounts',

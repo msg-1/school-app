@@ -18,6 +18,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - **Every change writes an audit row in the same transaction.** Never put passwords or tokens in it.
 - Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted, and the database refuses anything else. Lock the student (`FeesRepository.lock`) before changing their money.
 - What a student owes comes only from the `fee_balances` view. After changing a fee structure or a student's section, call `FeesRepository.sync`.
+- A bus's position is compared with its next stops and never saved.
 - Parents never get the right answers of a test before its last day is over (`childTest` in `learning/tests.ts`).
 - A published report card is a fixed copy in `report_cards.data`. Marks are locked until an admin takes it back.
 - Dates are `'YYYY-MM-DD'` text. "Today" is India's date: use `TODAY` from `common/db.ts`.
@@ -31,6 +32,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | A rule or total is wrong | the module's `*.service.ts` |
 | A student is charged too much or too little | `WANTED` in `fees/fees.repository.ts` |
 | A grade, percentage or rank is wrong | `exams/marks.ts` |
+| A stop is marked wrongly, or an arrival time is off | `transport/run.ts` |
 | Data is missing or slow | the module's `*.repository.ts` |
 Every error shows a request ID. Search the server log and the `audit_log` table for it.
 

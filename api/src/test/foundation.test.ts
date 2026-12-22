@@ -23,7 +23,7 @@ describe('schools are kept apart', () => {
   })
   test('the app login cannot see rows without naming a school, and only sees that school', async () => {
     const { rows: tables } = await w.db.query(`select table_name as t from information_schema.columns where column_name = 'school_id' and table_schema = 'public'`)
-    assert.ok(tables.length >= 44)
+    assert.ok(tables.length >= 52)
     for (const { t } of tables) {
       await w.appDb.query(`select set_config('app.school_id', '', false)`)
       assert.equal((await w.appDb.query(`select 1 from ${t}`)).rowCount, 0, `${t} is readable with no school`)
@@ -62,6 +62,8 @@ describe('roles', () => {
   const sections = ['admin', 'teacher', 'accountant']
   const teaching = ['admin', 'teacher']
   const money = ['admin', 'accountant']
+  const buses = ['admin', 'transport_manager']
+  const crew = ['admin', 'transport_manager', 'driver', 'attendant']
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'GET /auth/me': 'open',
     'GET /platform/schools': [], 'POST /platform/schools': [],
@@ -98,7 +100,11 @@ describe('roles', () => {
     'GET /exams/papers/:id': teaching, 'PUT /exams/papers/:id': admin, 'DELETE /exams/papers/:id': admin, 'PUT /exams/papers/:id/marks': teaching,
     'GET /reports': teaching, 'GET /reports/students/:id': teaching, 'PUT /reports/remark': teaching, 'POST /reports/publish': admin, 'POST /reports/withdraw': admin,
     'GET /my/:child/tests': [], 'GET /my/:child/tests/:id': [], 'POST /my/:child/tests/:id': [], 'GET /my/:child/reports': [],
-    'GET /my/holidays': [], 'GET /my/:child/attendance': [], 'POST /my/:child/leave': [], 'POST /my/:child/leave/:leaveId/cancel': [],
+    'GET /transport': buses, 'GET /transport/students': buses, 'PUT /transport/students/:id': buses, 'POST /transport/vehicles': buses, 'PUT /transport/vehicles/:id': buses, 'DELETE /transport/vehicles/:id': buses,
+    'POST /transport/routes': buses, 'GET /transport/routes/:id': buses, 'PUT /transport/routes/:id': buses, 'DELETE /transport/routes/:id': buses, 'POST /transport/routes/:id/stops': buses, 'PUT /transport/routes/:id/order': buses,
+    'PUT /transport/routes/:id/day': buses, 'DELETE /transport/routes/:id/day/:date': buses, 'PUT /transport/stops/:id': buses, 'DELETE /transport/stops/:id': buses,
+    'GET /trips': crew, 'POST /trips': crew, 'GET /trips/:id': crew, 'POST /trips/:id/position': crew, 'POST /trips/:id/stops/:stopId': crew, 'DELETE /trips/:id/stops/:stopId': crew, 'PUT /trips/:id/missed/:studentId': crew, 'POST /trips/:id/end': crew,
+    'GET /my/:child/bus': [], 'GET /my/holidays': [], 'GET /my/:child/attendance': [], 'POST /my/:child/leave': [], 'POST /my/:child/leave/:leaveId/cancel': [],
     'GET /my/:child/timetable': [], 'GET /my/:child/diary': [], 'POST /my/:child/diary': [], 'GET /my/:child/details': [], 'POST /my/:child/details': [],
   }
   const registered = CONTROLLERS.flatMap((c) =>

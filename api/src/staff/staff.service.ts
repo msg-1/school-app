@@ -60,6 +60,8 @@ export class StaffService {
       const teaching = stopsTeaching ? await this.repo.teaching(q, id) : []
       if (teaching.length)
         throw new AppError(409, 'STILL_TEACHING', `Assign another teacher to ${teaching.map((t) => t.name).join(', ')} first.`)
+      const buses = await this.repo.buses(q, id, b.isActive ? b.roles : [])
+      if (buses.length) throw new AppError(409, 'STILL_ON_BUS', `Give ${buses.map((x) => x.name).join(', ')} another driver or attendant first.`)
       if (b.phone !== old.phone || b.email !== old.email) {
         await this.mustOwnLogin(q, ctx, old.user_id, 'change their phone or email')
         await this.repo.setContact(q, old.user_id, b.phone, b.email)

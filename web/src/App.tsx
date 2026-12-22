@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Award, Banknote, Bell, BookMarked, BookOpen, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, FilePenLine, GraduationCap, HandCoins, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, ReceiptIndianRupee, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
+import { ArrowRightLeft, Award, Banknote, Bell, BookMarked, BookOpen, Bus, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, FilePenLine, GraduationCap, HandCoins, House, KeyRound, LifeBuoy, LogOut, Menu, MessageSquare, Network, ReceiptIndianRupee, Route as RouteIcon, School, ScrollText, Settings, UserCheck, UserPlus, Users, UsersRound } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { api, ApiError, type Area, type Me, ROLE_NAMES } from './api'
@@ -9,6 +9,7 @@ import { Alumni } from './pages/Alumni'
 import { Attendance } from './pages/Attendance'
 import { AttendanceSummary } from './pages/AttendanceSummary'
 import { Audit } from './pages/Audit'
+import { Buses, ChildBus, Trip } from './pages/Bus'
 import { ChangePassword, ChooseSchool, Login } from './pages/Login'
 import { ChildReports, ChildTest, ChildTests } from './pages/ChildLearning'
 import { Classes } from './pages/Classes'
@@ -37,6 +38,7 @@ import { Students } from './pages/Students'
 import { SubjectSyllabus, Syllabus } from './pages/Syllabus'
 import { NewTest, TestResults, Tests } from './pages/Tests'
 import { Timetable } from './pages/Timetable'
+import { RoutePage, Transport } from './pages/Transport'
 import { UpdateLink } from './pages/UpdateLink'
 import { MeContext, Problem, ToastArea, useMe } from './ui'
 
@@ -46,10 +48,13 @@ const can = (area: Area) => (me: Me) => me.access[area] !== 'none'
 const canAll = (area: Area) => (me: Me) => ['view', 'edit'].includes(me.access[area])
 const usesModule = (module: string) => (me: Me) => me.school!.modules.includes(module)
 
+/** Drivers and attendants start on their bus. The dashboard has nothing for them. */
+const onlyBus = (me: Me) => me.access.transport === 'own' && me.access.batches === 'none'
+
 /** The side menu. A group with nothing to show is left out. */
 const GROUPS: { label: string; items: Item[] }[] = [
   { label: 'Daily', items: [
-    { to: '/', label: 'Dashboard', icon: House, show: (me) => me.roles.length > 0, page: Home },
+    { to: '/', label: 'Dashboard', icon: House, show: (me) => me.roles.length > 0 && !onlyBus(me), page: Home },
     { to: '/sections', label: 'Sections', icon: ClipboardList, show: can('batches'), page: Sections },
     { to: '/students', label: 'Students', icon: UsersRound, show: can('students'), page: Students },
     { to: '/admissions', label: 'Admissions', icon: UserPlus, show: (me) => ['own', 'edit'].includes(me.access.students), page: Admissions },
@@ -64,6 +69,9 @@ const GROUPS: { label: string; items: Item[] }[] = [
     { to: '/accounts', label: 'Accounts', icon: Banknote, show: can('accounts'), page: Accounts },
     { to: '/fees-due', label: 'Fees due', icon: HandCoins, show: can('fees'), page: FeesDue },
     { to: '/fees', label: 'Fee structures', icon: ReceiptIndianRupee, show: can('fees'), page: Fees },
+    { to: '/bus', label: 'My bus', icon: Bus, show: (me) => me.access.transport === 'own', page: Buses },
+    { to: '/bus', label: 'Buses today', icon: Bus, show: canAll('transport'), page: Buses },
+    { to: '/transport', label: 'Transport', icon: RouteIcon, show: canAll('transport'), page: Transport },
   ] },
   { label: 'Staff and alumni', items: [
     { to: '/staff', label: 'Staff', icon: Users, show: can('staff'), page: Staff },
@@ -87,6 +95,7 @@ const PARENT: Item[] = [
   { to: '/my/tests', label: 'Tests', icon: FilePenLine, show: usesModule('tests'), page: ChildTests },
   { to: '/my/reports', label: 'Report cards', icon: Award, show: usesModule('exams'), page: ChildReports },
   { to: '/my/fees', label: 'Fees and receipts', icon: ReceiptIndianRupee, show: usesModule('fees'), page: ChildFees },
+  { to: '/my/bus', label: 'My bus', icon: Bus, show: usesModule('transport'), page: ChildBus },
   { to: '/my/timetable', label: 'Timetable', icon: CalendarRange, show: usesModule('timetable'), page: ChildTimetable },
   { to: '/my/holidays', label: 'Holidays', icon: CalendarDays, show: () => true, page: ChildHolidays },
   { to: '/my/details', label: 'Admission details', icon: ScrollText, show: () => true, page: ChildDetails },
@@ -186,6 +195,8 @@ function Shell() {
           {can('fees')(me) && <Route path="/fees/:batch" element={<SectionFees />} />}
           {can('fees')(me) && <Route path="/students/:id/fees" element={<StudentFees />} />}
           {can('fees')(me) && <Route path="/receipts/:id" element={<Receipt />} />}
+          {can('transport')(me) && <Route path="/bus/:id" element={<Trip />} />}
+          {canAll('transport')(me) && <Route path="/transport/routes/:id" element={<RoutePage />} />}
           {me.access.batches === 'edit' && <Route path="/promote" element={<Promote />} />}
           {me.children.length > 0 && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
           {me.school && <Route path="/alerts" element={<Alerts />} />}
