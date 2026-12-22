@@ -10,6 +10,7 @@ import helmet from 'helmet'
 import { AcademicsController } from './academics/academics.controller.js'
 import { AcademicsRepository } from './academics/academics.repository.js'
 import { AcademicsService } from './academics/academics.service.js'
+import { AccountsController, AccountsRepository, AccountsService } from './accounts/accounts.js'
 import { AttendanceController } from './attendance/attendance.controller.js'
 import { AttendanceRepository } from './attendance/attendance.repository.js'
 import { AttendanceService } from './attendance/attendance.service.js'
@@ -23,9 +24,13 @@ import { ErrorFilter } from './common/errors.js'
 import { AccessGuard } from './common/guard.js'
 import { DiaryController, DiaryRepository, DiaryService } from './diary/diary.js'
 import { NotificationsController, NotificationsService } from './diary/notifications.js'
+import { FeesController } from './fees/fees.controller.js'
+import { FeesRepository } from './fees/fees.repository.js'
+import { FeesService } from './fees/fees.service.js'
 import { HolidaysController, HolidaysRepository, HolidaysService } from './holidays/holidays.js'
 import { ParentsController, ParentsService } from './parents/parents.js'
 import { PlatformController, PlatformRepository, PlatformService } from './platform/platform.js'
+import { PromotionController, PromotionRepository, PromotionService } from './promotion/promotion.js'
 import { SettingsController } from './settings/settings.controller.js'
 import { SettingsRepository } from './settings/settings.repository.js'
 import { SettingsService } from './settings/settings.service.js'
@@ -40,6 +45,7 @@ import { TimetableController, TimetableRepository, TimetableService } from './ti
 export const CONTROLLERS = [
   AuthController, PlatformController, SettingsController, AcademicsController, StaffController, HolidaysController, AuditController,
   StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
+  FeesController, AccountsController, PromotionController,
 ]
 
 @Module({
@@ -50,6 +56,7 @@ export const CONTROLLERS = [
     AcademicsService, AcademicsRepository, StaffService, StaffRepository, HolidaysService, HolidaysRepository, AuditService,
     StudentsService, StudentsRepository, AttendanceService, AttendanceRepository, TimetableService, TimetableRepository,
     DiaryService, DiaryRepository, NotificationsService, ParentsService,
+    FeesService, FeesRepository, AccountsService, AccountsRepository, PromotionService, PromotionRepository,
   ],
 })
 export class AppModule {}

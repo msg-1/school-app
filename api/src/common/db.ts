@@ -7,6 +7,9 @@ pg.types.setTypeParser(1082, (v) => v)
 // Times as '09:00', without seconds.
 pg.types.setTypeParser(1083, (v) => v.slice(0, 5))
 
+// Money and counts as numbers. Paise stay exact up to ₹90 lakh crore.
+pg.types.setTypeParser(20, Number)
+
 export type Row = Record<string, any>
 export type Tx = {
   rows<T = Row>(sql: string, params?: unknown[]): Promise<T[]>
