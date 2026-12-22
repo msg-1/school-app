@@ -226,7 +226,7 @@ A school admin can change any school policy from a settings screen, without a co
 | Grades | Grade names and mark ranges, by class group | A1 to E in bands of 10 marks |
 | Report cards | Sections shown, remarks, signatures, logo | Standard layout |
 | Messages | Wording, timing and who receives each alert | Absence, fee due, bus delay |
-| Colours and style | School colour, icons, side menu and letters. The colours, icons and fonts themselves are in `web/src/theme.ts`. Logo and receipt header later | Soft blue, soft icons, white menu, Lexend |
+| Colours and style | School colour, icons, side menu, letters and text size. Writing is always dark, never in the school colour. Six fixed text sizes. The colours, icons and fonts themselves are in `web/src/theme.ts`. Logo and receipt header later | Soft blue, soft icons, white menu, Lexend |
 
 ### Starting packs
 

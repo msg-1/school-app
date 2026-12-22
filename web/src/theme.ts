@@ -94,12 +94,15 @@ export const iconOf = (path: string) => { const [icon, tone] = ICONS[path] ?? IC
 export const hasIcon = (path: string) => path in ICONS
 
 /** Wide letters are set a little smaller, so that every font needs about the same room. */
-export const FONTS: Record<string, { family: string; size: string; bold: string }> = {
-  lexend: { family: "'Lexend Variable'", size: '.97rem', bold: '600' },
-  nunito: { family: "'Nunito Variable'", size: '1.03rem', bold: '700' },
-  poppins: { family: 'Poppins', size: '.94rem', bold: '700' },
-  mukta: { family: 'Mukta', size: '1.0625rem', bold: '700' },
+export const FONTS: Record<string, { family: string; size: number; bold: string }> = {
+  lexend: { family: "'Lexend Variable'", size: 0.97, bold: '600' },
+  nunito: { family: "'Nunito Variable'", size: 1.03, bold: '700' },
+  poppins: { family: 'Poppins', size: 0.94, bold: '700' },
+  mukta: { family: 'Mukta', size: 1.0625, bold: '700' },
 }
+
+/** What a school picks under Text size. Everything on a page grows or shrinks together. */
+export const TEXT_SIZES: Record<string, number> = { small: .92, normal: 1, large: 1.12 }
 
 /** Puts the choices from School settings on the page. Before anyone logs in, these are the usual ones. */
 export function applyTheme(school?: Me['school']) {
@@ -107,7 +110,7 @@ export function applyTheme(school?: Me['school']) {
   const font = FONTS[school?.font ?? 'lexend'] ?? FONTS.lexend!
   style.setProperty('--school', school?.colour ?? '#4a6d9e')
   style.setProperty('--font', font.family)
-  style.setProperty('--size', font.size)
+  style.setProperty('--size', `${font.size * (TEXT_SIZES[school?.textSize ?? 'normal'] ?? 1)}rem`)
   style.setProperty('--bold', font.bold)
   dataset.menu = school?.menu ?? 'white'
 }

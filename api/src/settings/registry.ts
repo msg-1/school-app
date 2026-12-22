@@ -43,6 +43,7 @@ const COLOURS = [
 // What each of these looks like is in `web/src/theme.ts`, under the same names.
 const FONTS = [{ value: 'lexend', label: 'Lexend, clear and open' }, { value: 'nunito', label: 'Nunito, soft and round' }, { value: 'poppins', label: 'Poppins, modern and bold' }, { value: 'mukta', label: 'Mukta, simple and narrow' }]
 const ICONS = [{ value: 'soft', label: 'Soft' }, { value: 'solid', label: 'Filled' }, { value: 'plain', label: 'One colour' }]
+const TEXT_SIZES = [{ value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }]
 const MENUS = [{ value: 'white', label: 'White' }, { value: 'tint', label: 'Light school colour' }]
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((label, i) => ({ value: String(i), label }))
@@ -269,7 +270,7 @@ export const SETTINGS = {
   colour: {
     group: 'Colours and style',
     label: 'School colour',
-    help: 'Used for buttons, links and the page that is open.',
+    help: 'Fills the main buttons and marks what is chosen. Writing stays dark.',
     input: { kind: 'colour', options: COLOURS },
     check: z.enum(COLOURS.map((c) => c.value) as [string, ...string[]]),
     start: COLOURS[0]!.value,
@@ -277,6 +278,7 @@ export const SETTINGS = {
   icons: { group: 'Colours and style', label: 'Icons', help: 'In the menu and on every page.', input: { kind: 'look', options: ICONS }, check: textOf(ICONS), start: 'soft' },
   menu: { group: 'Colours and style', label: 'Side menu', help: 'The colour behind the menu.', input: { kind: 'look', options: MENUS }, check: textOf(MENUS), start: 'white' },
   font: { group: 'Colours and style', label: 'Letters', help: 'The style of all text in the app.', input: { kind: 'look', options: FONTS }, check: textOf(FONTS), start: 'lexend' },
+  textSize: { group: 'Colours and style', label: 'Text size', help: 'Small fits more on a screen. Large is easier to read.', input: { kind: 'look', options: TEXT_SIZES }, check: textOf(TEXT_SIZES), start: 'normal' },
 } as const satisfies Record<string, SettingDef>
 export type SettingKey = keyof typeof SETTINGS
 

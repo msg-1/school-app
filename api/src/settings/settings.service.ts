@@ -24,7 +24,7 @@ export class SettingsService {
 
   async look(q: Tx) {
     const v = await this.values(q)
-    return { colour: v.colour as string, icons: v.icons as string, menu: v.menu as string, font: v.font as string, modules: v.modules as string[] }
+    return { colour: v.colour as string, icons: v.icons as string, menu: v.menu as string, font: v.font as string, textSize: v.textSize as string, modules: v.modules as string[] }
   }
 
   list(ctx: SchoolCtx) {

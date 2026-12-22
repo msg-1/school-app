@@ -2,7 +2,7 @@ import { Plus, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
 import { api, day, type Level, moment, ROLE_NAMES } from '../api'
 import { Dialog, PageIcon, Problem, Tabs, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
-import { FONTS } from '../theme'
+import { FONTS, TEXT_SIZES } from '../theme'
 
 type Option = { value: string | number; label: string }
 export type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names' | 'number' | 'bands' | 'look'; options: Option[]; unit?: string }; value: any; scheduled: { value: any; from: string }[] }
@@ -25,6 +25,7 @@ export function Rules({ title, list, reload }: { title: string; list: Setting[];
 function Sample({ of, value }: { of: string; value: string }) {
   if (of === 'icons') return <span className="sample">{['/students', '/attendance', '/fees', '/diary'].map((p) => <PageIcon key={p} path={p} look={value} />)}</span>
   if (of === 'menu') return <span className={`sample menu ${value}`}>{['/students', '/attendance'].map((p) => <PageIcon key={p} path={p} />)}</span>
+  if (of === 'textSize') return <span className="sample" style={{ fontSize: `${TEXT_SIZES[value]! * 1.1}rem` }}>Class 5 A, ₹1,250</span>
   return <span className="sample" style={{ fontFamily: FONTS[value]?.family }}>Class 5 A, ₹1,250</span>
 }
 
