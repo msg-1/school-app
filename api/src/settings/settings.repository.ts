@@ -21,7 +21,7 @@ export class SettingsRepository {
   }
   history(q: Tx, key: string) {
     return q.rows(
-      `select v.id, v.value, v.effective_from, v.created_at, coalesce(trim(s.first_name || ' ' || s.last_name), 'Platform owner') as who
+      `select v.id, v.value, v.effective_from, v.created_at, coalesce(trim(s.first_name || ' ' || s.last_name), case when exists (select 1 from users u where u.id = v.changed_by and u.is_platform_owner) then 'Platform owner' else 'Someone who was deleted' end) as who
        from settings v left join staff s on s.user_id = v.changed_by and s.school_id = v.school_id
        where v.key = $1 order by v.id desc limit 50`,
       [key],

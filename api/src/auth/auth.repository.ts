@@ -31,11 +31,15 @@ export class AuthRepository {
   schools(q: Tx, userId: string) {
     return q.rows<{ id: string; name: string }>('select * from user_schools($1)', [userId])
   }
+  /** A school of theirs that is paused. Only the head is told that the payment is missing. */
+  paused(q: Tx, userId: string) {
+    return q.one<{ name: string; unpaid: boolean }>(`select name, is_head and pause_reason = 'payment' as unpaid from member_schools($1) where not is_on limit 1`, [userId])
+  }
   async createSession(q: Tx, tokenHash: string, userId: string, schoolId: string | null) {
     await q.rows('delete from sessions where user_id = $1 and expires_at < now()', [userId])
     await q.rows(`insert into sessions values ($1, $2, $3, now() + $4 * interval '1 day')`, [tokenHash, userId, schoolId, SESSION_DAYS])
   }
-  useSchool(q: Tx, tokenHash: string, schoolId: string) {
+  useSchool(q: Tx, tokenHash: string, schoolId: string | null) {
     return q.rows('update sessions set active_school_id = $2 where token_hash = $1', [tokenHash, schoolId])
   }
   endSession(q: Tx, tokenHash: string) {
@@ -65,6 +69,11 @@ export class AuthRepository {
   }
   async unread(q: Tx, userId: string) {
     return (await q.one<{ n: number }>('select count(*)::int as n from notifications where user_id = $1 and read_at is null', [userId]))!.n
+  }
+  /** What waits for the platform owner. */
+  async waiting(q: Tx) {
+    return (await q.one<{ passwords: number; enquiries: number }>(
+      `select (select count(distinct r.user_id)::int from password_requests r join schools k on k.id = r.school_id and k.is_on where r.status = 'waiting') as passwords, (select count(*)::int from enquiries where status = 'new') as enquiries`))!
   }
   schoolName(q: Tx) {
     return q.one<{ name: string; phone: string }>('select name, phone from schools where id = current_school()')

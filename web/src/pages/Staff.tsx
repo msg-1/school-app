@@ -2,7 +2,7 @@ import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, phoneText, ROLE_NAMES } from '../api'
-import { Alone, Confirm, Facts, Form, Page, Search, type Sort, sorted, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { Alone, AskOwner, Confirm, DeleteForGood, Facts, Form, Page, Search, type Sort, sorted, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Person = { id: string; first_name: string; last_name: string; qualification: string; phone: string | null; email: string | null; roles: string[]; is_active: boolean; must_change_password: boolean }
 const nameOf = (p: Person) => `${p.first_name} ${p.last_name}`.trim()
@@ -48,7 +48,9 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
     phone: phoneText(person?.phone ?? null), email: person?.email ?? '', roles: person?.roles ?? ['teacher'], isActive: person?.is_active ?? true,
   })
   const [resetting, setResetting] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [taking, setTaking] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const s = useSave()
   const toast = useToast()
   const { me } = useMe()
@@ -68,10 +70,12 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
       onPassword({ name: v.firstName, login, password: r.temporaryPassword }, r.id)
     }
   })
+  if (asking) return <AskOwner path={`/staff/${person!.id}`} onClose={() => setAsking(false)} />
   if (resetting)
     return (
       <Confirm title="Reset password?" action="Reset password" danger={false} onClose={() => setResetting(false)} onYes={async () => {
-        const r = await api('POST', `/staff/${person!.id}/reset-password`)
+        const r = await api('POST', `/staff/${person!.id}/reset-password`).catch((e) => { if (e.code === 'NEEDS_APPROVAL') return null; throw e })
+        if (!r) { setResetting(false); setAsking(true); return }
         onPassword({ name: nameOf(person!), login: person!.phone ?? person!.email!, password: r.temporaryPassword }, person!.id)
         setResetting(false)
       }}>{nameOf(person!)} is logged out everywhere and gets a temporary password.</Confirm>
@@ -97,6 +101,10 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
           {s.fields.roles && <small className="bad">{s.fields.roles}</small>}
         </fieldset>
       </Form>
+      {person && me.isPlatformOwner && !person.roles.includes('admin') && <section><h3>Delete staff member</h3>
+        <p className="hint">Only the platform owner sees this. For someone who leaves, switch them off instead.</p>
+        <p className="after"><button onClick={() => setDeleting(true)}>Delete staff member</button></p></section>}
+      {deleting && <DeleteForGood name={nameOf(person!)} what="staff member" onClose={() => setDeleting(false)} onYes={async () => { await api('DELETE', `/platform/staff/${person!.id}`); toast('Staff member deleted'); go('/staff'); onDone() }}>Their details, own attendance and login are removed, and their sections, subjects and buses are left without them. Attendance they took, receipts they wrote and salaries paid to them stay in the school’s records. This cannot be undone.</DeleteForGood>}
       {taking && <Confirm title={`Make ${v.firstName} the head?`} action="Make head" onClose={() => setTaking(false)} onYes={() => send(true)}>{nameOf(head!)} is the head now. They keep their other roles, but can no longer see or change everything. This happens at once.</Confirm>}
     </Frame>
   )

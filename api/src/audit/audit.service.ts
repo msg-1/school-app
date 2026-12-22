@@ -19,7 +19,7 @@ export class AuditService {
       q.rows(
         `select a.id, a.action, a.entity, a.entity_id, a.before, a.after, a.created_at, a.request_id,
                 coalesce(nullif(trim(s.first_name || ' ' || s.last_name), ''),
-                  case when exists (select 1 from guardians g where g.user_id = a.user_id) then 'Parent' when exists (select 1 from students c where c.user_id = a.user_id) then 'Student' else 'Platform owner' end) as who
+                  case when exists (select 1 from guardians g where g.user_id = a.user_id) then 'Parent' when exists (select 1 from students c where c.user_id = a.user_id) then 'Student' when exists (select 1 from users u where u.id = a.user_id and u.is_platform_owner) then 'Platform owner' else 'Someone who was deleted' end) as who
          from audit_log a left join staff s on s.user_id = a.user_id and s.school_id = a.school_id
          where $1::bigint is null or a.id < $1 order by a.id desc limit 50`,
         [beforeId && /^\d{1,18}$/.test(beforeId) ? beforeId : null],

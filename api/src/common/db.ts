@@ -34,7 +34,8 @@ export class Db implements OnModuleDestroy {
       await c.query('begin')
       await c.query(`select set_config('app.school_id', $1, true), set_config('app.platform', $2, true)`, [
         scope?.schoolId ?? '',
-        scope?.isPlatformOwner ? 'on' : 'off',
+        // Inside a school, the platform owner sees that school alone, like everybody else.
+        scope?.isPlatformOwner && !scope.schoolId ? 'on' : 'off',
       ])
       const rows = async (sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows as any[]
       const result = await work({ rows, one: async (sql, params) => (await rows(sql, params))[0] })
@@ -52,6 +53,9 @@ export class Db implements OnModuleDestroy {
     return this.pool.end()
   }
 }
+
+/** The rest of the transaction works in the given school. Only for work that is about several schools, such as a login used at two. */
+export const enter = (q: Tx, schoolId: string) => q.rows(`select set_config('app.school_id', $1, true)`, [schoolId])
 
 /** Today in India, whatever time zone the server runs in. */
 export const TODAY = `(now() at time zone 'Asia/Kolkata')::date`

@@ -116,22 +116,49 @@ describe('a student login', () => {
     assert.equal(two.password, null)
     assert.equal((await w.a.admin('POST', `/students/${one.id}/reset-password`)).status, 409)
     assert.equal((await w.b.admin('POST', `/students/${two.id}/reset-password`)).status, 409)
-    const found = await ok(w.owner('POST', '/platform/logins/find', { login: '+91 98222-33333' }))
-    assert.deepEqual(found.schools, [{ name: 'School a', roles: [], parent: true, student: false }, { name: 'School b', roles: [], parent: true, student: false }])
-    assert.ok(!JSON.stringify(found).includes('Gita'))
-    const r = await ok(w.owner('POST', '/platform/logins/reset', { userId: found.userId }))
+    // Both schools ask at the same time. The platform owner sees one request, and no name of a child.
+    const ask = [w.a.admin('POST', `/students/${one.id}/ask-reset`), w.b.admin('POST', `/students/${two.id}/ask-reset`)]
+    assert.deepEqual((await Promise.all(ask)).map((r) => r.status), [204, 204])
+    assert.equal((await w.a.admin('POST', `/students/${one.id}/ask-reset`)).status, 409)
+    assert.equal((await ok(w.owner('GET', '/auth/me'))).waiting.passwords, 1)
+    const requests = await ok(w.owner('GET', '/platform/password-requests'))
+    assert.equal(requests.length, 1)
+    assert.deepEqual(requests[0].schools.map((s: any) => [s.name, s.asked, s.parent]), [['School a', true, true], ['School b', true, true]])
+    assert.ok(!JSON.stringify(requests).includes('Gita'))
+    const code = async (c: Client, id: string) => (await c('POST', `/students/${id}/reset-password`)).body.code
+    assert.equal(await code(w.a.admin, one.id), 'WAITING')
+    assert.equal((await w.a.admin('POST', '/platform/password-requests', { userId: requests[0].id, approve: true })).status, 403)
+    await ok(w.owner('POST', '/platform/password-requests', { userId: requests[0].id, approve: true }))
+    assert.equal((await ok(w.owner('GET', '/auth/me'))).waiting.passwords, 0)
+    // The first school to use it gets the password. The other is told, and cannot reset it again.
+    const r = await ok(w.b.admin('POST', `/students/${two.id}/reset-password`))
+    assert.equal(await code(w.a.admin, one.id), 'NEEDS_APPROVAL')
     assert.equal((await parent('GET', '/auth/me')).status, 401)
-    await firstLogin(w.base, phone, r.temporaryPassword)
-    for (const s of [w.a, w.b]) {
-      const [entry] = await ok(s.admin('GET', '/audit'))
-      assert.deepEqual([entry.action, entry.who, entry.after.login], ['password reset', 'Platform owner', '+919822233333'])
-    }
+    const again = await firstLogin(w.base, phone, r.password)
+    assert.equal((await ok(again('GET', '/auth/me'))).schools.length, 2)
+    const heard = async (c: Client) => (await ok(c('GET', '/notifications'))).filter((n: any) => n.type === 'password').map((n: any) => n.body.split('.')[0])
+    assert.deepEqual(await heard(w.a.admin), ['9822233333 already has a new password, given by another school they use', 'You may now reset the password of 9822233333'])
+    assert.deepEqual(await heard(w.b.admin), ['You may now reset the password of 9822233333'])
+    // A refusal, and an approval that came too late.
+    await ok(w.a.admin('POST', `/students/${one.id}/ask-reset`))
+    await ok(w.owner('POST', '/platform/password-requests', { userId: requests[0].id, approve: false }))
+    assert.equal(await code(w.a.admin, one.id), 'NEEDS_APPROVAL')
+    await ok(w.a.admin('POST', `/students/${one.id}/ask-reset`))
+    await ok(w.owner('POST', '/platform/password-requests', { userId: requests[0].id, approve: true }))
+    await w.db.query(`update password_requests set decided_at = now() - interval '4 days' where status = 'approved'`)
+    assert.equal(await code(w.a.admin, one.id), 'NEEDS_APPROVAL')
+    await ok(w.a.admin('POST', `/students/${one.id}/ask-reset`))
+    // The platform owner can also do it alone, and that closes what was asked.
+    const found = await ok(w.owner('POST', '/platform/logins/find', { login: '+91 98222-33333' }))
+    const direct = await ok(w.owner('POST', '/platform/logins/reset', { userId: found.userId }))
+    await firstLogin(w.base, phone, direct.temporaryPassword)
+    assert.equal((await ok(w.owner('GET', '/platform/password-requests'))).length, 0)
   })
   test('someone who forgot their password reaches whoever can reset it, and no one learns which logins exist', async () => {
     const nobody = await client(w.base)
     const forgot = (login: string) => ok(nobody('POST', '/public/forgot-password', { login }))
-    const alerts = async (c: Client) => (await ok(c('GET', '/notifications'))).filter((n: any) => n.type === 'password')
-    const owner = async () => (await ok(w.owner('GET', '/platform/enquiries'))).filter((e: any) => e.topic === 'password')
+    const alerts = async (c: Client) => (await ok(c('GET', '/notifications'))).filter((n: any) => n.type === 'password' && /forgot/.test(n.body))
+    const owner = async () => ok(w.owner('GET', '/platform/password-requests'))
     assert.equal(await forgot('90000 12345'), null)
     // Twice on one day is one alert.
     for (const login of [room.phone, room.phone, room.teacher.email, 'SA-S-2']) assert.equal(await forgot(login), null)
@@ -143,10 +170,10 @@ describe('a student login', () => {
     // A student's parent can help too.
     await forgot('SA-S-1')
     assert.deepEqual((await alerts(room.parent)).map((n: any) => n.link), [`/my/login?child=${room.ids[0]}`])
-    // The head, and a parent at two schools: only the platform owner can help.
+    // Each school of a parent at two schools is told. Only a head's own request goes straight to the platform owner.
     for (const login of ['admin.a@test.test', 'admin.a@test.test', '98222 33333', 'owner@test.test']) await forgot(login)
-    assert.deepEqual((await owner()).map((e: any) => e.school).toSorted(), ['Head of School a', 'Used at more than one school'])
-    assert.equal((await alerts(w.a.admin)).length, 2)
+    assert.deepEqual((await owner()).map((r: any) => [r.login, r.own, r.schools[0].name]), [['admin.a@test.test', true, 'School a']])
+    assert.deepEqual([(await alerts(w.a.admin)).length, (await alerts(w.b.admin)).length], [3, 1])
   })
   test('the platform owner finds one exact login, and never a platform owner’s', async () => {
     const find = (login: string) => w.owner('POST', '/platform/logins/find', { login })

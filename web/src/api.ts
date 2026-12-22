@@ -39,6 +39,9 @@ export type Me = {
   mustChangePassword: boolean
   tourSeen: boolean
   isPlatformOwner: boolean
+  /** What waits for the platform owner. */
+  paused: { name: string; unpaid: boolean } | null
+  waiting: { passwords: number; enquiries: number } | null
   staffId: string | null
   /** Students see the same pages as parents, about themselves, without fees, leave and admission details. */
   isStudent: boolean

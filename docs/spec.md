@@ -43,7 +43,13 @@ The server checks every permission; hiding a menu item is never the only protect
 
 **Students** can have their own login too. It opens their own timetable, attendance, diary, tests, report cards, bus and holidays. It never shows fees, leave notices, admission details, the driver’s phone number, or what the parent and the school write to each other. `@ParentOnly` routes are for parents, and `@ParentOrStudent` for both.
 
-A separate platform owner adds schools and their head, and can give a head who forgot it a new temporary password. On the page Reset a password, the owner can do the same for any one login, found by its exact phone, email or name. It is for people no school may reset, such as a parent with children in two schools. The page shows the schools and roles of the login, but no names. The audit log of each school shows that. That role does not open student records.
+A separate platform owner adds schools and their head, and can give a head who forgot it a new temporary password. On the page Passwords, the owner can do the same for any one login, found by its exact phone, email or name. It is for people no school may reset, such as a parent with children in two schools. Such a school sends a request instead: when several schools ask for the same person, the owner sees one. After it is allowed, the first school to reset it within 3 days gets the new password, and the others are told. The page shows the schools and roles of the login, but no names. The audit log of each school shows that. 
+
+The platform owner has full control: the page Schools shows the details of every school, and Open school gives them the access of its head in that school, private details included, until they choose Leave school. They work in one school at a time, and the database shows them that one alone. Everything they do, and each time they open a school, is in the school’s audit log under “Platform owner”. The money rules hold for them too: a payment is cancelled, never edited.
+
+They can pause a school, with a reason such as a missing payment. Its people are stopped at once and its records stay. Only its head is told that the payment is missing. Start school again opens it.
+
+Only the platform owner can delete for good, and must type the name first. A student loses everything stored about them, but only after each of their payments is cancelled, so that no money disappears from Accounts unseen. A staff member is removed from their sections, subjects and buses, and what they did stays: salaries become ordinary expenses. The head cannot be deleted before someone else is the head. A diary message leaves the diary and the alerts, and the audit log keeps its text. A school can be deleted only when it is paused, and then every row goes, its audit log too; `deleted_schools` keeps its name, who did it and when. A login that no school uses any more loses its phone, email and password. This is done by functions in migration 012, because the app itself has no right to delete those rows.
 
 A school has one head, who can see and change everything (the `admin` role in the code). Making someone else the head takes the role from the one before, who must keep another role.
 
@@ -55,7 +61,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 
 - Log in with email or phone; change password; log out
 - The app makes every first password. It is shown once to the person who adds or resets the login, who passes it on. Nothing is sent by email or SMS. Only a hash is stored, so nobody can look a password up later
-- “Forgot your password?” on the login page sends an alert inside the app, never an email or SMS. For staff and parents it goes to the head, for a student to the class teacher and the parent, and for a head or a login used at two schools to the platform owner’s Enquiries. The page answers the same whether or not the login exists
+- “Forgot your password?” on the login page sends an alert inside the app, never an email or SMS. For staff and parents it goes to the head, for a student to the class teacher and the parent, for a login used at two schools to both heads, who then ask the platform owner, and for a head to the platform owner. The page answers the same whether or not the login exists
 - Temporary passwords must be changed at first login (G)
 - A student logs in with a name made from the school’s short code and the admission number, such as YSN-ADM-0001. It stays the same when either changes later
 - The office, or the class teacher for their own section, makes student logins: for one student, for a whole section, or while admitting. They can reset or turn one off. A parent can reset their own child’s password, but not make a login

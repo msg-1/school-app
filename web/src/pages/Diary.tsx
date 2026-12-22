@@ -19,6 +19,8 @@ export function Chat({ title, note, mine, path, button, ask, placeholder, closed
   const [body, setBody] = useState('')
   const [asking, setAsking] = useState(false)
   const [both, setBoth] = useState<boolean>()
+  const [removing, setRemoving] = useState<Message>()
+  const { me } = useMe()
   const s = useSave()
   const box = useRef<HTMLOListElement>(null)
   // How far the reader is from the newest message. New ones pull the list down only when they are already there.
@@ -49,7 +51,7 @@ export function Chat({ title, note, mine, path, button, ask, placeholder, closed
         {list.map((m, i) => (
           <Fragment key={m.id}>
             {(!i || dayOf(list[i - 1]!.created_at) !== dayOf(m.created_at)) && <li className="date">{dayOf(m.created_at) === today() ? 'Today' : day(dayOf(m.created_at))}</li>}
-            <li className={(m.from_parent ? 'parent' : m.from_student ? 'student' : 'school') === mine ? 'mine' : ''}><b>{[m.sender, m.audience !== 'student' ? AUDIENCE[m.audience] : mine !== 'student' && !m.from_student && m.for_student && 'to the parent and the student'].filter(Boolean).join(', ')}</b><p>{m.body}</p><small>{clock(m.created_at)}</small></li>
+            <li className={(m.from_parent ? 'parent' : m.from_student ? 'student' : 'school') === mine ? 'mine' : ''}><b>{[m.sender, m.audience !== 'student' ? AUDIENCE[m.audience] : mine !== 'student' && !m.from_student && m.for_student && 'to the parent and the student'].filter(Boolean).join(', ')}</b><p>{m.body}</p><small>{clock(m.created_at)}{me.isPlatformOwner && <> <button className="quiet" onClick={() => setRemoving(m)}>Delete</button></>}</small></li>
           </Fragment>
         ))}
       </ol>
@@ -58,8 +60,9 @@ export function Chat({ title, note, mine, path, button, ask, placeholder, closed
         {one && <label className="both"><input type="checkbox" checked={forStudent} onChange={(e) => setBoth(e.target.checked)} />Show it to the student too</label>}
         <textarea aria-label={placeholder} placeholder={placeholder} rows={2} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
         <button className="main" aria-label={button} disabled={s.busy || !body.trim()}><SendHorizontal /><span>{s.busy ? 'Sending…' : button}</span></button>
-        <small>{ask ? 'Parents and students read this and reply to you in private. ' : ''}Messages cannot be changed or deleted after sending.</small>
+        <small>{ask ? 'Parents and students read this and reply to you in private. ' : ''}You cannot change or delete a message after sending it.</small>
       </form>}
+      {removing && <Confirm title="Delete this message?" action="Delete message" onClose={() => setRemoving(undefined)} onYes={async () => { await api('DELETE', `/platform/messages/${removing.id}`); setAll(({ [removing.id]: _, ...rest }) => rest); setRemoving(undefined); await reload() }}>Nobody can read it any more, and its alerts are removed. The audit log keeps what it said.</Confirm>}
       {asking && <Confirm title={`${button}?`} action={button} danger={false} onClose={() => setAsking(false)} onYes={post}>{ask}</Confirm>}
     </div>
   )

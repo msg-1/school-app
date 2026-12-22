@@ -15,11 +15,13 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - **The `admin` role is shown as "Head".** A school has one, and `takeOver` in `staff/staff.service.ts` moves it.
 - **`"own"` access must be filtered** by `ctx.staffId` in the service.
 - **Family routes (`/my/...`) check the child** through `forChild` in `parents/parents.ts`. A student sees only themselves, and never fees, leave, admission details or notes meant for the parent alone (`for_student` in the diary).
-- **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins and the student's own parents.
+- **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins, the platform owner who opened the school, and the student's own parents.
 - **All queries go through `db.tx(ctx, ...)`**, which limits them to one school. Never open another connection.
+- **The platform owner opens one school at a time** (`session_context`), with the head's access. Never let them read several schools in one query, and keep their name in the audit log.
+- **Deleting people, diary messages or a school** is for the platform owner alone, through the functions in migration 012. A new table with a `student_id` or `school_id` is cleared by them without more work. One that points to `staff` needs a line in `delete_staff`.
 - **New tables with a `school_id`** get row security, and foreign keys that include `school_id`. The isolation test must cover them.
 - **Every change writes an audit row in the same transaction.** Never put passwords or tokens in it.
-- Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted, and the database refuses anything else. Lock the student (`FeesRepository.lock`) before changing their money.
+- Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted, and the database refuses anything else. They go only with a deleted student (when all are cancelled) or school. Lock the student (`FeesRepository.lock`) before changing their money.
 - What a student owes comes only from the `fee_balances` view. After changing a fee structure or a student's section, call `FeesRepository.sync`.
 - A bus's position is compared with its next stops and never saved.
 - Parents and students never get the right answers of a test before its last day is over (`childTest` in `learning/tests.ts`).

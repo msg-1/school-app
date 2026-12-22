@@ -39,4 +39,8 @@ export class StaffController {
   reset(@Who() ctx: SchoolCtx, @Param('id') id: string) {
     return this.service.resetPassword(ctx, id)
   }
+  @Post(':id/ask-reset') @HttpCode(204) @Needs('staff', 'edit')
+  async askReset(@Who() ctx: SchoolCtx, @Param('id') id: string) {
+    await this.service.askReset(ctx, id)
+  }
 }

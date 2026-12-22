@@ -30,8 +30,8 @@ function Forgot({ start, onBack }: { start: string; onBack: () => void }) {
       <h1>Forgot your password?</h1>
       {sent ? <>
         <p className="notice" role="status">If this login exists, your school has been told.</p>
-        <p className="after">They call you on the number they have, and give you a temporary password. You then choose your own.</p>
-        <p className="hint after">If nobody calls, contact your school office. A student can also ask a parent, who can reset it from their own login.</p>
+        <p className="after">They give you a temporary password. You then choose your own.</p>
+        <p className="hint after">If you do not hear from them, contact your school office. A student can also ask a parent, who can reset it from their own login.</p>
       </> : <>
         <p>Enter what you log in with. Your school gets an alert and gives you a new password.</p>
         <div className="after"><Form busy={s.busy} error={s.error} save="Ask for a new password" onSubmit={() => s.run(async () => { await api('POST', '/public/forgot-password', { login }); setSent(true) })}>

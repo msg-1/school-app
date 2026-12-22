@@ -61,8 +61,42 @@ describe('schools are kept apart', () => {
     assert.deepEqual([entry.action, entry.who], ['password reset', 'Platform owner'])
     assert.equal((await again('POST', `/platform/schools/${w.b.id}/reset-head`)).status, 403)
   })
-  test('the platform owner cannot open school records', async () => {
-    for (const path of ['/staff', '/school', '/batches', '/audit', '/settings']) assert.equal((await w.owner('GET', path)).status, 403, path)
+  test('the platform owner works in one school at a time, as its head, and the school sees that', async () => {
+    const paths = ['/staff', '/school', '/batches', '/audit', '/settings', '/students', '/fees/sections']
+    for (const path of paths) assert.equal((await w.owner('GET', path)).status, 403, path)
+    const mine = await login(w.base, 'owner@test.test', DEMO_PASSWORD)
+    await ok(mine('POST', `/platform/schools/${w.b.id}/open`))
+    for (const path of paths) assert.equal((await mine('GET', path)).status, 200, path)
+    const me = await ok(mine('GET', '/auth/me'))
+    assert.deepEqual([me.school.id, me.roles, me.isPlatformOwner], [w.b.id, ['admin'], true])
+    // Only this school, although the platform owner may list all of them.
+    assert.equal((await ok(mine('GET', '/school'))).id, w.b.id)
+    const added = await ok(mine('POST', '/staff', { firstName: 'Added', email: 'by.owner@test.test', roles: ['driver'] }))
+    assert.ok((await ok(w.b.admin('GET', '/staff'))).some((s: any) => s.id === added.id))
+    const log = await ok(w.b.admin('GET', '/audit'))
+    assert.deepEqual(log.slice(0, 2).map((e: any) => [e.who, e.action]), [['Platform owner', 'added'], ['Platform owner', 'opened']])
+    assert.equal((await w.a.admin('GET', '/staff')).body.some((s: any) => s.id === added.id), false)
+    await ok(mine('POST', '/platform/schools/leave'))
+    assert.equal((await mine('GET', '/staff')).status, 403)
+    assert.equal((await w.a.admin('POST', `/platform/schools/${w.b.id}/open`)).status, 403)
+  })
+  test('a paused school is closed to everyone but the platform owner, and keeps its records', async () => {
+    const s = await ok(w.owner('POST', '/platform/schools', { name: 'Paused', pack: 'small', firstName: 'Head', email: 'paused@test.test' }))
+    const head = await firstLogin(w.base, 'paused@test.test', s.temporaryPassword)
+    assert.equal((await head('GET', '/staff')).status, 200)
+    await ok(w.owner('PUT', `/platform/schools/${s.id}`, { isOn: false, reason: 'payment' }))
+    assert.equal((await w.owner('PUT', `/platform/schools/${s.id}`, { isOn: false })).status, 400)
+    assert.deepEqual((await ok(head('GET', '/auth/me'))).paused, { name: 'Paused', unpaid: true })
+    assert.equal((await head('GET', '/staff')).status, 403)
+    const later = await login(w.base, 'paused@test.test', DEMO_PASSWORD)
+    assert.equal((await later('GET', '/staff')).status, 403)
+    const mine = await login(w.base, 'owner@test.test', DEMO_PASSWORD)
+    await ok(mine('POST', `/platform/schools/${s.id}/open`))
+    assert.equal((await ok(mine('GET', '/staff'))).length, 1)
+    await ok(w.owner('PUT', `/platform/schools/${s.id}`, { isOn: true }))
+    assert.equal((await head('GET', '/staff')).status, 200)
+    const d = await ok(w.owner('GET', `/platform/schools/${s.id}`))
+    assert.deepEqual([d.staff, d.students, d.heads[0].email, d.is_on, d.code], [1, 0, 'paused@test.test', true, 'PAU'])
   })
 })
 
@@ -77,7 +111,8 @@ describe('roles', () => {
   const crew = ['admin', 'transport_manager', 'driver', 'attendant']
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
-    'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [], 'POST /platform/logins/find': [], 'POST /platform/logins/reset': [],
+    'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [], 'GET /platform/schools/:id': [], 'PUT /platform/schools/:id': [], 'DELETE /platform/schools/:id': [], 'DELETE /platform/students/:id': [], 'DELETE /platform/staff/:id': [], 'DELETE /platform/messages/:id': [], 'POST /platform/schools/:id/open': [], 'POST /platform/schools/leave': [], 'GET /platform/password-requests': [], 'POST /platform/password-requests': [],
+    'POST /platform/logins/find': [], 'POST /platform/logins/reset': [],
     'POST /public/forgot-password': 'open', 'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
     'GET /permissions': admin, 'PUT /permissions': admin,
@@ -86,13 +121,13 @@ describe('roles', () => {
     'PUT /structure/classes/:id': admin, 'DELETE /structure/classes/:id': admin,
     'GET /batches': sections, 'GET /batches/:id': sections, 'GET /batches/teachers': admin, 'GET /batches/classes': admin, 'POST /batches': admin,
     'PUT /batches/:id': admin, 'DELETE /batches/:id': admin, 'PUT /batches/:id/subjects/:subjectId': admin,
-    'GET /staff': admin, 'POST /staff': admin, 'PUT /staff/:id': admin, 'POST /staff/:id/reset-password': admin,
+    'GET /staff': admin, 'POST /staff': admin, 'PUT /staff/:id': admin, 'POST /staff/:id/reset-password': admin, 'POST /staff/:id/ask-reset': admin,
     'GET /holidays': all, 'POST /holidays': admin, 'PUT /holidays/:id': admin, 'DELETE /holidays/:id': admin,
     'GET /audit': admin,
     'GET /students': sections, 'GET /students/form': sections, 'GET /students/export': sections, 'GET /students/:id': sections,
     'GET /students/electives/:batchId': sections, 'PUT /students/electives/:batchId': sections, 'POST /students': sections, 'POST /students/bulk': sections,
     'POST /students/past': admin, 'PUT /students/:id': admin, 'POST /students/:id/section': admin, 'POST /students/:id/exit': admin, 'PUT /students/:id/exit': admin, 'POST /students/:id/return': admin,
-    'POST /students/:id/reset-password': admin, 'POST /students/:id/link': admin, 'POST /students/logins': sections, 'POST /students/:id/login': sections, 'DELETE /students/:id/login': sections, 'POST /students/:id/review': admin,
+    'POST /students/:id/reset-password': admin, 'POST /students/:id/ask-reset': admin, 'POST /students/:id/link': admin, 'POST /students/logins': sections, 'POST /students/:id/login': sections, 'DELETE /students/:id/login': sections, 'POST /students/:id/review': admin,
     'GET /update-link/:token': 'open', 'POST /update-link/:token': 'open',
     'GET /attendance/sections': teaching, 'GET /attendance/summary': teaching, 'GET /attendance/:batchId': teaching,
     'GET /attendance/:batchId/roll-call': teaching, 'PUT /attendance/:batchId/roll-call': teaching,
@@ -232,14 +267,14 @@ describe('login', () => {
     const p = await person(w, w.a.admin, ['teacher'])
     const r = await ok(w.b.admin('POST', '/staff', { firstName: 'Same', email: p.email, roles: ['driver'] }))
     assert.equal(r.temporaryPassword, null)
-    assert.deepEqual(await code(w.b.admin('POST', `/staff/${r.id}/reset-password`)), [409, 'SHARED_LOGIN'])
+    assert.deepEqual(await code(w.b.admin('POST', `/staff/${r.id}/reset-password`)), [409, 'NEEDS_APPROVAL'])
     assert.deepEqual(await code(w.b.admin('PUT', `/staff/${r.id}`, { firstName: 'Same', email: 'mine@test.test', roles: ['driver'] })), [409, 'SHARED_LOGIN'])
     const c = await login(w.base, p.email, DEMO_PASSWORD)
     assert.equal((await ok(c('GET', '/auth/me'))).school, null)
     await ok(c('POST', '/auth/school', { schoolId: w.b.id }))
     assert.deepEqual((await ok(c('GET', '/auth/me'))).roles, ['driver'])
     const own = await ok(w.b.admin('POST', '/staff', { firstName: 'Owner', email: 'owner@test.test', roles: ['driver'] }))
-    assert.deepEqual(await code(w.b.admin('POST', `/staff/${own.id}/reset-password`)), [409, 'SHARED_LOGIN'])
+    assert.deepEqual(await code(w.b.admin('POST', `/staff/${own.id}/reset-password`)), [409, 'NEEDS_APPROVAL'])
   })
 })
 

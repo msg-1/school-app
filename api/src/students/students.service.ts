@@ -8,6 +8,7 @@ import { csv, rupees } from '../common/money.js'
 import { hashPassword, temporaryPassword } from '../common/passwords.js'
 import { hashToken, newToken } from '../common/session.js'
 import { FeesRepository } from '../fees/fees.repository.js'
+import { PasswordRequests } from '../platform/requests.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { StaffRepository } from '../staff/staff.repository.js'
 import { StaffService } from '../staff/staff.service.js'
@@ -48,6 +49,7 @@ export class StudentsService {
     private staffService: StaffService,
     private auth: AuthRepository,
     private fees: FeesRepository,
+    private requests: PasswordRequests,
   ) {}
 
   /** Charges the fees of the section the students are now in, and their bus. */
@@ -245,8 +247,8 @@ export class StudentsService {
       const g = await this.repo.guardian(q, id)
       if (!g) throw new AppError(409, 'NO_LOGIN', 'Add a phone number first. The parent logs in with it.')
       // A parent who works here could be an admin, so their password is reset only from the staff list.
-      if (g.is_staff || (await this.staff.isShared(q, g.user_id, ctx.schoolId)))
-        throw new AppError(409, 'SHARED_LOGIN', 'This parent also uses their login as staff or at another school, so you cannot reset it here.')
+      if (g.is_staff && !ctx.isPlatformOwner) throw new AppError(409, 'IS_STAFF', 'This parent also works here. Reset their password on the Staff page.')
+      if (await this.staff.isShared(q, g.user_id, ctx.schoolId)) await this.requests.use(q, ctx, g.user_id)
       await this.auth.setPassword(q, g.user_id, hash, true)
       await audit(q, ctx, 'password reset', 'parent of student', id, null, { name: s.name })
       return { name: s.name, phone: g.phone, password }
@@ -307,6 +309,16 @@ export class StudentsService {
     const s = await this.present(q, id)
     if (ctx.access.students !== 'edit' && !(ctx.access.students === 'own' && s.class_teacher_id === ctx.staffId)) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can do this.')
     return s
+  }
+
+  /** For a parent whose login is also used at another school. */
+  askReset(ctx: SchoolCtx, id: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.present(q, id)
+      const g = await this.repo.guardian(q, id)
+      if (!g) throw notFound('parent')
+      await this.requests.ask(q, ctx, g.user_id, `Parent of ${s.name}`)
+    })
   }
 
   async createLink(ctx: SchoolCtx, id: string) {

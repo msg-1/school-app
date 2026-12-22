@@ -107,6 +107,10 @@ export class StudentsController {
   reset(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {
     return this.service.resetParentPassword(ctx, studentId)
   }
+  @Post(':id/ask-reset') @HttpCode(204) @Needs('students', 'edit')
+  async askReset(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {
+    await this.service.askReset(ctx, studentId)
+  }
   @Post('logins') @Needs('students', 'own')
   logins(@Who() ctx: SchoolCtx, @Body(new Valid(Logins)) b: z.infer<typeof Logins>) {
     return this.service.makeLogins(ctx, b.batchId)

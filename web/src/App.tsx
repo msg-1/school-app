@@ -169,7 +169,7 @@ function Shell() {
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [pathname])
   const [params] = useSearchParams()
   const groups: Group[] = [
-    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'Add schools and their heads.', items: [{ to: '/platform', label: 'Schools', does: 'Schools on this install', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }, { to: '/reset-password', label: 'Reset a password', does: 'For someone their school cannot help', show: () => true, page: ResetPassword }] }] : []),
+    ...(me.isPlatformOwner ? [{ label: 'Platform', about: 'All schools, and what waits for you.', items: [{ to: '/platform', at: '/platform/:id?', label: 'Schools', does: 'Every school, and how to open one', show: () => true, page: Platform }, { to: '/enquiries', label: 'Enquiries', does: 'Demos and messages from the website', show: () => true, page: Enquiries }, { to: '/reset-password', label: 'Passwords', does: 'Requests from schools', show: () => true, page: ResetPassword }] }] : []),
     ...(me.school ? GROUPS : []),
     ...(me.children.length ? [{ label: me.roles.length ? 'As a parent' : '', about: 'Everything about your own children.', items: PARENT.map((i) => ({ ...i, label: (me.isStudent && STUDENT_LABELS[i.to]) || i.label })) }] : []),
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.show(me)) })).filter((g) => g.items.length)
@@ -178,21 +178,31 @@ function Shell() {
   const child = params.get('child')
   const go = useNavigate()
   // It opens by itself once for each person, on any device, and only on their first page, so a link to another page is left alone.
-  const [touring, setTouring] = useState(() => !!me.school && ['/', start].includes(pathname) && !me.tourSeen)
+  const [touring, setTouring] = useState(() => !!me.school && !me.isPlatformOwner && ['/', start].includes(pathname) && !me.tourSeen)
   const tour = () => { if (start && pathname !== start) go(start); setTouring(true) }
   const small = mini && !touring
+  const waits = (me.waiting?.passwords ?? 0) + (me.waiting?.enquiries ?? 0)
+  const badges: Record<string, number | undefined> = { '/reset-password': me.waiting?.passwords, '/enquiries': me.waiting?.enquiries }
+  // Nobody else tells the platform owner that something came in.
+  useEffect(() => {
+    if (!me.isPlatformOwner) return
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void reload() }, 30_000)
+    return () => clearInterval(t)
+  }, [me.isPlatformOwner, reload])
   return (
     <div className={small ? 'shell mini' : 'shell'}>
       <header className="top">
         <button className="menu-button" aria-expanded={open} aria-controls="menu" aria-label="Menu" onClick={() => setOpen(!open)}><Menu /></button>
         <button className="mini-button" aria-pressed={mini} aria-controls="menu" aria-label="Small menu" title={mini ? 'Show the full menu' : 'Make the menu small'} onClick={resize}>{mini ? <PanelLeftOpen /> : <PanelLeftClose />}</button>
         <p className="school-name">{me.school?.name ?? 'Platform'}</p>
-        {me.school && <button className="tour-button" aria-label="Tour" title="Take a tour of the app" onClick={tour}><Compass /></button>}
+        {me.school && me.isPlatformOwner && <button className="leave" onClick={() => void api('POST', '/platform/schools/leave').then(reload).then(() => go('/platform'))}><LogOut />Leave school</button>}
+        {me.school && !me.isPlatformOwner && <button className="tour-button" aria-label="Tour" title="Take a tour of the app" onClick={tour}><Compass /></button>}
         {me.school && <a className="help" href={guideUrl(me, pathname)} target="_blank" rel="noreferrer" aria-label="Guide, opens in a new tab"><BookOpen /><span>Guide</span><ExternalLink /></a>}
         {me.school && <NavLink className="bell" to="/alerts" aria-label={me.unread ? `Alerts, ${me.unread} new` : 'Alerts'}><Bell />{me.unread > 0 && <b>{me.unread > 99 ? '99+' : me.unread}</b>}</NavLink>}
+        {!me.school && me.waiting && <NavLink className="bell" to={me.waiting.passwords || !me.waiting.enquiries ? '/reset-password' : '/enquiries'} aria-label={waits ? `Waiting for you: ${waits}` : 'Nothing is waiting'}><Bell />{waits > 0 && <b>{waits > 99 ? '99+' : waits}</b>}</NavLink>}
         <button className="me" popoverTarget="me" aria-label={`${me.name}, your account`}><CircleUser /><span>{me.name}</span><ChevronDown /></button>
         <div id="me" popover="auto" className="me-menu" onClick={(e) => e.currentTarget.hidePopover()}>
-          <p><b>{me.name}</b><small className="under">{me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isPlatformOwner ? 'Platform owner' : me.isStudent ? 'Student' : 'Parent')}</small></p>
+          <p><b>{me.name}</b><small className="under">{me.isPlatformOwner ? 'Platform owner' : me.roles.map((r) => ROLE_NAMES[r]).join(', ') || (me.isStudent ? 'Student' : 'Parent')}</small></p>
           {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
           {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
           <Link to="/password"><KeyRound />Change password</Link>
@@ -204,7 +214,7 @@ function Shell() {
           {groups.map((g) => (
             <section key={g.label} aria-label={g.label || undefined}>
               {g.label && <h2>{g.label}</h2>}
-              {g.items.map((m) => <NavLink key={m.to} title={small ? m.label : undefined} to={m.to.startsWith('/my') && child ? `${m.to}?child=${child}` : m.to} end={['/', '/my'].includes(m.to)}><PageIcon path={m.to} /><span>{m.label}</span></NavLink>)}
+              {g.items.map((m) => <NavLink key={m.to} title={small ? m.label : undefined} to={m.to.startsWith('/my') && child ? `${m.to}?child=${child}` : m.to} end={['/', '/my'].includes(m.to)}><PageIcon path={m.to} /><span>{m.label}</span>{!!badges[m.to] && <b className="count" aria-label={`${badges[m.to]} new`}>{badges[m.to]}</b>}</NavLink>)}
             </section>
           ))}
         </nav>
@@ -224,7 +234,7 @@ function Shell() {
           {me.school && <Route path="/alerts" element={<Alerts />} />}
           <Route path="/password" element={<ChangePassword />} />
           <Route path="/choose-school" element={<ChooseSchool />} />
-          <Route path="*" element={start ? <Navigate to={start} replace /> : <p className="empty">Nothing is open to you here yet. Ask your school office.</p>} />
+          <Route path="*" element={start ? <Navigate to={start} replace /> : <p className="empty">{!me.paused ? 'Nothing is open to you here now. Ask your school office.' : me.paused.unpaid ? `${me.paused.name} is paused because its payment has not been received. Please contact us. Your records are safe, and everything opens again after the payment.` : `${me.paused.name} is paused for now. Ask your school office.`}</p>} />
         </Routes></MenuContext>
       </main>
       {touring && <Tour steps={tourFor(me, groups)} onMenu={setOpen} onClose={() => { setTouring(false); setOpen(false); if (!me.tourSeen) void api('POST', '/auth/tour-seen').then(reload, () => {}); window.scrollTo(0, 0); document.querySelector('aside')!.scrollTop = 0 }} />}

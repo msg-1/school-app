@@ -62,7 +62,8 @@ export class AuthService {
   }
 
   /** Everything the screens need to draw the right menu. The server still checks each request. */
-  me(ctx: Ctx) {
+  async me(ctx: Ctx) {
+    const waiting = ctx.isPlatformOwner ? await this.db.tx({ schoolId: null, isPlatformOwner: true }, (q) => this.repo.waiting(q)) : null
     return this.db.tx(ctx, async (q) => {
       const p = await this.repo.person(q, ctx.userId)
       const school = ctx.schoolId ? await this.repo.schoolName(q) : null
@@ -72,12 +73,14 @@ export class AuthService {
         mustChangePassword: ctx.mustChangePassword,
         tourSeen: p?.tour_seen ?? true,
         isPlatformOwner: ctx.isPlatformOwner,
+        waiting,
         staffId: ctx.staffId,
         roles: ctx.roles,
         isStudent: !!ctx.studentId,
         access: ctx.access,
         school: ctx.schoolId ? { id: ctx.schoolId, ...school, ...(await this.settings.look(q)) } : null,
         children,
+        paused: ctx.schoolId ? null : await this.repo.paused(q, ctx.userId),
         unread: await this.repo.unread(q, ctx.userId),
         schools: await this.repo.schools(q, ctx.userId),
       }

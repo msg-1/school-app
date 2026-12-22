@@ -36,6 +36,8 @@ import { SyllabusController, SyllabusRepository, SyllabusService } from './learn
 import { TestsController, TestsRepository, TestsService } from './learning/tests.js'
 import { ParentsController, ParentsService } from './parents/parents.js'
 import { EnquiriesController, EnquiriesRepository, EnquiriesService } from './enquiries/enquiries.js'
+import { LoginsRepository, PasswordRequests, RequestsController, RequestsService } from './platform/requests.js'
+import { DeleteController, DeleteService } from './platform/delete.js'
 import { PlatformController, PlatformLoginsController, PlatformRepository, PlatformService } from './platform/platform.js'
 import { PromotionController, PromotionRepository, PromotionService } from './promotion/promotion.js'
 import { SettingsController } from './settings/settings.controller.js'
@@ -52,7 +54,7 @@ import { TripsController, TripsRepository, TripsService } from './transport/trip
 import { TimetableController, TimetableRepository, TimetableService } from './timetable/timetable.js'
 
 export const CONTROLLERS = [
-  AuthController, ForgotController, PlatformController, PlatformLoginsController, EnquiriesController, SettingsController, AcademicsController, StaffController, HolidaysController, AuditController,
+  AuthController, ForgotController, RequestsController, PlatformController, PlatformLoginsController, DeleteController, EnquiriesController, SettingsController, AcademicsController, StaffController, HolidaysController, AuditController,
   StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
   FeesController, AccountsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController, TransportController, TripsController,
 ]
@@ -61,7 +63,7 @@ export const CONTROLLERS = [
   controllers: CONTROLLERS,
   providers: [
     { provide: APP_GUARD, useClass: AccessGuard },
-    Db, AuthService, AuthRepository, ForgotService, PlatformService, PlatformRepository, EnquiriesService, EnquiriesRepository, SettingsService, SettingsRepository,
+    Db, AuthService, AuthRepository, ForgotService, LoginsRepository, PasswordRequests, RequestsService, PlatformService, PlatformRepository, DeleteService, EnquiriesService, EnquiriesRepository, SettingsService, SettingsRepository,
     AcademicsService, AcademicsRepository, StaffService, StaffRepository, HolidaysService, HolidaysRepository, AuditService,
     StudentsService, StudentsRepository, AttendanceService, AttendanceRepository, TimetableService, TimetableRepository,
     DiaryService, DiaryRepository, NotificationsService, ParentsService,

@@ -68,7 +68,7 @@ export function Home() {
         </section>
       )}
       <section><h2>Quick actions</h2>
-        <ul className="tiles">{menu.filter((g) => g.label !== 'As a parent').flatMap((g) => g.items).filter((i) => i.to !== '/').map((i) => (
+        <ul className="tiles">{menu.filter((g) => !['As a parent', 'Platform'].includes(g.label)).flatMap((g) => g.items).filter((i) => i.to !== '/').map((i) => (
           <li key={i.to}><Link to={i.to}><PageIcon path={i.to} /><span><b>{i.label}</b><small>{i.does}</small></span></Link></li>
         ))}</ul>
       </section>

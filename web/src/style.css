@@ -68,6 +68,10 @@ form h3 { margin: .4rem 0 .6rem; }
 .top a:hover, .top > button:hover { background: var(--band); }
 .top > .menu-button { display: none; }
 .top > .mini-button { margin-left: -.6rem; padding: 0 .6rem; color: var(--soft); }
+.top > .leave { color: var(--ink); background: var(--note); border: 1px solid var(--note-edge); white-space: nowrap; }
+aside nav .count { margin-left: auto; min-width: 1.5rem; padding: 0 .35rem; text-align: center; font-size: var(--t-s); line-height: 1.5rem; color: #fff; background: var(--school); border-radius: 1rem; }
+.mini aside nav .count { position: absolute; top: 0; right: 0; } .mini aside nav a { position: relative; }
+.request { padding: 1rem 0; } .request + .request { border-top: 1px solid var(--rule); }
 .school-name { flex: 1; min-width: 0; font-size: var(--t-xl); font-weight: var(--bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top .help { border: 1px solid var(--rule); }
 .top > .tour-button, .top > .tour-button:hover { width: 2.5rem; padding: 0; justify-content: center; background: #fdebb3; border: 1px solid #ecd289; border-radius: 50%; }
@@ -764,3 +768,4 @@ main section .facts > div:last-child { border-bottom: 0; }
   .logins thead { display: none; } .logins tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: .4rem 0; border-bottom: 1px solid var(--rule); }
   .logins tbody :is(th, td) { padding: 0; border: 0; } .logins td:last-child { grid-area: 1 / 2 / 3; align-self: center; }
 }
+dialog > div + .field, dialog > p + form { margin-top: .9rem; }

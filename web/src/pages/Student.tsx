@@ -2,15 +2,15 @@ import { QrCode } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { renderSVG } from 'uqr'
-import { api, day, moment, phoneText, today } from '../api'
-import { Confirm, Dialog, Facts, Form, Panel, Problem, Select, Side, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
+import { api, type ApiError, day, moment, phoneText, today } from '../api'
+import { AskOwner, Confirm, DeleteForGood, Dialog, Facts, Form, Panel, Problem, Select, Side, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { Conversation, DiaryRow, useDiary } from './Diary'
 import { FeeAccount } from './StudentFees'
 import { type FormField, StudentForm } from './StudentForm'
 import { useSections } from './Students'
 
 const canAll = (level: string) => ['view', 'edit'].includes(level)
-type Open = 'login' | 'stop' | 'section' | 'exit' | 'change-exit' | 'return' | 'reset' | 'link'
+type Open = 'ask' | 'login' | 'stop' | 'section' | 'exit' | 'change-exit' | 'return' | 'reset' | 'link' | 'delete'
 
 /** One student, beside the list. Each part opens and closes. */
 export function Student({ id }: { id: string }) {
@@ -92,12 +92,18 @@ export function Student({ id }: { id: string }) {
         <p>Use this when {s.first_name} leaves the school. Records stay in Alumni, and the logins of the parent and the student stop working for them.</p>
         <p className="after"><button onClick={() => setOpen('exit')}>Record exit</button></p>
       </Panel>}
+      {me.isPlatformOwner && <Panel title="Delete student" note="Only the platform owner sees this">
+        <p>For a student who was added by mistake, or whose records must be removed. For someone who leaves, record an exit instead.</p>
+        <p className="after"><button onClick={() => setOpen('delete')}>Delete student</button></p>
+      </Panel>}
 
+      {open === 'delete' && <DeleteForGood name={s.name} what="student" onClose={() => setOpen(undefined)} onYes={async () => { await api('DELETE', `/platform/students/${s.id}`); toast('Student deleted'); go(here ? '/students' : '/alumni') }}>Their details, attendance, marks, report cards, fees, messages and login are removed. The parent’s login goes too, unless they have another child here. This cannot be undone.</DeleteForGood>}
       {open === 'section' && <ChangeSection s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Section saved'); close() }} />}
       {open === 'exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast(`${s.name} is now in Alumni`); go(`/alumni/${s.id}`) }} />}
       {open === 'change-exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Exit details saved'); close() }} />}
       {open === 'return' && <Confirm title={`Bring ${s.name} back?`} action="Bring back" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { await api('POST', `/students/${s.id}/return`); toast('Choose a section for them next'); close() }}>Use this when an exit was recorded by mistake or they rejoin. The exit details are cleared, but stay in the audit log.</Confirm>}
-      {open === 'reset' && <Confirm title="Reset parent’s password?" action="Reset password" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setPassword(await api('POST', `/students/${s.id}/reset-password`)); setOpen(undefined) }}>They are logged out everywhere and get a temporary password.</Confirm>}
+      {open === 'reset' && <Confirm title="Reset parent’s password?" action="Reset password" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { try { setPassword(await api('POST', `/students/${s.id}/reset-password`)); setOpen(undefined) } catch (e) { if ((e as ApiError).code !== 'NEEDS_APPROVAL') throw e; setOpen('ask') } }}>They are logged out everywhere and get a temporary password.</Confirm>}
+      {open === 'ask' && <AskOwner path={`/students/${s.id}`} onClose={() => setOpen(undefined)} />}
       {open === 'login' && <Confirm title={s.login ? 'Reset student’s password?' : `Create a login for ${s.name}?`} action={s.login ? 'Reset password' : 'Create login'} danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setOwn(await api('POST', `/students/${s.id}/login`)); setOpen(undefined) }}>{s.login ? 'They are logged out everywhere and get a temporary password.' : 'They get a login name and a temporary password, and choose their own password when they first log in.'}</Confirm>}
       {open === 'stop' && <Confirm title={`Turn off the login of ${s.name}?`} action="Turn off login" onClose={() => setOpen(undefined)} onYes={async () => { await api('DELETE', `/students/${s.id}/login`); toast('Login turned off'); close() }}>They are logged out at once. Their messages and test answers stay. You can create the login again at any time.</Confirm>}
       {own && <TemporaryPassword name={own.name} login={own.login} password={own.password} onClose={() => { setOwn(undefined); void reload() }} />}

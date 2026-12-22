@@ -1,14 +1,12 @@
-import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Body, Controller, HttpCode, Injectable, Post } from '@nestjs/common'
 import { z } from 'zod'
-import { Db, type Tx } from '../common/db.js'
+import { Db, enter, type Tx } from '../common/db.js'
 import { Public } from '../common/guard.js'
 import { loginName, text, Valid } from '../common/validate.js'
 import { DiaryRepository } from '../diary/diary.js'
 import { notify } from '../diary/notifications.js'
-import { PlatformRepository } from '../platform/platform.js'
-import { StaffRepository } from '../staff/staff.repository.js'
+import { LoginsRepository, PasswordRequests } from '../platform/requests.js'
 import { StudentsRepository } from '../students/students.repository.js'
 import { AuthRepository } from './auth.repository.js'
 
@@ -20,8 +18,8 @@ export class ForgotService {
   constructor(
     private db: Db,
     private auth: AuthRepository,
-    private platform: PlatformRepository,
-    private staff: StaffRepository,
+    private logins: LoginsRepository,
+    private requests: PasswordRequests,
     private students: StudentsRepository,
     private diary: DiaryRepository,
   ) {}
@@ -33,41 +31,38 @@ export class ForgotService {
   }
 
   private async tell(q: Tx, name: string) {
-    const u = await this.platform.login(q, { name })
+    const u = await this.logins.find(q, { name })
     if (!u || u.is_platform_owner) return
-    const [school, another] = await this.auth.schools(q, u.id)
-    if (!school) return
-    if (another) return this.tellOwner(q, u.id, 'Used at more than one school')
-    await this.platform.enter(q, school.id)
-    const is = await this.platform.usedAs(q, u.id)
-    // A head has nobody above them in the school, and a login that another school still knows may not be reset by one.
-    if (is.roles.includes('admin')) return this.tellOwner(q, u.id, `Head of ${school.name}`)
-    if (!is.student && (await this.staff.isShared(q, u.id, school.id))) return this.tellOwner(q, u.id, school.name)
+    const schools = []
+    for (const s of await this.auth.schools(q, u.id)) {
+      await enter(q, s.id)
+      schools.push({ id: s.id, is: await this.logins.usedAs(q, u.id) })
+    }
+    // A head has nobody above them in the school, so the platform owner gets this one.
+    const own = schools.find((s) => s.is.roles.includes('admin'))
+    if (own) {
+      await enter(q, own.id)
+      return this.requests.add(q, own.id, u.id, null)
+    }
+    for (const s of schools) {
+      await enter(q, s.id)
+      await this.tellSchool(q, s.id, u.id, s.is)
+    }
+  }
 
-    const ref = `${u.id}/${await this.students.today(q)}`
-    const send = (to: string[], body: string, link: string) => notify(q, school.id, to, 'password', ref, body, link)
-    const heads = async () => (await this.staff.heads(q, null)).map((h) => h.user_id as string)
-    const call = 'Call them on the number you have, then reset it.'
+  private async tellSchool(q: Tx, schoolId: string, userId: string, is: { roles: string[]; parent: boolean }) {
+    const ref = `${userId}/${await this.students.today(q)}`
+    const send = (to: string[], body: string, link: string) => notify(q, schoolId, to, 'password', ref, body, link)
     if (is.roles.length) {
-      const s = (await q.one(`select id, trim(first_name || ' ' || last_name) as name from staff where user_id = $1`, [u.id]))!
-      return send(await heads(), `${s.name} forgot their password. ${call}`, `/staff/${s.id}`)
+      const s = (await q.one(`select id, trim(first_name || ' ' || last_name) as name from staff where user_id = $1`, [userId]))!
+      return send(await this.requests.heads(q), `${s.name} forgot their password. Reset it, and give them the new one.`, `/staff/${s.id}`)
     }
     const c = (await q.one(
       `select c.id, trim(c.first_name || ' ' || c.last_name) as name from students c where c.exited_on is null and (c.user_id = $1
-         or c.id in (select l.student_id from guardian_students l join guardians g on g.id = l.guardian_id where g.user_id = $1)) order by c.first_name, c.id limit 1`, [u.id]))!
-    if (is.parent) return send(await heads(), `The parent of ${c.name} forgot their password. ${call}`, `/students/${c.id}`)
+         or c.id in (select l.student_id from guardian_students l join guardians g on g.id = l.guardian_id where g.user_id = $1)) order by c.first_name, c.id limit 1`, [userId]))!
+    if (is.parent) return send(await this.requests.heads(q), `The parent of ${c.name} forgot their password. Reset it, and give them the new one.`, `/students/${c.id}`)
     await send(await this.diary.officeFor(q, c.id), `${c.name} forgot their password. You can reset it.`, `/students/${c.id}`)
     await send((await this.students.parentsOf(q, [c.id])).map((p) => p.user_id), `${c.name} forgot their password. You can reset it.`, `/my/login?child=${c.id}`)
-  }
-
-  /** Stands among the platform owner's enquiries until it is marked as done. */
-  private tellOwner(q: Tx, userId: string, who: string) {
-    return q.rows(
-      `insert into enquiries (id, kind, name, phone, email, school, topic, message)
-       select $1, 'message', 'Forgot password', coalesce(phone, ''), email, $3, 'password', 'Call them first. Then open Reset a password and enter their login.' from users u where u.id = $2
-         and not exists (select 1 from enquiries e where e.topic = 'password' and e.status = 'new' and e.phone = coalesce(u.phone, '') and e.email is not distinct from u.email)`,
-      [randomUUID(), userId, who],
-    )
   }
 }
 

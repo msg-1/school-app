@@ -6,6 +6,7 @@ import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { hashPassword, temporaryPassword } from '../common/passwords.js'
 import type { Role } from '../common/permissions.js'
+import { PasswordRequests } from '../platform/requests.js'
 import { StaffRepository } from './staff.repository.js'
 
 export type StaffInput = {
@@ -16,7 +17,7 @@ const view = (s: Row) => ({ name: `${s.first_name} ${s.last_name}`.trim(), quali
 
 @Injectable()
 export class StaffService {
-  constructor(private db: Db, private repo: StaffRepository, private auth: AuthRepository) {}
+  constructor(private db: Db, private repo: StaffRepository, private auth: AuthRepository, private requests: PasswordRequests) {}
 
   list(ctx: SchoolCtx) {
     return this.db.tx(ctx, (q) => this.repo.list(q))
@@ -82,11 +83,21 @@ export class StaffService {
       const s = await this.repo.find(q, id)
       if (!s) throw notFound('staff member')
       if (s.roles.includes('admin')) this.mustBeAdmin(ctx)
-      await this.mustOwnLogin(q, ctx, s.user_id, 'reset their password')
+      if (await this.repo.isShared(q, s.user_id, ctx.schoolId)) await this.requests.use(q, ctx, s.user_id)
       await this.auth.setPassword(q, s.user_id, hash, true)
       await audit(q, ctx, 'password reset', 'staff', id, null, { name: view(s).name })
     })
     return { temporaryPassword: password }
+  }
+
+  /** For someone whose login is also used at another school. */
+  askReset(ctx: SchoolCtx, id: string) {
+    return this.db.tx(ctx, async (q) => {
+      const s = await this.repo.find(q, id)
+      if (!s) throw notFound('staff member')
+      if (s.roles.includes('admin')) this.mustBeAdmin(ctx)
+      await this.requests.ask(q, ctx, s.user_id, view(s).name)
+    })
   }
 
   /** A school has one head. A new one takes the role from the person who has it now, who keeps their other roles. */

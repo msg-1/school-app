@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { Body, Controller, Get, HttpCode, Injectable, Param, Post } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Put } from '@nestjs/common'
 import { z } from 'zod'
 import { AcademicsRepository } from '../academics/academics.repository.js'
 import { yearDates } from '../academics/academics.service.js'
 import { audit } from '../audit/audit.service.js'
 import { AuthRepository } from '../auth/auth.repository.js'
 import { type Ctx, Who } from '../common/context.js'
-import { Db, type Tx } from '../common/db.js'
+import { Db, enter, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { PlatformOwner } from '../common/guard.js'
 import { hashPassword, temporaryPassword } from '../common/passwords.js'
@@ -15,6 +15,7 @@ import { type Pack, PACKS, SETTINGS } from '../settings/registry.js'
 import { SettingsRepository } from '../settings/settings.repository.js'
 import { StaffRepository } from '../staff/staff.repository.js'
 import { StaffService } from '../staff/staff.service.js'
+import { LoginsRepository, PasswordRequests } from './requests.js'
 
 const School = z
   .object({
@@ -29,33 +30,35 @@ const School = z
 type SchoolInput = z.infer<typeof School>
 const Find = z.object({ login: text('a phone, email or student login') })
 const Reset = z.object({ userId: id })
+/** Why a school is paused. Its head sees the first one. */
+const PAUSE = { payment: 'Payment not received', asked: 'The school asked for it', other: 'Another reason' }
+const Power = z.object({ isOn: z.boolean(), reason: z.enum(Object.keys(PAUSE) as [keyof typeof PAUSE], { error: 'Choose a reason.' }).optional() }).refine((b) => b.isOn || b.reason, { error: 'Choose a reason.', path: ['reason'] })
 
 @Injectable()
 export class PlatformRepository {
   schools(q: Tx) {
-    return q.rows('select id, name, pack, created_at from schools order by name')
+    return q.rows('select id, name, pack, is_on, pause_reason, created_at from schools order by name')
   }
-  login(q: Tx, by: { name: string } | { id: string }) {
-    return q.one<{ id: string; login: string; is_platform_owner: boolean }>(
-      `select id, coalesce(phone, email, upper(username)) as login, is_platform_owner from users where ${'id' in by ? 'id = $1' : 'phone = $1 or email = $1 or username = $1'}`, ['id' in by ? by.id : by.name])
+  /** Everything about the school the transaction is in, for the platform owner's list. */
+  async details(q: Tx) {
+    return q.one(
+      `select s.id, s.name, s.pack, s.is_on, s.pause_reason, s.paused_at, upper(s.code) as code, s.registration_no, s.phone, s.email, s.address, s.created_at,
+         (select count(*)::int from students where exited_on is null) as students, (select count(*)::int from staff where is_active) as staff,
+         (select count(*)::int from batches b join academic_years y on y.id = b.year_id and y.status = 'current') as sections,
+         (select count(distinct g.id)::int from guardians g join guardian_students l on l.guardian_id = g.id join students c on c.id = l.student_id and c.exited_on is null) as parents,
+         (select max(created_at) from audit_log) as last_change
+       from schools s where s.id = current_school()`)
   }
-  /** The rest of this transaction works in the given school. */
-  enter(q: Tx, schoolId: string) {
-    return q.rows(`select set_config('app.school_id', $1, true)`, [schoolId])
-  }
-  /** What someone is in the school the transaction is in, and no names, so that no school's records are shown. */
-  async usedAs(q: Tx, userId: string) {
-    return (await q.one<{ roles: string[]; parent: boolean; student: boolean }>(
-      `select coalesce((select array_agg(r.role order by r.role) from staff s join staff_roles r on r.staff_id = s.id where s.user_id = $1 and s.is_active), '{}') as roles,
-         exists (select 1 from guardians g join guardian_students l on l.guardian_id = g.id join students c on c.id = l.student_id where g.user_id = $1 and c.exited_on is null) as parent,
-         exists (select 1 from students c where c.user_id = $1 and c.login_on and c.exited_on is null) as student`, [userId]))!
+  /** Without a reason it is active. */
+  setPause(q: Tx, id: string, reason: string | null) {
+    return q.rows('update schools set is_on = $2::text is null, pause_reason = $2, paused_at = case when $2::text is not null then coalesce(paused_at, now()) end where id = $1', [id, reason])
   }
   addSchool(q: Tx, id: string, name: string, pack: string) {
     return q.rows('insert into schools (id, name, pack) values ($1, $2, $3)', [id, name, pack])
   }
 }
 
-/** The platform owner adds schools. They cannot open a school's records: their session has no school. */
+/** The platform owner adds schools, and can open one to see and change what its head can. The school's audit log shows that they did. */
 @Injectable()
 export class PlatformService {
   constructor(
@@ -66,6 +69,8 @@ export class PlatformService {
     private staff: StaffRepository,
     private staffService: StaffService,
     private auth: AuthRepository,
+    private logins: LoginsRepository,
+    private requests: PasswordRequests,
   ) {}
 
   schools(ctx: Ctx) {
@@ -93,16 +98,47 @@ export class PlatformService {
     })
   }
 
+  async school(ctx: Ctx, id: string) {
+    return this.inside(ctx, id, async (q, s) => ({
+      ...s, heads: (await this.staff.heads(q, null)).map((h) => ({ name: `${h.first_name} ${h.last_name}`.trim(), phone: h.phone, email: h.email, hasLoggedIn: !h.must_change_password })),
+    }))
+  }
+  /** From now on this session works in that school, with the access of its head. */
+  async open(ctx: Ctx, id: string) {
+    await this.inside(ctx, id, async (q, s) => {
+      await this.auth.useSchool(q, ctx.tokenHash, id)
+      await audit(q, { ...ctx, schoolId: id }, 'opened', 'school', id, null, { name: s.name })
+    })
+  }
+  async leave(ctx: Ctx) {
+    await this.db.tx(null, (q) => this.auth.useSchool(q, ctx.tokenHash, null))
+  }
+  async setOn(ctx: Ctx, id: string, b: z.infer<typeof Power>) {
+    const reason = b.isOn ? null : b.reason!
+    await this.inside(ctx, id, async (q, s) => {
+      if (s.pause_reason === reason) return
+      await this.repo.setPause(q, id, reason)
+      await audit(q, { ...ctx, schoolId: id }, reason ? 'paused' : 'started again', 'school', id, null, { name: s.name, ...(reason && { reason: PAUSE[reason] }) })
+    })
+  }
+  private inside<T>(ctx: Ctx, id: string, work: (q: Tx, school: Row) => Promise<T>) {
+    return this.db.tx({ ...ctx, schoolId: id }, async (q) => {
+      const s = await this.repo.details(q)
+      if (!s) throw notFound('school')
+      return work(q, s)
+    })
+  }
+
   /** Finds one login by its exact phone, email or name. There is no list to look through. */
   findLogin(ctx: Ctx, typed: string) {
     return this.db.tx({ schoolId: null, isPlatformOwner: ctx.isPlatformOwner }, async (q) => {
-      const u = await this.repo.login(q, { name: loginName(typed) })
+      const u = await this.logins.find(q, { name: loginName(typed) })
       if (!u) throw new AppError(404, 'NOT_FOUND', 'Nobody logs in with this. Check it and try again.', { login: 'Nobody logs in with this.' })
       if (u.is_platform_owner) throw new AppError(409, 'OWN_LOGIN', 'This is a platform owner’s login. It cannot be reset here.')
       const schools = []
       for (const s of await this.auth.schools(q, u.id)) {
-        await this.repo.enter(q, s.id)
-        schools.push({ name: s.name, ...(await this.repo.usedAs(q, u.id)) })
+        await enter(q, s.id)
+        schools.push({ name: s.name, ...(await this.logins.usedAs(q, u.id)) })
       }
       return { userId: u.id, login: u.login, schools }
     })
@@ -112,14 +148,15 @@ export class PlatformService {
     const password = temporaryPassword()
     const hash = await hashPassword(password)
     return this.db.tx({ schoolId: null, isPlatformOwner: ctx.isPlatformOwner }, async (q) => {
-      const u = await this.repo.login(q, { id: userId })
+      const u = await this.logins.find(q, { id: userId })
       const schools = u && !u.is_platform_owner ? await this.auth.schools(q, u.id) : []
       if (!u || !schools.length) throw new AppError(409, 'NOT_IN_USE', 'No school uses this login now, so it cannot be reset.')
       await this.auth.setPassword(q, u.id, hash, true)
       for (const s of schools) {
-        await this.repo.enter(q, s.id)
+        await enter(q, s.id)
         await audit(q, { ...ctx, schoolId: s.id }, 'password reset', 'login', u.id, null, { login: u.login })
       }
+      await this.requests.close(q, u.id, null)
       return { login: u.login, temporaryPassword: password }
     })
   }
@@ -133,6 +170,8 @@ export class PlatformService {
       const [head] = await this.staff.heads(q, null)
       if (!head) throw notFound('school')
       await this.auth.setPassword(q, head.user_id, hash, true)
+      await this.requests.close(q, head.user_id, null)
+      await enter(q, schoolId)
       await audit(q, inSchool, 'password reset', 'staff', head.id, null, { name: `${head.first_name} ${head.last_name}`.trim() })
       return { name: `${head.first_name} ${head.last_name}`.trim(), phone: head.phone, email: head.email, temporaryPassword: password }
     })
@@ -149,6 +188,22 @@ export class PlatformController {
   @Post() @PlatformOwner()
   add(@Who() ctx: Ctx, @Body(new Valid(School)) b: SchoolInput) {
     return this.service.addSchool(ctx, b)
+  }
+  @Get(':id') @PlatformOwner()
+  school(@Who() ctx: Ctx, @Param('id') schoolId: string) {
+    return this.service.school(ctx, schoolId)
+  }
+  @Post('leave') @HttpCode(204) @PlatformOwner()
+  async leave(@Who() ctx: Ctx) {
+    await this.service.leave(ctx)
+  }
+  @Post(':id/open') @HttpCode(204) @PlatformOwner()
+  async open(@Who() ctx: Ctx, @Param('id') schoolId: string) {
+    await this.service.open(ctx, schoolId)
+  }
+  @Put(':id') @HttpCode(204) @PlatformOwner()
+  async setOn(@Who() ctx: Ctx, @Param('id') schoolId: string, @Body(new Valid(Power)) b: z.infer<typeof Power>) {
+    await this.service.setOn(ctx, schoolId, b)
   }
   @Post(':id/reset-head') @PlatformOwner()
   resetHead(@Who() ctx: Ctx, @Param('id') schoolId: string) {

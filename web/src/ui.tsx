@@ -321,10 +321,37 @@ export function Confirm({ title, children, action, danger = true, onYes, onClose
       <div>{children}</div>
       <Problem error={s.error} />
       <footer>
-        <button onClick={onClose}>Keep</button>
+        <button onClick={onClose}>{danger ? 'Keep' : 'Cancel'}</button>
         <button className={danger ? 'main danger' : 'main'} disabled={s.busy} onClick={() => s.run(onYes)}>{action}</button>
       </footer>
     </Dialog>
+  )
+}
+
+/** For what cannot be undone: the button works only after the name is typed. */
+export function DeleteForGood({ name, what, children, onYes, onClose }: { name: string; what: string; children: ReactNode; onYes: () => Promise<unknown>; onClose: () => void }) {
+  const s = useSave()
+  const [typed, setTyped] = useState('')
+  return (
+    <Dialog title={`Delete ${name} for good?`} onClose={onClose}>
+      <div>{children}</div>
+      <Text label={`To confirm, type ${name}`} value={typed} onChange={setTyped} />
+      <Problem error={s.error} />
+      <footer>
+        <button onClick={onClose}>Keep</button>
+        <button className="main danger" disabled={s.busy || typed.trim() !== name} onClick={() => s.run(onYes)}>Delete {what}</button>
+      </footer>
+    </Dialog>
+  )
+}
+
+/** When a login is also used at another school: asks the platform owner to allow the reset. `path` is the student or the staff member. */
+export function AskOwner({ path, onClose }: { path: string; onClose: () => void }) {
+  const toast = useToast()
+  return (
+    <Confirm title="Ask the platform owner?" action="Send request" danger={false} onClose={onClose} onYes={async () => { await api('POST', `${path}/ask-reset`); toast('Request sent. You get an alert with the answer.'); onClose() }}>
+      This login is also used at another school, so no school can reset it alone. The platform owner gets your request. When it is allowed, come back here and reset the password.
+    </Confirm>
   )
 }
 

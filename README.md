@@ -42,7 +42,7 @@ Contact us and Book a live demo are for visitors. On the guide pages, people who
 ```sh
 cp .env.example .env      # fill in both passwords
 docker compose up -d --build
-docker compose run --rm create-owner you@example.com
+docker compose run --rm create-owner you@example.com   # run it again if you forget the password
 ```
 The app listens on `127.0.0.1:3000`. Login works only over HTTPS, so put a proxy such as Caddy in front.
 

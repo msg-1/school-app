@@ -112,7 +112,7 @@ const about = ({ x, own, pic }) => {
 <section class="purpose"><h2>${a.whyH}</h2><div>${a.why.map((p) => `<p>${p}</p>`).join('')}</div></section>
 <section id="areas">${head({ h: a.areasH, p: a.areasP })}${cards(a.areas, ['UserPlus', 'CalendarCheck', 'ReceiptIndianRupee', 'FilePenLine', 'Award', 'MessageSquare', 'CalendarRange', 'Bus', 'GraduationCap', 'ShieldCheck'])}</section>
 <section class="box"><h2>${a.yearH}</h2><ol class="year">${a.year.map(([h, p]) => `<li><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol></section>
-<section id="safe"><h2>${a.safeH}</h2>${cards(a.safe, ['School', 'Eye', 'Lock', 'ReceiptText', 'History', 'KeyRound'])}</section>
+<section id="safe"><h2>${a.safeH}</h2>${cards(a.safe, ['School', 'Eye', 'Lock', 'ReceiptText', 'History', 'LifeBuoy', 'KeyRound'])}</section>
 <section class="note">${tile('Info', 4)}<div><h2>${a.notH}</h2><ul class="dots">${a.not.map((p) => `<li>${p}</li>`).join('')}</ul></div></section>
 <section class="end"><h2>${a.endH}</h2><p class="lead">${a.endP}</p><p class="buttons"><a class="button" href="${own}guide.html">${icon('BookOpen')}${x.ui.guides}</a></p></section>`
 }
