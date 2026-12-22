@@ -57,13 +57,15 @@ aside :focus-visible { outline-color: #fff; }
 .menu-button { display: none; }
 .school-name { padding: 1.6rem 1.25rem 1.2rem; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
 nav { flex: 1; display: flex; flex-direction: column; }
-nav section { padding-bottom: .9rem; }
-nav h2 { padding: .3rem 1.25rem .2rem; font-size: .95rem; font-weight: 500; opacity: .8; }
-nav a, nav button { display: flex; justify-content: flex-start; align-items: center; gap: .7rem; min-height: 2.5rem; padding: .2rem 1.25rem; color: #fff; background: none; border: 0; border-radius: 0; text-decoration: none; font-weight: 400; text-align: left; }
+/* Each menu group is a box with its name on the top line. */
+nav { padding: .4rem .6rem 1rem; }
+nav section { margin-bottom: 1.3rem; padding: .3rem 0 .4rem; border: 1px solid rgb(255 255 255 / .45); border-radius: 4px; }
+nav h2 { width: fit-content; margin: -1.1rem 0 .1rem .6rem; padding-inline: .45rem; font-size: 1rem; font-weight: 700; background: var(--school); }
+nav a, nav button { display: flex; justify-content: flex-start; align-items: center; gap: .7rem; min-height: 2.5rem; padding: .2rem .9rem; color: #fff; background: none; border: 0; border-radius: 0; text-decoration: none; font-weight: 400; text-align: left; }
 nav a:hover, nav button:hover { background: rgb(255 255 255 / .13); }
 nav a.active { color: var(--school); background: var(--sheet); font-weight: 700; }
-.person { margin-top: auto; padding-block: 1rem; border-top: 1px solid rgb(255 255 255 / .3); }
-.person p { padding: 0 1.25rem .5rem; line-height: 1.35; }
+nav .person { margin: auto 0 0; padding-top: .8rem; }
+.person p { padding: 0 .9rem .5rem; line-height: 1.35; }
 
 main { padding: 2rem clamp(1rem, 3vw, 3rem) 4rem; }
 .shell > main { background: linear-gradient(var(--margin), var(--margin)) 3.6rem 0 / 1px 100% no-repeat, linear-gradient(var(--margin), var(--margin)) calc(3.6rem + 4px) 0 / 1px 100% no-repeat, var(--sheet); padding-left: 5rem; max-width: 78rem; box-shadow: 1px 0 0 var(--rule); }
@@ -99,7 +101,7 @@ s { color: var(--soft); }
 .steps small { display: block; }
 .steps .done { color: var(--soft); }
 
-.board > h2 { display: flex; align-items: center; gap: .2rem; border-bottom: 2px solid var(--school); }
+.board > h2 { display: flex; align-items: center; gap: .2rem; }
 .class { display: grid; grid-template-columns: 9rem 1fr; gap: .2rem 1rem; padding-block: .5rem; border-bottom: 1px solid var(--rule); }
 .class h3 { display: flex; align-items: center; }
 .class ul { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem 1.1rem; }
@@ -166,8 +168,9 @@ dialog h3 { margin-top: 1.4rem; }
 .qr { width: 14rem; margin: 1rem auto; }
 .qr svg { display: block; width: 100%; height: auto; }
 .link { padding: .6rem; overflow-wrap: anywhere; user-select: all; background: var(--desk); }
-.names { display: grid; gap: .5rem; justify-items: start; }
-.names span { display: flex; gap: .3rem; }
+.names { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; justify-items: start; }
+.names span { display: flex; gap: .3rem; max-width: 100%; }
+.names input { min-width: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: .6rem; }
 .child p { margin-bottom: .8rem; }
 .under { display: block; }
@@ -244,13 +247,22 @@ summary { padding: .6rem .2rem; cursor: pointer; }
 .alone.broad { width: min(48rem, 100% - 2rem); margin-block: 4vh; }
 .alone.broad form { margin-top: 1.4rem; }
 
+/* The same box around each part of a page and each group in a form. */
+main section:has(> h2):not(.review), .group { padding: .2rem 1.2rem 1.2rem; border: 1px solid #8391ab; border-radius: 4px; }
+main section:not(.review) > h2 { width: fit-content; max-width: 100%; margin: -1rem 0 .5rem -.6rem; padding-inline: .6rem; background: var(--sheet); }
+.group { margin-bottom: 1.6rem; padding-bottom: .2rem; }
+.group legend { margin-left: -.6rem; padding: 0 .6rem; }
+main section .facts, main section > .setting:nth-child(2) { border-top: 0; }
+main section .facts > div:last-child { border-bottom: 0; }
+
 @media (max-width: 52rem) {
   .shell { display: block; }
   aside { height: auto; max-height: 100dvh; z-index: 4; flex-direction: row; flex-wrap: wrap; align-items: center; }
   .menu-button { display: inline-flex; color: #fff; background: none; border: 0; }
   .menu-button:hover { background: rgb(255 255 255 / .13); }
   .school-name { flex: 1; padding: .7rem 1rem .7rem 0; font-size: 1.05rem; text-align: right; }
-  nav { display: none; order: 3; flex-basis: 100%; padding-bottom: .5rem; }
+  nav { display: none; order: 3; flex-basis: 100%; padding-top: 1rem; }
+  main section:has(> h2):not(.review), .group { padding-inline: .8rem; }
   aside.open nav { display: flex; }
   .shell > main { min-height: calc(100dvh - 3.6rem); padding: 1.4rem 1rem 4rem 2.9rem; background-position: 2rem 0, calc(2rem + 3px) 0, 0 0; }
   .serial { left: -2.8rem; width: 1.7rem; font-size: .9rem; }
