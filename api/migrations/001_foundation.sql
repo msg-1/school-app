@@ -137,7 +137,7 @@ create table batch_subjects (
   teacher_id uuid,
   primary key (batch_id, subject_id),
   foreign key (school_id, batch_id) references batches (school_id, id) on delete cascade,
-  foreign key (school_id, subject_id) references subjects (school_id, id) on delete cascade,
+  foreign key (school_id, subject_id) references subjects (school_id, id),
   foreign key (school_id, teacher_id) references staff (school_id, id)
 );
 

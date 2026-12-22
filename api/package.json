@@ -8,7 +8,7 @@
     "migrate": "node dist/migrate.js",
     "create-owner": "node dist/create-owner.js",
     "demo": "node dist/demo.js",
-    "test": "npm run build && node --test --test-concurrency=1 dist/test/"
+    "test": "npm run build && node --test --test-concurrency=1 --test-reporter=spec \"dist/test/*.test.js\""
   },
   "dependencies": {
     "@nestjs/common": "^12.7.4",

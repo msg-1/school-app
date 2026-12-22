@@ -1,0 +1,93 @@
+import { Injectable } from '@nestjs/common'
+import { audit } from '../audit/audit.service.js'
+import type { SchoolCtx } from '../common/context.js'
+import { Db, type Tx } from '../common/db.js'
+import { AppError } from '../common/errors.js'
+import { type Area, AREA_KEYS, AREAS, type Level, type Override, type Role, roleAccess, ROLES } from '../common/permissions.js'
+import { type SettingDef, type SettingKey, SETTINGS } from './registry.js'
+import { SettingsRepository } from './settings.repository.js'
+
+@Injectable()
+export class SettingsService {
+  constructor(private db: Db, private repo: SettingsRepository) {}
+
+  private def(key: string): SettingDef {
+    if (!Object.hasOwn(SETTINGS, key)) throw new AppError(404, 'NOT_FOUND', 'There is no such setting.')
+    return SETTINGS[key as SettingKey]
+  }
+
+  /** Every setting's value today, including ones the school never changed. */
+  async values(q: Tx): Promise<Record<SettingKey, any>> {
+    const saved = Object.fromEntries((await this.repo.current(q)).map((r) => [r.key, r.value]))
+    return Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, saved[k] ?? d.start])) as Record<SettingKey, any>
+  }
+
+  async look(q: Tx) {
+    const v = await this.values(q)
+    return { colour: v.colour as string, modules: v.modules as string[] }
+  }
+
+  list(ctx: SchoolCtx) {
+    return this.db.tx(ctx, async (q) => {
+      const values = await this.values(q)
+      const scheduled = await this.repo.scheduled(q)
+      return Object.entries(SETTINGS).map(([key, { group, label, help, input }]) => ({
+        key, group, label, help, input,
+        value: values[key as SettingKey],
+        scheduled: scheduled.filter((s) => s.key === key).map((s) => ({ value: s.value, from: s.effective_from })),
+      }))
+    })
+  }
+
+  history(ctx: SchoolCtx, key: string) {
+    this.def(key)
+    return this.db.tx(ctx, (q) => this.repo.history(q, key))
+  }
+
+  change(ctx: SchoolCtx, key: string, value: unknown, from: string | null) {
+    const checked = this.def(key).check.safeParse(value)
+    if (!checked.success) throw new AppError(400, 'INVALID_INPUT', 'Choose one of the listed options.')
+    return this.db.tx(ctx, async (q) => {
+      const before = (await this.values(q))[key as SettingKey]
+      const row = await this.repo.add(q, ctx, key, checked.data, from)
+      await audit(q, ctx, 'changed', 'setting', key, { value: before }, { value: checked.data, from: row!.effective_from })
+    })
+  }
+
+  /** Puts back what applied before the last change. The change itself stays in the history. */
+  undo(ctx: SchoolCtx, key: string) {
+    const def = this.def(key)
+    return this.db.tx(ctx, async (q) => {
+      const last = await this.repo.latest(q, key)
+      if (!last) throw new AppError(409, 'NOTHING_TO_UNDO', 'This setting has not been changed.')
+      const value = (await this.repo.before(q, key, last.id, last.effective_from))?.value ?? def.start
+      const row = await this.repo.add(q, ctx, key, value, last.effective_from)
+      await audit(q, ctx, 'undone', 'setting', key, { value: last.value }, { value, from: row!.effective_from })
+    })
+  }
+
+  permissions(ctx: SchoolCtx) {
+    return this.db.tx(ctx, async (q) => {
+      const o = (await this.repo.overrides(q)) as Override[]
+      return {
+        roles: ROLES,
+        areas: AREA_KEYS.map((area) => ({
+          area,
+          label: AREAS[area].label,
+          allowed: AREAS[area].allowed,
+          access: Object.fromEntries(ROLES.map((r) => [r, roleAccess(r, area, o)])),
+        })),
+      }
+    })
+  }
+
+  setPermission(ctx: SchoolCtx, role: Role, area: Area, access: Level) {
+    if (role === 'admin') throw new AppError(400, 'ADMIN_FIXED', 'The admin role always has full access, so nobody can lock the school out.')
+    if (!(AREAS[area].allowed as readonly Level[]).includes(access)) throw new AppError(400, 'INVALID_INPUT', 'This level is not available here.')
+    return this.db.tx(ctx, async (q) => {
+      const before = roleAccess(role, area, (await this.repo.overrides(q)) as Override[])
+      await this.repo.setPermission(q, ctx.schoolId, role, area, access)
+      await audit(q, ctx, 'changed', 'permission', `${role}/${area}`, { access: before }, { access })
+    })
+  }
+}
