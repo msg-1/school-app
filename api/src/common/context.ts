@@ -11,11 +11,16 @@ export type Ctx = {
   isPlatformOwner: boolean
   schoolId: string | null
   staffId: string | null
+  /** Set when this person has a child at the school. */
+  guardianId: string | null
+  /** Parts of the app this school uses. Null means all. */
+  modules: string[] | null
   roles: Role[]
   access: Access
 }
 /** The same, on a route that has already been checked for a school. */
 export type SchoolCtx = Ctx & { schoolId: string; staffId: string }
+export type ParentCtx = Ctx & { schoolId: string; guardianId: string }
 
 export type AppRequest = Request & { requestId: string; ctx?: Ctx }
 

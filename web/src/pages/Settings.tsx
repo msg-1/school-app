@@ -1,12 +1,12 @@
-import { Undo2 } from 'lucide-react'
+import { Plus, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
 import { api, day, type Level, moment, ROLE_NAMES } from '../api'
 import { Dialog, Page, Problem, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Option = { value: string | number; label: string }
-type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour'; options: Option[] }; value: any; scheduled: { value: any; from: string }[] }
+type Setting = { key: string; group: string; label: string; help: string; input: { kind: 'choice' | 'many' | 'colour' | 'names'; options: Option[] }; value: any; scheduled: { value: any; from: string }[] }
 
-const words = (s: Setting, value: any) => (Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
+const words = (s: Setting, value: any) => (s.input.kind === 'names' ? value.map((x: any) => x.label).join(', ') || 'None' : Array.isArray(value) ? s.input.options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || 'None' : (s.input.options.find((o) => o.value === value)?.label ?? String(value)))
 
 export function SettingsPage() {
   const { data, error, reload } = useLoad<Setting[]>('/settings')
@@ -40,6 +40,15 @@ function One({ s, reload }: { s: Setting; reload: () => Promise<void> }) {
         {kind === 'choice' && <select aria-labelledby={`s-${s.key}`} disabled={!can} value={value} onChange={(e) => setValue(options.find((o) => String(o.value) === e.target.value)!.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
         {kind === 'many' && <fieldset className="checks" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="checkbox" checked={value.includes(o.value)} onChange={(e) => setValue(options.map((x) => x.value).filter((x) => (x === o.value ? e.target.checked : value.includes(x))))} />{o.label}</label>)}</fieldset>}
         {kind === 'colour' && <fieldset className="colours" aria-labelledby={`s-${s.key}`} disabled={!can}>{options.map((o) => <label key={o.value}><input type="radio" name={s.key} checked={value === o.value} onChange={() => setValue(o.value)} /><i style={{ background: String(o.value) }} />{o.label}</label>)}</fieldset>}
+        {kind === 'names' && (
+          <fieldset className="names" aria-labelledby={`s-${s.key}`} disabled={!can}>
+            {value.map((x: { id: string; label: string }, i: number) => (
+              <span key={x.id}><input aria-label={`Field ${i + 1}`} maxLength={60} value={x.label} onChange={(e) => setValue(value.map((y: any) => (y.id === x.id ? { ...y, label: e.target.value } : y)))} />
+                <button className="icon" aria-label={`Remove ${x.label || `field ${i + 1}`}`} onClick={() => setValue(value.filter((y: any) => y.id !== x.id))}><X /></button></span>
+            ))}
+            <button className="add" onClick={() => setValue([...value, { id: `own_${crypto.getRandomValues(new Uint32Array(2)).reduce((t, n) => t + n.toString(36), '').slice(0, 10).padEnd(6, '0')}`, label: '' }])}><Plus />Add field</button>
+          </fieldset>
+        )}
         {s.scheduled.map((x) => <p key={x.from} className="hint">From {day(x.from)}: {words(s, x.value)}</p>)}
         <Problem error={save.error} />
         {changed && (

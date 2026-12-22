@@ -29,7 +29,7 @@ export async function start() {
   await addOwner(ownerUrl, 'owner@test.test')
   const owner = await login(base, 'owner@test.test', DEMO_PASSWORD)
   const school = async (label: string) => {
-    const r = await ok(owner('POST', '/platform/schools', { name: `School ${label}`, pack: 'small', firstName: 'Admin', lastName: label, email: `admin.${label}@test.test` }))
+    const r = await ok(owner('POST', '/platform/schools', { name: `School ${label}`, pack: 'large', firstName: 'Admin', lastName: label, email: `admin.${label}@test.test` }))
     const admin = await firstLogin(base, `admin.${label}@test.test`, r.temporaryPassword)
     await ok(admin('POST', '/structure/templates', { keys: ['primary'] }))
     const structure = await ok(admin('GET', '/structure'))
@@ -63,4 +63,17 @@ export async function person(w: World, admin: Client, roles: string[]) {
   const email = `person${++n}@test.test`
   const r = await ok(admin('POST', '/staff', { firstName: `Person${n}`, email, roles }))
   return { id: r.id as string, email, as: await firstLogin(w.base, email, r.temporaryPassword) }
+}
+
+/** A section with a class teacher, its students, and one parent who has logged in. */
+export async function classroom(w: World, school: World['a'], name: string, students: string[]) {
+  const teacher = await person(w, school.admin, ['teacher'])
+  const batch = await ok(school.admin('POST', '/batches', { name, standardId: school.classes[0].id, yearId: school.year.id, classTeacherId: teacher.id }))
+  const phone = `9${String(++n).padStart(3, '0')}${Math.random().toString().slice(2, 8)}`
+  const made = await ok(school.admin('POST', '/students/bulk', {
+    batchId: batch.id, joinedOn: school.year.starts_on, rows: students.map((firstName, i) => ({ firstName, admissionNo: `${name}-${i + 1}`, phone: i ? '' : phone })),
+  }))
+  const parent = await firstLogin(w.base, phone, made.passwords[0].password)
+  const list = (await ok(school.admin('GET', `/students?batch=${batch.id}`))).rows as { id: string; name: string }[]
+  return { teacher, batchId: batch.id as string, phone, parent, ids: students.map((s) => list.find((x) => x.name === s)!.id) }
 }

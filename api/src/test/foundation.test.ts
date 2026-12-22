@@ -23,7 +23,7 @@ describe('schools are kept apart', () => {
   })
   test('the app login cannot see rows without naming a school, and only sees that school', async () => {
     const { rows: tables } = await w.db.query(`select table_name as t from information_schema.columns where column_name = 'school_id' and table_schema = 'public'`)
-    assert.ok(tables.length >= 12)
+    assert.ok(tables.length >= 27)
     for (const { t } of tables) {
       await w.appDb.query(`select set_config('app.school_id', '', false)`)
       assert.equal((await w.appDb.query(`select 1 from ${t}`)).rowCount, 0, `${t} is readable with no school`)
@@ -60,6 +60,7 @@ describe('roles', () => {
   const all = ['admin', 'teacher', 'accountant', 'transport_manager', 'driver', 'attendant']
   const admin = ['admin']
   const sections = ['admin', 'teacher', 'accountant']
+  const teaching = ['admin', 'teacher']
   const ROUTES: Record<string, string[] | 'open'> = {
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'GET /auth/me': 'open',
     'GET /platform/schools': [], 'POST /platform/schools': [],
@@ -73,6 +74,19 @@ describe('roles', () => {
     'GET /staff': admin, 'POST /staff': admin, 'PUT /staff/:id': admin, 'POST /staff/:id/reset-password': admin,
     'GET /holidays': all, 'POST /holidays': admin, 'PUT /holidays/:id': admin, 'DELETE /holidays/:id': admin,
     'GET /audit': admin,
+    'GET /students': sections, 'GET /students/form': sections, 'GET /students/export': sections, 'GET /students/:id': sections,
+    'GET /students/electives/:batchId': sections, 'PUT /students/electives/:batchId': sections, 'POST /students': sections, 'POST /students/bulk': sections,
+    'POST /students/past': admin, 'PUT /students/:id': admin, 'POST /students/:id/section': admin, 'POST /students/:id/exit': admin, 'POST /students/:id/return': admin,
+    'POST /students/:id/reset-password': admin, 'POST /students/:id/link': admin, 'POST /students/:id/review': admin,
+    'GET /update-link/:token': 'open', 'POST /update-link/:token': 'open',
+    'GET /attendance/sections': teaching, 'GET /attendance/summary': teaching, 'GET /attendance/:batchId': teaching,
+    'GET /attendance/:batchId/roll-call': teaching, 'PUT /attendance/:batchId/roll-call': teaching,
+    'GET /staff-attendance': ['admin', 'accountant'], 'PUT /staff-attendance': admin,
+    'GET /timetable': teaching, 'PUT /timetable/periods': admin, 'PUT /timetable/days': admin,
+    'GET /diary': teaching, 'GET /diary/thread': teaching, 'POST /diary': teaching,
+    'GET /notifications': 'open', 'POST /notifications/read': 'open',
+    'GET /my/holidays': [], 'GET /my/:child/attendance': [], 'POST /my/:child/leave': [], 'POST /my/:child/leave/:leaveId/cancel': [],
+    'GET /my/:child/timetable': [], 'GET /my/:child/diary': [], 'POST /my/:child/diary': [], 'GET /my/:child/details': [], 'POST /my/:child/details': [],
   }
   const registered = CONTROLLERS.flatMap((c) =>
     Object.getOwnPropertyNames(c.prototype).filter((m) => m !== 'constructor').flatMap((m) => {
@@ -101,7 +115,7 @@ describe('roles', () => {
   test('nothing works without logging in', async () => {
     const nobody = await client(w.base)
     for (const [route, allowed] of Object.entries(ROUTES)) {
-      if (route === 'POST /auth/login') continue
+      if (route === 'POST /auth/login' || route.includes('/update-link')) continue
       const [method, path] = route.split(' ') as [string, string]
       assert.equal((await nobody(method, path.replace(/:\w+/g, NOWHERE), method === 'GET' ? undefined : {})).status, 401, `${route} ${allowed}`)
     }
