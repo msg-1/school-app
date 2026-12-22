@@ -8,7 +8,7 @@ import { MenuContext, Page, PageIcon, useLoad, useMe } from '../ui'
 import { topicsFor } from './Guide'
 
 type Step = { done: boolean; to: string; label: string; why: string }
-const KEY = 'quick-guide-closed'
+const KEY = 'quick-guide-closed' // The box on the dashboard, not the guided steps in `Tour.tsx`.
 // Storage can be switched off in a browser. The guide then simply stays open.
 const isClosed = (me: Me) => { try { return localStorage.getItem(KEY) === me.staffId } catch { return false } }
 const keep = (value: string | null) => { try { if (value) localStorage.setItem(KEY, value); else localStorage.removeItem(KEY) } catch { /* see above */ } }
@@ -51,7 +51,7 @@ export function Home() {
 
   return (
     <Page title={`Hello, ${me.name.split(' ')[0]}`} note={new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-      action={closed && <button onClick={() => close(false)}>Show quick guide</button>}>
+      action={closed && <button onClick={() => close(false)}>{setup ? 'Show setup steps' : 'Show where to start'}</button>}>
       <ul className="stats">
         {batches.data && stat('/sections', running.length, running.length === 1 ? 'section' : 'sections', me.access.batches === 'own' ? 'You teach here' : 'This year')}
         {batches.data && me.access.students !== 'none' && stat('/students', students, students === 1 ? 'student' : 'students', 'In these sections')}
@@ -86,8 +86,8 @@ function QuickGuide({ steps, onClose }: { steps?: Step[]; onClose: () => void })
   const next = steps?.find((s) => !s.done)
   const done = steps?.filter((s) => s.done).length ?? 0
   return (
-    <section className="quick"><h2>Quick guide</h2>
-      <button className="icon" aria-label="Close quick guide" onClick={onClose}><X /></button>
+    <section className="quick"><h2>{steps ? 'Set up your school' : 'Where to start'}</h2>
+      <button className="icon" aria-label="Close this box" onClick={onClose}><X /></button>
       {steps ? <>
         <p><progress max={steps.length} value={done} aria-label="Setup" /> {done} of {steps.length} done</p>
         {next ? <div className="next"><p><small>What next</small><b>{next.label}</b>{next.why}</p><Link className="button main" to={next.to}>Do this now</Link></div> : <p>Your school is set up. The user guide shows how to do each task.</p>}

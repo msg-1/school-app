@@ -167,7 +167,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Every form has Cancel.
 - A form for part of a record opens as one more column on the right. A phone shows one part at a time.
 - A page with unsaved changes asks before it is left.
-- The dashboard shows a quick guide that can be closed, then quick actions for every page the person can use.
+- A quick guide (`web/src/Tour.tsx`) dims the page and explains one part at a time: the menu and each of its groups, the dashboard, alerts, the user guide and the account. It is made from the person’s own menu, opens by itself once, and the yellow button on top opens it again
+- The dashboard shows a box with what to set up next, or where to start, that can be closed, then quick actions for every page the person can use.
 - Attendance marks use a colour and a letter together, so they also read in print and without colour.
 
 ### Attendance

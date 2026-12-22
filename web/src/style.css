@@ -70,6 +70,7 @@ form h3 { margin: .4rem 0 .6rem; }
 .top > .mini-button { margin-left: -.6rem; padding: 0 .6rem; color: var(--soft); }
 .school-name { flex: 1; min-width: 0; font-size: var(--t-xl); font-weight: var(--bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top .help { border: 1px solid var(--rule); }
+.top > .tour-button, .top > .tour-button:hover { background: #fdebb3; border: 1px solid #ecd289; }
 .help > :last-child, .me > :last-child { width: .95em; }
 .bell b { min-width: 1.5rem; padding: 0 .35rem; text-align: center; font-size: var(--t-s); line-height: 1.5rem; color: #fff; background: var(--school); border-radius: 1rem; }
 .me span { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -482,6 +483,15 @@ main .side { margin: 0; }
 .side { position: fixed; z-index: 3; top: var(--top); right: 0; bottom: 0; width: min(26rem, 100vw); overflow-y: auto; padding: 1.2rem 1.4rem 2rem; background: var(--sheet); border-left: 1px solid var(--rule); box-shadow: -6px 0 24px rgb(40 55 85 / .08); }
 .side > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 @media (min-width: 82rem) { .side { box-shadow: none; } .shell > main:has(.side) { padding-right: 28rem; } }
+/* The quick guide. The shadow of the bright part dims everything else. */
+dialog.tour { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 0; overflow: hidden; background: none; box-shadow: none; }
+.tour::backdrop { background: none; }
+.spot { position: fixed; border-radius: var(--r); box-shadow: 0 0 0 200vmax rgb(32 40 54 / .58); }
+.tour-card { position: fixed; width: min(23rem, calc(100vw - 1rem)); padding: 1.1rem 1.3rem; background: var(--sheet); border-radius: var(--r); box-shadow: 0 10px 30px rgb(20 28 45 / .25); }
+.tour-card h2 { margin: .1rem 0 .3rem; }
+.tour-card p + p { margin-top: .4rem; line-height: 1.35; }
+.tour-card footer { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+.tour-card .quiet { margin: 0 auto 0 0; }
 dialog.wide { width: min(58rem, calc(100vw - 1.5rem)); }
 .pick button { display: block; width: 100%; padding: .5rem .6rem; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; text-align: left; }
 .pick small { display: block; }
@@ -669,7 +679,8 @@ main section .facts > div:last-child { border-bottom: 0; }
   .top > .mini-button { display: none; }
   .top a, .top > button { padding: 0 .55rem; }
   .top > .help > span, .top > .help > :last-child, .top > .me > span, .top > .me > :last-child { display: none; }
-  .top > .help { margin-right: .2rem; }
+  .top > .help, .tour-button > span { display: none; }
+  .top > .tour-button { margin-right: .2rem; }
   .school-name { font-size: var(--t-m); }
   .bell { gap: .2rem; }
   aside { display: none; position: fixed; inset: var(--top) 0 0; z-index: 4; height: auto; }
@@ -746,6 +757,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .payments summary::after { grid-area: 1 / 3; }
   .payments summary > :is(:nth-child(2), :nth-child(4)) { display: none; }
 }
+@media (prefers-reduced-motion: no-preference) { .spot { transition: left .25s, top .25s, width .25s, height .25s; } }
 @media (prefers-reduced-motion: no-preference) { .toast p { animation: rise .18s ease-out; } @keyframes rise { from { transform: translateY(.6rem); opacity: 0; } } }
 @media print {
   @page { margin: 15mm; }
