@@ -46,6 +46,7 @@ describe('the sums of a live bus', () => {
     s[0]!.reached = s[1]!.reached = true
     assert.deepEqual([near(1), near(2), near(3)].map((p) => arrivedAt(p, s, 150)), [-1, 2, 3])
     assert.equal(arrivedAt(near(2), [{ lat: null, lng: null, reached: false }], 150), -1)
+    assert.deepEqual([100, 200].map((radius) => arrivedAt({ lat: at(0).lat + 0.0014, lng: 78.4 }, [{ lat: at(0).lat, lng: 78.4, radius, reached: false }], 150)), [-1, 0], 'a stop with its own radius')
   })
   test('arrival times: the usual gap from the last stop reached', () => {
     const min = 60_000
@@ -130,8 +131,7 @@ describe('bus fees', () => {
     await ok(admin('POST', `/promotion/${c.batchId}`, { moves: [{ studentId: hen, toBatchId: up.id }], carryDues: true }))
     const f = await fees(hen)
     assert.deepEqual([f.length, f[0][0], f[1][0], f.at(-1)[0]], [12, `Bus, April ${y + 1}`, `Bus, June ${y + 1}`, `Bus, April ${y + 2}`])
-    const r = await ok(admin('GET', `/transport/routes/${b.routeId}`))
-    assert.deepEqual(r.list[0].riders.map((x: any) => x.name), ['Hen'])
+    assert.deepEqual((await ok(admin('GET', '/transport/riders'))).filter((x: any) => x.route_id === b.routeId).map((x: any) => x.name), ['Hen'])
   })
 })
 
@@ -181,10 +181,46 @@ describe('routes and days', () => {
     assert.deepEqual(await days(), [[today, 'evening'], [shift(today, 1), 'evening']])
   })
 
+  test('a route that runs one way only', async () => {
+    const b = await bus('O1')
+    const c = await classroom(w, w.a, 'O1', ['Ray'])
+    const save = (runs: string) => admin('PUT', `/transport/routes/${b.routeId}`, { name: 'Route O1', vehicleId: b.vehicleId, runs })
+    await ok(ride(c.ids[0]!, b.stops[0]!, today))
+    assert.deepEqual(await code(save('morning')), [409, 'IN_USE'])
+    await ok(ride(c.ids[0]!, b.stops[0]!, today, 'pickup'))
+    await ok(admin('PUT', `/transport/routes/${b.routeId}/day`, { date: shift(today, 1), delayMinutes: 5 }))
+    await ok(save('morning'))
+    assert.deepEqual((await ok(b.driver.as('GET', '/trips')))[0].ways.map((x: any) => x.direction), ['morning'])
+    assert.deepEqual(await code(b.driver.as('POST', '/trips', { routeId: b.routeId, direction: 'evening' })), [404, 'NOT_FOUND'])
+    const refused = await ride(c.ids[0]!, b.stops[0]!, today)
+    assert.deepEqual([refused.status, refused.body.fields], [400, { stopId: 'Route O1 does not run in the evening.' }])
+    // Home on another route is fine.
+    const home = await bus('O2')
+    await ok(admin('PUT', `/transport/students/${c.ids[0]}`, { stopId: b.stops[0], dropStopId: home.stops[0], from: today, mode: 'both' }))
+    assert.equal((await ok(c.parent('GET', `/my/${c.ids[0]}/bus`))).bus.ways.length, 2)
+    // The evening change went with the evening, and a whole-day change is now for the morning alone.
+    const days = async () => (await ok(admin('GET', `/transport/routes/${b.routeId}`))).days.map((d: any) => d.direction)
+    assert.deepEqual(await days(), ['morning'])
+    await ok(admin('PUT', `/transport/routes/${b.routeId}/day`, { date: shift(today, 1), isCancelled: true }))
+    assert.deepEqual(await days(), ['morning'])
+    assert.equal((await admin('PUT', `/transport/routes/${b.routeId}/day`, { date: today, trip: 'evening', isCancelled: true })).status, 400)
+  })
+  test('the place of a stop can be typed, kept and forgotten', async () => {
+    const b = await bus('P1', [['Lake', 1000, 600]])
+    const save = (more: object) => admin('PUT', `/transport/stops/${b.stops[0]}`, { name: 'Lake', monthlyPaise: 100000, oneWayPaise: 60000, ...more })
+    const show = async () => { const r = await ok(admin('GET', `/transport/routes/${b.routeId}`)); return [r.list[0].lat, r.list[0].lng, r.list[0].radius_m, r.places, r.radius] }
+    await ok(save({ place: '17.44, 78.35', radiusM: 80 }))
+    assert.deepEqual(await show(), [17.44, 78.35, 80, 1, 150])
+    await ok(save({}))
+    assert.deepEqual(await show(), [17.44, 78.35, null, 1, 150])
+    for (const place of ['17.44', '99, 78', 'near the lake']) assert.ok((await save({ place })).body.fields.place)
+    await ok(save({ place: '' }))
+    assert.deepEqual((await show()).slice(0, 2), [null, null])
+  })
   test('changing the stops clears the usual times, not the places', async () => {
     const b = await bus('R1')
     await w.db.query(`update stops set lat = 17, lng = 78, morning_at = '07:10' where route_id = $1`, [b.routeId])
-    const show = async () => (await ok(admin('GET', `/transport/routes/${b.routeId}`))).list.map((s: any) => [s.name, s.morning_at, s.has_place])
+    const show = async () => (await ok(admin('GET', `/transport/routes/${b.routeId}`))).list.map((s: any) => [s.name, s.morning_at, s.lat !== null])
     await ok(admin('PUT', `/transport/routes/${b.routeId}/order`, { ids: [b.stops[2], b.stops[0], b.stops[1]] }))
     assert.deepEqual(await show(), [['Park', null, true], ['Lake', null, true], ['Mill', null, true]])
     assert.deepEqual(await code(admin('PUT', `/transport/routes/${b.routeId}/order`, { ids: [b.stops[2]] })), [409, 'LIST_CHANGED'])

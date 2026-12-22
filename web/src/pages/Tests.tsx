@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { addDays, api, day, today } from '../api'
-import { Confirm, Dialog, Form, Page, Problem, Select, Side, Split, Tabs, Text, useLoad, useSave, useToast } from '../ui'
+import { Alone, Confirm, Dialog, Form, Page, Problem, Select, Side, Split, Tabs, Text, useLoad, useSave, useToast } from '../ui'
 import type { Question } from './Syllabus'
 
 const LETTERS = 'ABCDEF'
@@ -44,7 +44,7 @@ function NewTest() {
   const marks = all.filter((x) => v.questionIds.includes(x.id)).reduce((n, x) => n + x.marks, 0)
   const pick = (ids: string[], on: boolean) => set({ ...v, questionIds: all.map((x) => x.id).filter((x) => (ids.includes(x) ? on : v.questionIds.includes(x))) })
   return (
-    <Page title="New test">
+    <Alone title="New test" onClose={() => go('/tests')}>
       <Problem error={error} />
       <div className="narrow wide">
         <Form busy={s.busy} error={s.error} disabled={!subjectId} save={v.questionIds.length ? `Give test: ${v.questionIds.length} ${v.questionIds.length === 1 ? 'question' : 'questions'}, ${marks} marks` : 'Give test'} onSubmit={() => s.run(async () => {
@@ -74,7 +74,7 @@ function NewTest() {
           </>}
         </Form>
       </div>
-    </Page>
+    </Alone>
   )
 }
 

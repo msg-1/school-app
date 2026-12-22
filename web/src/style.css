@@ -281,6 +281,27 @@ dialog h3 { margin-top: 1.4rem; }
 .people a.on { background: var(--school); color: #fff; }
 .people a.on small { color: inherit; }
 @media (min-width: 52.01rem) { .people { position: sticky; top: calc(var(--bars) + 1rem); max-height: calc(100dvh - var(--bars) - 2rem); overflow-y: auto; align-self: start; padding-right: .3rem; } }
+.people > .row { display: flex; align-items: center; border-bottom: 1px solid var(--rule); }
+.people > .row > a { flex: 1; min-width: 0; border: 0; }
+.people > .row > a:not(.on) b { color: var(--school); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.people > .row > span { display: flex; align-items: center; }
+.people > .row .icon { width: 2.2rem; }
+.people > .row:has(> .on) { background: var(--school); color: #fff; }
+.people > .row:has(> .on) .icon { color: #fff; }
+.people > .row:has(> .on) .icon:hover { background: rgb(255 255 255 / .18); }
+.ways-icon { display: flex; padding-inline: .3rem; }
+.diary.wide { grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr); }
+main .entry { margin: 1rem 0 1.4rem; }
+.entry .pair { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); column-gap: .7rem; }
+.entry .field { margin-bottom: .7rem; }
+.entry > .tabs { margin-bottom: .8rem; }
+.entry summary { padding-block: .4rem; color: var(--school); font-weight: 500; cursor: pointer; }
+.entry form > footer { margin-top: .5rem; }
+.pane > .entry .pair { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+/* Keeps a box that is jumped to clear of the bars on top. */
+.entry input { scroll-margin-top: calc(var(--bars) + 4rem); }
+.chosen-one { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; margin-bottom: .6rem; }
+.spread { display: flex !important; flex-wrap: wrap; gap: 0 1.2rem; }
 .people h2 { font-size: 1.1rem; }
 .people h2 ~ h2 { margin-top: 1.4rem; }
 .people .last { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -325,7 +346,7 @@ dialog h3 { margin-top: 1.4rem; }
 main .side { margin: 0; }
 .side { position: fixed; z-index: 3; top: var(--top); right: 0; bottom: 0; width: min(26rem, 100vw); overflow-y: auto; padding: 1.2rem 1.4rem 2rem; background: var(--sheet); border-left: 4px solid var(--school); box-shadow: -6px 0 24px rgb(20 30 55 / .18); }
 .side > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
-@media (min-width: 82rem) { .side { box-shadow: none; } .shell > main:has(.side) { padding-right: 28rem; } main:has(.side) .stops > li { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 82rem) { .side { box-shadow: none; } .shell > main:has(.side) { padding-right: 28rem; } }
 dialog.wide { width: min(58rem, calc(100vw - 1.5rem)); }
 .pick button { display: block; width: 100%; padding: .5rem .6rem; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; text-align: left; }
 .pick small { display: block; }
@@ -486,9 +507,7 @@ dialog .card { border: 0; padding: 0; margin: 0; }
 :is(.stops, .run) > li:last-child::before, .track li:last-child::before { bottom: auto; height: 1.4rem; }
 :is(.stops, .run) small { display: block; }
 .stops > li > p { display: flex; }
-.stops ul, .run ul { grid-column: 1 / -1; }
-.stops ul { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
-.stops ul small { display: inline; }
+.run ul { grid-column: 1 / -1; }
 .run { max-width: 48rem; }
 .run .done::after, .track .done::after { background: var(--school); }
 .run .done::before, .track .done::before { background: var(--school); }
@@ -567,7 +586,7 @@ main section .facts > div:last-child { border-bottom: 0; }
   .wide-money :is(th, td):nth-child(4), .wide-money :is(th, td):nth-child(5) { display: none; }
   .staff-day input { grid-column: 1 / -1; }
   .sheet tr > :first-child { min-width: 7rem; max-width: 8.5rem; }
-  .diary, .manual { grid-template-columns: minmax(0, 1fr); }
+  .diary, .diary.wide, .manual { grid-template-columns: minmax(0, 1fr); }
   .manual > nav { position: static; order: 0; max-height: 15rem; border-bottom: 1px solid var(--rule); }
   .manual article { padding-inline: .8rem; scroll-margin-top: calc(var(--top) + .8rem); }
   main:has(.diary.chosen) > .page-head { display: none; }

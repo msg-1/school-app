@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, day } from '../api'
-import { Form, Page, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Alone, Form, Page, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
 import { Student } from './Student'
 import { Pager, useSettled } from './Students'
 
@@ -28,17 +28,18 @@ export function Alumni() {
 }
 
 function Add({ onDone }: { onDone: () => void }) {
+  const go = useNavigate()
   const [v, set] = useState<Record<string, string>>({})
   const s = useSave()
   const toast = useToast()
   const box = (k: string, label: string, more = {}) => <Text label={label} value={v[k] ?? ''} error={s.fields[k]} onChange={(x) => set({ ...v, [k]: x })} {...more} />
   return (
-    <Page title="Add past student">
+    <Alone title="Add past student" onClose={() => go('/alumni')}>
       <Form busy={s.busy} error={s.error} save="Add past student" onSubmit={() => s.run(async () => { await api('POST', '/students/past', v); toast('Past student added'); onDone() })}>
         <p className="hint">For students who left before your school used this app.</p>
         <div className="pair">{box('firstName', 'First name')}{box('lastName', 'Last name')}{box('admissionNo', 'Admission number')}{box('phone', 'Phone', { type: 'tel' })}
           {box('joinedOn', 'Joined on', { type: 'date' })}{box('exitedOn', 'Left on', { type: 'date' })}{box('tcNo', 'TC number')}{box('exitReason', 'Reason')}</div>
       </Form>
-    </Page>
+    </Alone>
   )
 }

@@ -39,7 +39,7 @@ export class TripsRepository {
        from routes r cross join (values ('morning'), ('evening')) w (direction) left join route_days d on d.route_id = r.id and d.date = ${TODAY} and d.direction = w.direction left join vehicles v on v.id = coalesce(d.vehicle_id, r.vehicle_id)
        cross join lateral (select coalesce(d.driver_id, v.driver_id) as driver_id, coalesce(d.attendant_id, v.attendant_id) as attendant_id) c
        left join staff p on p.id = c.driver_id left join users u on u.id = p.user_id left join staff a on a.id = c.attendant_id
-       where $1::uuid is null or r.id = $1 order by r.name, w.direction desc`,
+       where ($1::uuid is null or r.id = $1) and r.runs in ('both', w.direction) order by r.name, w.direction desc`,
       [routeId],
     )
   }
@@ -60,7 +60,7 @@ export class TripsRepository {
   /** Stops in the order of this trip: the evening runs backwards. */
   stops(q: Tx, routeId: string, direction: Direction, tripId: string | null) {
     return q.rows(
-      `select s.id, s.name, s.lat, s.lng, s.${direction}_at as usual, x.reached_at, x.how from stops s left join trip_stops x on x.stop_id = s.id and x.trip_id = $2
+      `select s.id, s.name, s.lat, s.lng, s.radius_m as radius, s.${direction}_at as usual, x.reached_at, x.how from stops s left join trip_stops x on x.stop_id = s.id and x.trip_id = $2
        where s.route_id = $1 and (not s.is_removed or x.trip_id is not null) order by s.position ${direction === 'morning' ? 'asc' : 'desc'}`,
       [routeId, tripId],
     )
@@ -182,7 +182,7 @@ export class TripsService {
       const t = await this.trip(q, ctx, id, true)
       if (p.accuracy > TOO_VAGUE) return { reached: [] }
       const stops = await this.repo.stops(q, t.route_id, t.direction, id)
-      const i = arrivedAt(p, stops.map((s) => ({ lat: s.lat, lng: s.lng, reached: !!s.reached_at })), (await this.settings.values(q)).stopRadius)
+      const i = arrivedAt(p, stops.map((s) => ({ lat: s.lat, lng: s.lng, radius: s.radius, reached: !!s.reached_at })), (await this.settings.values(q)).stopRadius)
       if (i < 0) return { reached: [] }
       // A stop just before that was not noticed has been passed.
       const skipped = i > 0 && !stops[i - 1]!.reached_at ? [stops[i - 1]!] : []

@@ -114,7 +114,10 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Vehicle: capacity, driver, attendant, and when insurance, fitness and pollution papers end (New)
 - Student: both ways, pickup only or drop only, from a start date. The drop stop can differ from the pickup stop, even on another route
 - One-day changes for the morning, the evening or both: substitute bus or crew, delay, cancellation and a reason
-- GPS ready mark once the place of every stop is known
+- GPS ready mark once the place of every stop is known. The driver’s phone is the GPS, so a bus needs no device
+- A route is a round trip or runs one way only, shown by two arrows or one
+- Stop: name, monthly and one-way fee, pickup and drop time, latitude and longitude, and a radius that overrides the school’s setting
+- Each tab adds and changes its records in a box above the list, with a pencil and a bin beside each row
 - Driver screen: choose morning or evening, start trip, call school
 - First run saves each stop’s GPS and time; later runs mark stops automatically (G)
 - On-leave badge, missed student, call parent, end trip (G)
@@ -153,6 +156,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Choices in a list, such as subject teachers and electives, are kept only when Save is pressed.
 - The diary is a chat that opens in place of the section or student.
 - Every page with records has the same three parts: the menu, the list with search and filters, and the chosen record. Only marks, receipts, report cards and moving to the next year open as a full page, since they need the width or are printed.
+- Nothing opens by itself. A student’s fees or details show only after the student is chosen.
+- Every form has Cancel.
 - A form for part of a record opens as one more column on the right. A phone shows one part at a time.
 - A page with unsaved changes asks before it is left.
 - The dashboard shows a quick guide that can be closed, then quick actions for every page the person can use.
@@ -178,6 +183,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Adding, moving or deleting a stop clears that route’s timings but keeps saved GPS points.
 - Evening order is the morning order reversed.
 - An override ends by itself after its date.
+- A route cannot drop a way that students still use.
 - A student with two stops pays the dearer of the two monthly fees.
 - Papers that end within 30 days, or have ended, are marked on the vehicle.
 - Tracking works while the driver keeps the page open and the phone unlocked.

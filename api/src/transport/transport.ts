@@ -11,6 +11,7 @@ import { rupees } from '../common/money.js'
 import { date, id, optionalText, text, Valid } from '../common/validate.js'
 import { notify } from '../diary/notifications.js'
 import { FeesService } from '../fees/fees.service.js'
+import { SettingsService } from '../settings/settings.service.js'
 import { StudentsRepository } from '../students/students.repository.js'
 
 const someone = id.nullish().transform((v) => v ?? null)
@@ -20,9 +21,18 @@ const until = z.union([z.literal(''), date]).nullish().transform((v) => v || nul
 const WAYS = ['morning', 'evening'] as const
 const trip = z.enum(['both', ...WAYS]).default('both')
 const waysOf = (t: z.infer<typeof trip>) => (t === 'both' ? [...WAYS] : [t])
+/** Two numbers as Google Maps copies them. Empty forgets the place. Left out keeps what is saved. */
+const place = z.string().trim().transform((v, c) => {
+  if (!v) return null
+  const [lat, lng] = /^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(v)?.slice(1).map(Number) ?? []
+  if (lat !== undefined && lng !== undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng }
+  c.addIssue({ code: 'custom', message: 'Enter two numbers with a comma between them, such as 17.4401, 78.3489.' })
+  return z.NEVER
+}).optional()
+const radius = z.int('Enter the metres.').min(30, 'Enter 30 or more.').max(1000, 'Enter 1000 or less.').nullish().transform((v) => v ?? null)
 const Vehicle = z.object({ name: text('a name for the bus', 40), plate: optionalText(20), capacity: z.int('Enter how many seats it has.').min(1, 'Enter how many seats it has.').max(200, 'Enter 200 or less.'), driverId: someone, attendantId: someone, insuranceUntil: until, fitnessUntil: until, pollutionUntil: until })
-const Route = z.object({ name: text('a name for the route', 60), vehicleId: someone, morningAt: time, eveningAt: time })
-const Stop = z.object({ name: text('a name for the stop', 80), monthlyPaise: fee, oneWayPaise: fee, morningAt: time, eveningAt: time, forgetPlace: z.boolean().default(false) })
+const Route = z.object({ name: text('a name for the route', 60), vehicleId: someone, runs: trip, morningAt: time, eveningAt: time })
+const Stop = z.object({ name: text('a name for the stop', 80), monthlyPaise: fee, oneWayPaise: fee, morningAt: time, eveningAt: time, place, radiusM: radius })
 const Order = z.object({ ids: z.array(id).max(100) })
 const Ride = z.object({ stopId: someone, dropStopId: someone, mode: z.enum(['both', 'pickup', 'drop']).default('both'), from: date })
 const Day = z.object({ date, trip, vehicleId: someone, driverId: someone, attendantId: someone, delayMinutes: z.int('Enter the minutes.').min(0, 'Enter 0 or more.').max(600, 'Enter 600 or less.').default(0), isCancelled: z.boolean().default(false), note: optionalText(150) })
@@ -33,6 +43,7 @@ type RouteInput = z.infer<typeof Route>
 type StopInput = z.infer<typeof Stop>
 type DayInput = z.infer<typeof Day>
 
+const placed = (s: StopInput) => ({ radius: s.radiusM, ...(s.place !== undefined && { place: s.place ? `${s.place.lat}, ${s.place.lng}` : 'forgotten' }) })
 const only = (t: string) => (t === 'both' ? '' : `, ${t} bus`)
 const NAME = (t: string) => `trim(${t}.first_name || ' ' || ${t}.last_name)`
 /** Riding on the day $n. */
@@ -56,7 +67,7 @@ export class TransportRepository {
     return q.rows('update vehicles set name = $2, plate = $3, capacity = $4, driver_id = $5, attendant_id = $6, insurance_until = $7, fitness_until = $8, pollution_until = $9 where id = $1', [id, v.name, v.plate, v.capacity, v.driverId, v.attendantId, v.insuranceUntil, v.fitnessUntil, v.pollutionUntil])
   }
   crew(q: Tx) {
-    return q.rows(`select s.id, ${NAME('s')} as name, array_agg(r.role::text) as roles from staff s join staff_roles r on r.staff_id = s.id and r.role in ('driver', 'attendant') where s.is_active group by s.id order by 2`)
+    return q.rows(`select s.id, ${NAME('s')} as name, u.phone, array_agg(r.role::text) as roles from staff s join users u on u.id = s.user_id join staff_roles r on r.staff_id = s.id and r.role in ('driver', 'attendant') where s.is_active group by s.id, u.phone order by 2`)
   }
   /** Checks a driver or attendant, and holds the school so they cannot be switched off at the same moment. */
   async isCrew(q: Tx, id: string, role: string) {
@@ -67,7 +78,7 @@ export class TransportRepository {
   /** Riders are counted each way, because a bus can be full in the morning only. */
   routes(q: Tx, id: string | null = null) {
     return q.rows(
-      `select r.id, r.name, r.vehicle_id, r.morning_at, r.evening_at, v.name as vehicle, v.capacity, ${NAME('d')} as driver,
+      `select r.id, r.name, r.vehicle_id, r.runs, r.morning_at, r.evening_at, v.name as vehicle, v.capacity, ${NAME('d')} as driver,
          k.stops, k.places, coalesce(n.morning, 0)::int as morning, coalesce(n.evening, 0)::int as evening
        from routes r left join vehicles v on v.id = r.vehicle_id left join staff d on d.id = v.driver_id
        cross join lateral (select count(*)::int as stops, count(s.lat)::int as places from stops s where s.route_id = r.id and not s.is_removed) k
@@ -77,10 +88,20 @@ export class TransportRepository {
     )
   }
   async addRoute(q: Tx, schoolId: string, r: RouteInput) {
-    return (await q.one<{ id: string }>('insert into routes (school_id, name, vehicle_id, morning_at, evening_at) values ($1, $2, $3, $4, $5) returning id', [schoolId, r.name, r.vehicleId, r.morningAt, r.eveningAt]))!.id
+    return (await q.one<{ id: string }>('insert into routes (school_id, name, vehicle_id, morning_at, evening_at, runs) values ($1, $2, $3, $4, $5, $6) returning id', [schoolId, r.name, r.vehicleId, r.morningAt, r.eveningAt, r.runs]))!.id
   }
   updateRoute(q: Tx, id: string, r: RouteInput) {
-    return q.rows('update routes set name = $2, vehicle_id = $3, morning_at = $4, evening_at = $5 where id = $1', [id, r.name, r.vehicleId, r.morningAt, r.eveningAt])
+    return q.rows('update routes set name = $2, vehicle_id = $3, morning_at = $4, evening_at = $5, runs = $6 where id = $1', [id, r.name, r.vehicleId, r.morningAt, r.eveningAt, r.runs])
+  }
+  /** Which ways the route runs, held so that it cannot change while a student is put on it. */
+  async runs(q: Tx, id: string) {
+    return (await q.one<{ runs: z.infer<typeof trip> }>('select runs from routes where id = $1 for share', [id]))!.runs
+  }
+  async ridersOn(q: Tx, routeId: string, way: string) {
+    return (await q.one<{ n: number }>(`select count(distinct i.student_id)::int as n from rides i join stops s on s.id = i.stop_id where s.route_id = $1 and i.direction = $2 and (i.to_date is null or i.to_date >= ${TODAY})`, [routeId, way]))!.n
+  }
+  dropDays(q: Tx, routeId: string, way: string) {
+    return q.rows(`delete from route_days where route_id = $1 and direction = $2 and date >= ${TODAY}`, [routeId, way])
   }
   async removeRoute(q: Tx, id: string) {
     await q.rows('delete from stops where route_id = $1', [id])
@@ -92,11 +113,7 @@ export class TransportRepository {
 
   stops(q: Tx, routeId: string) {
     return q.rows(
-      `select s.id, s.name, s.monthly_paise, s.one_way_paise, s.morning_at, s.evening_at, s.lat is not null as has_place,
-         coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', ${NAME('c')}, 'section', t.name || ' ' || b.name, 'mode', case when r.drop_stop_id is null then r.mode when r.stop_id = s.id then 'pickup' else 'drop' end, 'from', r.from_date, 'to', r.to_date) order by lower(c.first_name), lower(c.last_name))
-           from riders r join students c on c.id = r.student_id left join enrolments e on e.student_id = c.id and e.to_date is null left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
-           where s.id in (r.stop_id, r.drop_stop_id) and (r.to_date is null or r.to_date >= ${TODAY})), '[]') as riders
-       from stops s where s.route_id = $1 and not s.is_removed order by s.position`,
+      `select s.id, s.name, s.monthly_paise, s.one_way_paise, s.morning_at, s.evening_at, s.lat, s.lng, s.radius_m from stops s where s.route_id = $1 and not s.is_removed order by s.position`,
       [routeId],
     )
   }
@@ -105,16 +122,17 @@ export class TransportRepository {
   }
   async addStop(q: Tx, schoolId: string, routeId: string, s: StopInput) {
     return (await q.one<{ id: string }>(
-      `insert into stops (school_id, route_id, position, name, monthly_paise, one_way_paise, morning_at, evening_at)
-       select $1, $2, coalesce(max(position), 0) + 1, $3, $4, $5, $6, $7 from stops where route_id = $2 returning id`,
-      [schoolId, routeId, s.name, s.monthlyPaise, s.oneWayPaise, s.morningAt, s.eveningAt],
+      `insert into stops (school_id, route_id, position, name, monthly_paise, one_way_paise, morning_at, evening_at, lat, lng, radius_m)
+       select $1, $2, coalesce(max(position), 0) + 1, $3, $4, $5, $6, $7, $8, $9, $10 from stops where route_id = $2 returning id`,
+      [schoolId, routeId, s.name, s.monthlyPaise, s.oneWayPaise, s.morningAt, s.eveningAt, s.place?.lat ?? null, s.place?.lng ?? null, s.radiusM],
     ))!.id
   }
-  updateStop(q: Tx, id: string, s: StopInput) {
-    return q.rows(
-      'update stops set name = $2, monthly_paise = $3, one_way_paise = $4, morning_at = $5, evening_at = $6, lat = case when $7 then null else lat end, lng = case when $7 then null else lng end where id = $1',
-      [id, s.name, s.monthlyPaise, s.oneWayPaise, s.morningAt, s.eveningAt, s.forgetPlace],
-    )
+  async updateStop(q: Tx, id: string, s: StopInput) {
+    await q.rows('update stops set name = $2, monthly_paise = $3, one_way_paise = $4, morning_at = $5, evening_at = $6, radius_m = $7 where id = $1', [id, s.name, s.monthlyPaise, s.oneWayPaise, s.morningAt, s.eveningAt, s.radiusM])
+    if (s.place === undefined) return
+    await q.rows('update stops set lat = $2, lng = $3 where id = $1', [id, s.place?.lat ?? null, s.place?.lng ?? null])
+    // So that a driver's Undo does not take away a place the office typed.
+    await q.rows('update trip_stops set learned_place = false where stop_id = $1 and learned_place', [id])
   }
   removeStop(q: Tx, id: string) {
     return q.rows('update stops set is_removed = true where id = $1', [id])
@@ -196,7 +214,7 @@ export class TransportRepository {
 
 @Injectable()
 export class TransportService {
-  constructor(private db: Db, private repo: TransportRepository, private students: StudentsRepository, private fees: FeesService) {}
+  constructor(private db: Db, private repo: TransportRepository, private students: StudentsRepository, private fees: FeesService, private settings: SettingsService) {}
 
   overview(ctx: SchoolCtx) {
     return this.db.tx(ctx, async (q) => ({ routes: await this.repo.routes(q), vehicles: await this.repo.vehicles(q), crew: await this.repo.crew(q), stops: await this.repo.allStops(q), days: await this.repo.days(q, null) }))
@@ -205,7 +223,7 @@ export class TransportService {
     return this.db.tx(ctx, (q) => this.repo.riders(q))
   }
   route(ctx: SchoolCtx, id: string) {
-    return this.db.tx(ctx, async (q) => ({ ...(await this.findRoute(q, id)), list: await this.repo.stops(q, id), days: await this.repo.days(q, id), vehicles: await this.repo.vehicles(q), crew: await this.repo.crew(q) }))
+    return this.db.tx(ctx, async (q) => ({ ...(await this.findRoute(q, id)), list: await this.repo.stops(q, id), days: await this.repo.days(q, id), radius: (await this.settings.values(q)).stopRadius }))
   }
   private async findRoute(q: Tx, id: string) {
     const [r] = await this.repo.routes(q, id)
@@ -249,10 +267,16 @@ export class TransportService {
   saveRoute(ctx: SchoolCtx, id: string | null, r: RouteInput) {
     return this.db.tx(ctx, async (q) => {
       if (r.vehicleId && !(await this.repo.vehicle(q, r.vehicleId))) throw notFound('bus')
+      if (id) await this.repo.lockRoute(q, id)
       const old = id ? await this.findRoute(q, id) : null
+      if (id) for (const way of WAYS.filter((w) => !waysOf(r.runs).includes(w))) {
+        const n = await this.repo.ridersOn(q, id, way)
+        if (n) throw new AppError(409, 'IN_USE', `${n} ${n === 1 ? 'student uses' : 'students use'} this route in the ${way}. Change their bus first.`)
+        await this.repo.dropDays(q, id, way)
+      }
       if (id) await this.repo.updateRoute(q, id, r)
       const saved = id ?? (await this.repo.addRoute(q, ctx.schoolId, r))
-      const show = (x: any) => ({ name: x.name, bus: x.vehicle, morning: x.morning_at, evening: x.evening_at })
+      const show = (x: any) => ({ name: x.name, bus: x.vehicle, runs: x.runs, morning: x.morning_at, evening: x.evening_at })
       await audit(q, ctx, id ? 'changed' : 'added', 'route', saved, old && show(old), show(await this.findRoute(q, saved)))
       return { id: saved }
     })
@@ -272,7 +296,7 @@ export class TransportService {
       const r = await this.findRoute(q, routeId)
       await this.repo.clearTimes(q, routeId)
       const id = await this.repo.addStop(q, ctx.schoolId, routeId, s)
-      await audit(q, ctx, 'added', 'bus stop', id, null, { route: r.name, name: s.name, bothWays: rupees(s.monthlyPaise), oneWay: rupees(s.oneWayPaise) })
+      await audit(q, ctx, 'added', 'bus stop', id, null, { route: r.name, name: s.name, bothWays: rupees(s.monthlyPaise), oneWay: rupees(s.oneWayPaise), ...placed(s) })
       return { id }
     })
   }
@@ -283,7 +307,7 @@ export class TransportService {
       // A new fee applies from this month. Months already charged keep theirs.
       if (old.monthly_paise !== s.monthlyPaise || old.one_way_paise !== s.oneWayPaise) await this.fees.syncStudents(q, await this.repo.ridersAt(q, id))
       await audit(q, ctx, 'changed', 'bus stop', id, { route: old.route, name: old.name, bothWays: rupees(old.monthly_paise), oneWay: rupees(old.one_way_paise), morning: old.morning_at, evening: old.evening_at },
-        { name: s.name, bothWays: rupees(s.monthlyPaise), oneWay: rupees(s.oneWayPaise), morning: s.morningAt, evening: s.eveningAt, ...(s.forgetPlace && { place: 'forgotten' }) })
+        { name: s.name, bothWays: rupees(s.monthlyPaise), oneWay: rupees(s.oneWayPaise), morning: s.morningAt, evening: s.eveningAt, ...placed(s) })
     })
   }
   private async findStop(q: Tx, id: string) {
@@ -329,6 +353,8 @@ export class TransportService {
       if (!s.batch_id) throw new AppError(409, 'NO_SECTION', `Give ${s.name} a section first. Bus fees are charged with the section’s year.`)
       const stop = b.stopId ? await this.findStop(q, b.stopId) : null
       const home = stop && b.mode === 'both' && b.dropStopId && b.dropStopId !== b.stopId ? await this.findStop(q, b.dropStopId) : null
+      for (const [way, at, field] of [['morning', b.mode !== 'drop' && stop, 'stopId'], ['evening', b.mode !== 'pickup' && (home ?? stop), home ? 'dropStopId' : 'stopId']] as const)
+        if (at && !waysOf(await this.repo.runs(q, at.route_id)).includes(way)) throw new AppError(400, 'INVALID_INPUT', `${at.route} does not run in the ${way}.`, { [field]: `${at.route} does not run in the ${way}.` })
       const old = await this.repo.ride(q, studentId)
       if (!stop && !old) throw new AppError(409, 'NO_BUS', `${s.name} does not use the bus.`)
       if (b.from < s.joined_on) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { from: `Choose ${s.joined_on} or later.` })
@@ -347,7 +373,8 @@ export class TransportService {
       await this.checkCrew(q, d.driverId, d.attendantId)
       const bus = d.vehicleId ? await this.repo.vehicle(q, d.vehicleId) : null
       if (d.vehicleId && !bus) throw notFound('bus')
-      const ways = waysOf(d.trip)
+      const ways = waysOf(d.trip).filter((x) => waysOf(r.runs).includes(x))
+      if (!ways.length) throw new AppError(400, 'INVALID_INPUT', `This route does not run in the ${d.trip}.`, { trip: 'Choose the other trip.' })
       for (const way of ways) await this.repo.setDay(q, ctx.schoolId, routeId, way, d)
       const news = d.isCancelled ? 'No bus' : [d.delayMinutes && `About ${d.delayMinutes} minutes late`, bus && `Another bus: ${bus.name}${bus.plate && `, ${bus.plate}`}`, !bus && (d.driverId || d.attendantId) && 'Different staff on the bus'].filter(Boolean).join('. ')
       await notify(q, ctx.schoolId, await this.repo.parents(q, routeId, d.date, ways), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')

@@ -2,7 +2,7 @@ import { ArrowLeft, ChevronRight, MessageSquare, SendHorizontal } from 'lucide-r
 import { type FormEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useSearchParams } from 'react-router'
 import { api, clock, day, today } from '../api'
-import { Confirm, Page, Problem, useEvery, useFirst, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Page, Problem, useEvery, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Message = { id: string; body: string; created_at: string; from_parent: boolean; audience: 'student' | 'section' | 'school'; sender: string }
 
@@ -89,8 +89,6 @@ export function Diary() {
   const target = student ? `student=${student}` : batch ? `batch=${batch}` : ''
   const thread = useLoad(chosen ? `/diary/thread?${target}` : null)
   const title = thread.data?.title
-  const [talk, section] = [data?.conversations[0], data?.sections[0]]
-  useFirst(!chosen && (talk ? `/diary?student=${talk.id}` : section && `/diary?batch=${section.id}`))
   useEffect(() => { if (chosen) document.title = `Diary: ${title ?? ''}` }, [title, chosen])
   const link = (to: string, on: boolean, words: React.ReactNode) => <NavLink key={to} to={`/diary?${to}`} className={on ? 'on' : ''} aria-current={on ? 'page' : false}>{words}</NavLink>
   return (

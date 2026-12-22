@@ -1,6 +1,6 @@
 import { ChevronDown, X } from 'lucide-react'
 import { type ComponentType, createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { api, ApiError, type Me } from './api'
 
 export type MenuGroup = { label: string; items: { to: string; label: string; icon: ComponentType; does: string }[] }
@@ -59,12 +59,6 @@ export function useEvery(reload: () => Promise<void>) {
   }, [reload])
 }
 
-/** Beside a list there is room for one record, so a computer opens the first. A phone shows only the list. */
-export function useFirst(to: string | undefined | false) {
-  const go = useNavigate()
-  useEffect(() => { if (to && matchMedia('(min-width: 52.01rem)').matches) go(to, { replace: true }) }, [to, go])
-}
-
 export function Problem({ error }: { error?: ApiError | null }) {
   if (!error) return null
   return (
@@ -94,9 +88,9 @@ export function Page({ title, note, action, children }: { title: string; note?: 
 }
 
 /** The layout of every page with records: the list on the left, the chosen one on the right. A phone shows one at a time. */
-export function Split<T extends { id: string }>({ id, base, query = '', all, filters, above, rows, error, empty, item, more, reload, children }: {
-  id?: string; base: string; query?: string; all: string; filters?: ReactNode; above?: ReactNode; rows?: T[]; error?: ApiError; empty: ReactNode; more?: ReactNode; reload?: () => unknown; children: ReactNode
-  item: (row: T) => { title: string; note?: ReactNode; mark?: ReactNode }
+export function Split<T extends { id: string }>({ id, base, query = '', all, form, filters, above, rows, error, empty, item, more, reload, children }: {
+  id?: string; base: string; query?: string; all: string; /** Adds and changes records above the list. */ form?: ReactNode; filters?: ReactNode; above?: ReactNode; rows?: T[]; error?: ApiError; empty: ReactNode; more?: ReactNode; reload?: () => unknown; children: ReactNode
+  item: (row: T) => { title: string; note?: ReactNode; mark?: ReactNode; /** Buttons beside the row. */ tools?: ReactNode }
 }) {
   const latest = useRef(reload)
   latest.current = reload
@@ -105,18 +99,24 @@ export function Split<T extends { id: string }>({ id, base, query = '', all, fil
     window.addEventListener('saved', again)
     return () => window.removeEventListener('saved', again)
   }, [])
-  useFirst(!id && rows?.[0] && `${base}/${rows[0].id}${query}`)
   return (
-    <div className={id ? 'diary chosen' : 'diary'}>
+    <div className={`diary${id ? ' chosen' : ''}${form ? ' wide' : ''}`}>
       <div className="people">
+        {form}
         {filters && <div className="filters">{filters}</div>}
         {above}
         <Problem error={error} />
         {!rows && !error && <p className="wait">Loading…</p>}
         {rows && !rows.length && <p className="faint">{empty}</p>}
-        {rows?.map((r) => { const x = item(r); return <Link key={r.id} to={`${base}/${r.id}${query}`} className={r.id === id ? 'on' : ''} aria-current={r.id === id ? 'page' : undefined}><b>{x.title}</b>{x.mark && <em className="mark">{x.mark}</em>}{x.note && <small>{x.note}</small>}</Link> })}
+        {rows?.map((r) => {
+          const x = item(r)
+          const link = <Link key={r.id} to={`${base}/${r.id}${query}`} className={r.id === id ? 'on' : ''} aria-current={r.id === id ? 'page' : undefined}><b>{x.title}</b>{x.mark && <em className="mark">{x.mark}</em>}{x.note && <small>{x.note}</small>}</Link>
+          return x.tools ? <div key={r.id} className="row">{link}<span>{x.tools}</span></div> : link
+        })}
         {more}
       </div>
+      {/* Nothing opens by itself, so nobody's details show before they are asked for. */}
+      {!id && <p className="faint">Choose one from the list to see its details here.</p>}
       {id && <div className="pane" key={id}><Link className="back" to={`${base}${query}`}>{all}</Link><Beside value>{children}</Beside></div>}
     </div>
   )
@@ -202,6 +202,9 @@ export function useSave() {
   return { error, busy, run, fields: error?.fields ?? {} }
 }
 
+/** How a form is closed without saving. Set by whatever holds the form. */
+export const Closing = createContext<(() => void) | null>(null)
+
 export function Dialog({ title, onClose, wide, children }: { wide?: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -209,7 +212,7 @@ export function Dialog({ title, onClose, wide, children }: { wide?: boolean; tit
   return (
     <dialog ref={ref} className={wide ? 'wide' : undefined} aria-labelledby={id} onClose={onClose}>
       <header><h2 id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={() => ref.current!.close()}><X /></button></header>
-      {children}
+      <Closing value={onClose}>{children}</Closing>
     </dialog>
   )
 }
@@ -223,12 +226,12 @@ export function Side({ title, onClose, children }: { title: string; onClose: () 
   return (
     <section ref={ref} className="side" tabIndex={-1} aria-labelledby={id} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
       <header><h2 id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={onClose}><X /></button></header>
-      {children}
+      <Closing value={onClose}>{children}</Closing>
     </section>
   )
 }
 /** The same form when it is all that the pane shows. */
-export const Alone = ({ title, children }: { title: string; onClose: () => void; children: ReactNode }) => <Page title={title}>{children}</Page>
+export const Alone = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => <Page title={title}><Closing value={onClose}>{children}</Closing></Page>
 
 /** Shows how much is waiting to be saved. Nothing is kept until Save. */
 export function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; busy: boolean; onSave: () => void; onCancel: () => void }) {
@@ -247,9 +250,10 @@ export function SaveBar({ changes, busy, onSave, onCancel }: { changes: number; 
   return <footer className="save-bar"><span>{changes ? `${changes} ${changes === 1 ? 'change' : 'changes'} not saved yet` : 'Nothing changed'}</span><button disabled={busy} onClick={onCancel}>Cancel</button><button className="main" disabled={busy || !changes} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button></footer>
 }
 
-export function Form({ onSubmit, busy, error, save, children, extra, disabled }: {
-  onSubmit: () => void; busy: boolean; error: ApiError | null; save: string; children: ReactNode; extra?: ReactNode; disabled?: boolean
+export function Form({ onSubmit, busy, error, save, children, extra, cancel = 'Cancel', disabled }: {
+  onSubmit: () => void; busy: boolean; error: ApiError | null; save: string; children: ReactNode; extra?: ReactNode; cancel?: string; disabled?: boolean
 }) {
+  const close = useContext(Closing)
   const ref = useRef<HTMLFormElement>(null)
   // On a long form the marked field may be out of sight.
   useEffect(() => { if (error) ref.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus() }, [error])
@@ -257,7 +261,7 @@ export function Form({ onSubmit, busy, error, save, children, extra, disabled }:
     <form ref={ref} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit() }}>
       {children}
       {error && !Object.keys(error.fields).length && <Problem error={error} />}
-      <footer>{extra}<button className="main" disabled={busy || disabled}>{busy ? 'Saving…' : save}</button></footer>
+      <footer>{extra}{close && <button type="button" onClick={close}>{cancel}</button>}<button className="main" disabled={busy || disabled}>{busy ? 'Saving…' : save}</button></footer>
     </form>
   )
 }
@@ -268,7 +272,7 @@ export function Confirm({ title, children, action, danger = true, onYes, onClose
   const s = useSave()
   return (
     <Dialog title={title} onClose={onClose}>
-      <p>{children}</p>
+      <div>{children}</div>
       <Problem error={s.error} />
       <footer>
         <button onClick={onClose}>Keep</button>

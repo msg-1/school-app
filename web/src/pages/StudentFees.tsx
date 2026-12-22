@@ -77,7 +77,7 @@ export function CancelEntry({ title, path, children, onClose, onDone }: { title:
   const toast = useToast()
   return (
     <Dialog title={title} onClose={onClose}>
-      <Form busy={s.busy} error={s.error} save="Cancel entry" extra={<button type="button" onClick={onClose}>Keep</button>} onSubmit={() => s.run(async () => { await api('POST', path, { reason }); toast('Entry cancelled'); onDone() })}>
+      <Form busy={s.busy} error={s.error} save="Cancel entry" cancel="Keep" onSubmit={() => s.run(async () => { await api('POST', path, { reason }); toast('Entry cancelled'); onDone() })}>
         <p>{children} The entry stays in the records, marked as cancelled.</p>
         <Text label="Reason" placeholder="Cheque bounced" value={reason} error={s.fields.reason} onChange={setReason} />
       </Form>

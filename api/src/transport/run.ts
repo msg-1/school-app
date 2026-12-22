@@ -11,13 +11,13 @@ export function metres(a: Place, b: Place) {
 
 /**
  * Which stop the bus is at, as its position in the trip, or -1.
- * Only the next two stops count, so passing near a later stop, or the same road twice, does not jump ahead.
+ * A stop can have its own radius. Only the next two stops count, so passing near a later stop, or the same road twice, does not jump ahead.
  */
-export function arrivedAt(bus: Place, stops: { lat: number | null; lng: number | null; reached: boolean }[], radius: number) {
+export function arrivedAt(bus: Place, stops: { lat: number | null; lng: number | null; radius?: number | null; reached: boolean }[], radius: number) {
   const next = stops.findLastIndex((s) => s.reached) + 1
   for (const i of [next, next + 1]) {
     const s = stops[i]
-    if (s && s.lat !== null && s.lng !== null && metres(bus, { lat: s.lat, lng: s.lng }) <= radius) return i
+    if (s && s.lat !== null && s.lng !== null && metres(bus, { lat: s.lat, lng: s.lng }) <= (s.radius ?? radius)) return i
   }
   return -1
 }

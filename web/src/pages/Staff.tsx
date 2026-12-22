@@ -2,7 +2,7 @@ import { KeyRound, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, phoneText, ROLE_NAMES } from '../api'
-import { Confirm, Facts, Form, Page, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
+import { Alone, Confirm, Facts, Form, Page, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Person = { id: string; first_name: string; last_name: string; qualification: string; phone: string | null; email: string | null; roles: string[]; is_active: boolean; must_change_password: boolean }
 const nameOf = (p: Person) => `${p.first_name} ${p.last_name}`.trim()
@@ -38,6 +38,8 @@ export function Staff() {
 }
 
 function Edit({ person, onDone, onPassword }: { person: Person | null; onDone: () => void; onPassword: (m: { name: string; login: string; password: string | null }, id: string) => void }) {
+  const go = useNavigate()
+  const Frame = person ? Page : Alone
   const [v, set] = useState({
     firstName: person?.first_name ?? '', lastName: person?.last_name ?? '', qualification: person?.qualification ?? '',
     phone: person?.phone ?? '', email: person?.email ?? '', roles: person?.roles ?? ['teacher'], isActive: person?.is_active ?? true,
@@ -58,7 +60,7 @@ function Edit({ person, onDone, onPassword }: { person: Person | null; onDone: (
       }}>{nameOf(person!)} is logged out everywhere and gets a temporary password.</Confirm>
     )
   return (
-    <Page title={person ? nameOf(person) : 'Add staff'}>
+    <Frame title={person ? nameOf(person) : 'Add staff'} onClose={() => go('/staff')}>
       <Form busy={s.busy} error={s.error} save={person ? 'Save changes' : 'Add staff'}
         extra={person && <button type="button" onClick={() => setResetting(true)}><KeyRound />Reset password</button>}
         onSubmit={() => s.run(async () => {
@@ -82,6 +84,6 @@ function Edit({ person, onDone, onPassword }: { person: Person | null; onDone: (
         </fieldset>
         {person && <label className="switch"><input type="checkbox" checked={v.isActive} onChange={(e) => set({ ...v, isActive: e.target.checked })} /><span><b>Works here</b><small>Switch off when someone leaves. They cannot log in, and their records stay.</small></span></label>}
       </Form>
-    </Page>
+    </Frame>
   )
 }

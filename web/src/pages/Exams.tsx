@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { Confirm, Form, Page, Problem, Side, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Alone, Confirm, Form, Page, Problem, Side, Split, Text, useCan, useLoad, useSave, useToast } from '../ui'
 import { useSections } from './Students'
 
 export function Exams() {
@@ -39,19 +39,20 @@ function SectionPicks({ ids, onChange, error }: { ids: string[]; onChange: (ids:
 }
 
 function Add({ start, onDone }: { start: any; onDone: () => void }) {
+  const go = useNavigate()
   const [v, set] = useState({ name: '', weight: '0', theoryMax: String(start.theoryMax), internalMax: String(start.internalMax) })
   const [batchIds, setIds] = useState<string[]>([])
   const s = useSave()
   const toast = useToast()
   const box = (k: keyof typeof v, label: string, help?: string) => <Text label={label} help={help} inputMode={k === 'name' ? undefined : 'numeric'} value={v[k]} error={s.fields[k]} onChange={(x) => set({ ...v, [k]: x })} />
   return (
-    <Page title="Add exam">
+    <Alone title="Add exam" onClose={() => go('/exams')}>
       <Form busy={s.busy} error={s.error} save="Add exam" onSubmit={() => s.run(async () => { await api('POST', '/exams', { name: v.name, batchIds, weight: Number(v.weight || NaN), theoryMax: Number(v.theoryMax || NaN), internalMax: Number(v.internalMax || NaN) }); toast('Exam added'); onDone() })}>
         <div className="pair">{box('name', 'Name')}{box('weight', 'Share of the year’s result (%)', 'The exams of a section must add up to 100. Use 0 if it does not count.')}{box('theoryMax', 'Highest theory marks')}{box('internalMax', 'Highest internal marks')}</div>
         <SectionPicks ids={batchIds} onChange={setIds} error={s.fields.batchIds} />
         <p className="hint">Every subject of these sections gets a paper. You can change or remove papers afterwards.</p>
       </Form>
-    </Page>
+    </Alone>
   )
 }
 
