@@ -1,0 +1,301 @@
+import assert from 'node:assert/strict'
+import { after, before, describe, test } from 'node:test'
+import { RequestMethod } from '@nestjs/common'
+import { CONTROLLERS } from '../app.js'
+import { yearDates } from '../academics/academics.service.js'
+import { toPhone } from '../common/validate.js'
+import { client, DEMO_PASSWORD, firstLogin, login, type Client } from '../demo.js'
+import { ok, person, start, type World } from './setup.js'
+
+let w: World
+before(async () => { w = await start() })
+after(() => w.stop())
+
+const NOWHERE = '00000000-0000-4000-8000-000000000000'
+const code = async (p: ReturnType<Client>) => { const r = await p; return [r.status, r.body?.code] }
+
+describe('schools are kept apart', () => {
+  test('every table with a school_id has row security', async () => {
+    const { rows } = await w.db.query(
+      `select c.relname from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'school_id'
+       where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace and not c.relrowsecurity`)
+    assert.deepEqual(rows, [])
+  })
+  test('the app login cannot see rows without naming a school, and only sees that school', async () => {
+    const { rows: tables } = await w.db.query(`select table_name as t from information_schema.columns where column_name = 'school_id' and table_schema = 'public'`)
+    assert.ok(tables.length >= 12)
+    for (const { t } of tables) {
+      await w.appDb.query(`select set_config('app.school_id', '', false)`)
+      assert.equal((await w.appDb.query(`select 1 from ${t}`)).rowCount, 0, `${t} is readable with no school`)
+      await w.appDb.query(`select set_config('app.school_id', $1, false)`, [w.a.id])
+      assert.equal((await w.appDb.query(`select 1 from ${t} where school_id <> $1`, [w.a.id])).rowCount, 0, `${t} leaks`)
+    }
+    assert.equal((await w.appDb.query('select id from schools')).rowCount, 1)
+  })
+  test('the app login cannot write into another school, or change history', async () => {
+    await w.appDb.query(`select set_config('app.school_id', $1, false)`, [w.a.id])
+    await assert.rejects(w.appDb.query(`insert into courses (school_id, name) values ($1, 'x')`, [w.b.id]), /row-level security/)
+    await assert.rejects(w.appDb.query(`insert into standards (school_id, course_id, name) values ($1, $2, 'x')`, [w.a.id, w.b.course.id]), /foreign key/)
+    await assert.rejects(w.appDb.query(`update audit_log set action = 'x'`), /permission denied/)
+    await assert.rejects(w.appDb.query('delete from audit_log'), /permission denied/)
+  })
+  test("one school's IDs do nothing in another", async () => {
+    const b = await ok(w.b.admin('POST', '/batches', { name: 'A', standardId: w.b.classes[0].id, yearId: w.b.year.id }))
+    const staff = await person(w, w.b.admin, ['teacher'])
+    assert.equal((await w.a.admin('GET', `/batches/${b.id}`)).status, 404)
+    assert.equal((await w.a.admin('DELETE', `/batches/${b.id}`)).status, 404)
+    assert.equal((await w.a.admin('POST', `/staff/${staff.id}/reset-password`)).status, 404)
+    assert.equal((await w.a.admin('DELETE', `/structure/classes/${w.b.classes[0].id}`)).status, 404)
+    assert.equal((await w.a.admin('POST', '/batches', { name: 'Z', standardId: w.b.classes[0].id, yearId: w.a.year.id })).status, 404)
+    assert.equal((await w.a.admin('POST', '/batches', { name: 'Z', standardId: w.a.classes[0].id, yearId: w.a.year.id, classTeacherId: staff.id })).status, 400)
+    assert.equal((await w.a.admin('POST', '/auth/school', { schoolId: w.b.id })).status, 403)
+  })
+  test('the platform owner cannot open school records', async () => {
+    for (const path of ['/staff', '/school', '/batches', '/audit', '/settings']) assert.equal((await w.owner('GET', path)).status, 403, path)
+  })
+})
+
+describe('roles', () => {
+  // Who may use each route. A new route must be added here, or the test below fails.
+  const all = ['admin', 'teacher', 'accountant', 'transport_manager', 'driver', 'attendant']
+  const admin = ['admin']
+  const sections = ['admin', 'teacher', 'accountant']
+  const ROUTES: Record<string, string[] | 'open'> = {
+    'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'GET /auth/me': 'open',
+    'GET /platform/schools': [], 'POST /platform/schools': [],
+    'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,
+    'GET /permissions': admin, 'PUT /permissions': admin,
+    'GET /school': admin, 'PUT /school': admin, 'GET /years': sections, 'POST /years': admin, 'POST /years/:id/start': admin,
+    'GET /structure': admin, 'POST /structure/templates': admin, 'POST /structure/courses': admin, 'POST /structure/courses/:id/classes': admin,
+    'POST /structure/classes/:id/subjects': admin, 'PUT /structure/:part/:id': admin, 'DELETE /structure/:part/:id': admin,
+    'GET /batches': sections, 'GET /batches/:id': sections, 'GET /batches/teachers': admin, 'GET /batches/classes': admin, 'POST /batches': admin,
+    'PUT /batches/:id': admin, 'DELETE /batches/:id': admin, 'PUT /batches/:id/subjects/:subjectId': admin,
+    'GET /staff': admin, 'POST /staff': admin, 'PUT /staff/:id': admin, 'POST /staff/:id/reset-password': admin,
+    'GET /holidays': all, 'POST /holidays': admin, 'PUT /holidays/:id': admin, 'DELETE /holidays/:id': admin,
+    'GET /audit': admin,
+  }
+  const registered = CONTROLLERS.flatMap((c) =>
+    Object.getOwnPropertyNames(c.prototype).filter((m) => m !== 'constructor').flatMap((m) => {
+      const h = (c.prototype as any)[m]
+      const path = Reflect.getMetadata('path', h)
+      if (path === undefined) return []
+      const parts = [Reflect.getMetadata('path', c), path].map((p: string) => p.replace(/^\/|\/$/g, '')).filter(Boolean)
+      return [`${RequestMethod[Reflect.getMetadata('method', h)]} /${parts.join('/')}`]
+    }))
+
+  test('every route is listed, and every route has a rule', () => {
+    assert.deepEqual(registered.toSorted(), Object.keys(ROUTES).toSorted())
+  })
+  test('each role can use exactly its own routes', async () => {
+    for (const role of all) {
+      const { as } = await person(w, w.a.admin, [role])
+      for (const [route, allowed] of Object.entries(ROUTES)) {
+        if (allowed === 'open') continue
+        const [method, path] = route.split(' ') as [string, string]
+        // An empty body on a missing record: passing the guard gives 400 or 404, never a change.
+        const r = await as(method, path.replace(/:\w+/g, NOWHERE), method === 'GET' ? undefined : {})
+        assert.equal(r.status !== 403, allowed.includes(role), `${role}: ${route} gave ${r.status}`)
+      }
+    }
+  })
+  test('nothing works without logging in', async () => {
+    const nobody = await client(w.base)
+    for (const [route, allowed] of Object.entries(ROUTES)) {
+      if (route === 'POST /auth/login') continue
+      const [method, path] = route.split(' ') as [string, string]
+      assert.equal((await nobody(method, path.replace(/:\w+/g, NOWHERE), method === 'GET' ? undefined : {})).status, 401, `${route} ${allowed}`)
+    }
+  })
+  test('a teacher sees only the sections they teach', async () => {
+    const t = await person(w, w.a.admin, ['teacher'])
+    const mine = await ok(w.a.admin('POST', '/batches', { name: 'Own', standardId: w.a.classes[0].id, yearId: w.a.year.id, classTeacherId: t.id }))
+    const other = await ok(w.a.admin('POST', '/batches', { name: 'Other', standardId: w.a.classes[1].id, yearId: w.a.year.id }))
+    assert.deepEqual((await ok(t.as('GET', '/batches'))).map((b: any) => b.id), [mine.id])
+    assert.equal((await t.as('GET', `/batches/${other.id}`)).status, 404)
+    await ok(w.a.admin('PUT', `/batches/${other.id}/subjects/${w.a.classes[1].subjects[0].id}`, { teacherId: t.id }))
+    assert.equal((await t.as('GET', `/batches/${other.id}`)).status, 200)
+  })
+  test('a permission change applies at once, and staff access never leads to admin', async () => {
+    const p = await person(w, w.a.admin, ['accountant'])
+    const boss = await person(w, w.a.admin, ['admin'])
+    assert.equal((await p.as('GET', '/staff')).status, 403)
+    await ok(w.a.admin('PUT', '/permissions', { role: 'accountant', area: 'staff', access: 'edit' }))
+    assert.equal((await p.as('GET', '/staff')).status, 200)
+    const me = { firstName: 'P', email: p.email, roles: ['accountant', 'admin'] }
+    assert.equal((await p.as('PUT', `/staff/${p.id}`, me)).status, 403)
+    assert.equal((await p.as('POST', '/staff', { firstName: 'F', email: 'friend@test.test', roles: ['admin'] })).status, 403)
+    assert.equal((await p.as('POST', `/staff/${boss.id}/reset-password`)).status, 403)
+    assert.equal((await p.as('PUT', '/permissions', { role: 'accountant', area: 'settings', access: 'edit' })).status, 403)
+    assert.equal((await w.a.admin('PUT', '/permissions', { role: 'teacher', area: 'audit', access: 'edit' })).status, 400)
+    assert.equal((await w.a.admin('PUT', '/permissions', { role: 'admin', area: 'staff', access: 'none' })).status, 400)
+    await ok(w.a.admin('PUT', '/permissions', { role: 'accountant', area: 'staff', access: 'none' }))
+  })
+})
+
+describe('login', () => {
+  test('a temporary password opens nothing until it is changed', async () => {
+    const r = await ok(w.a.admin('POST', '/staff', { firstName: 'New', phone: '98765 43210', roles: ['admin'] }))
+    const c = await login(w.base, '+91 98765-43210', r.temporaryPassword)
+    assert.deepEqual(await code(c('GET', '/staff')), [403, 'CHANGE_PASSWORD'])
+    assert.equal((await c('POST', '/auth/change-password', { current: r.temporaryPassword, next: 'weak' })).status, 400)
+    await ok(c('POST', '/auth/change-password', { current: r.temporaryPassword, next: DEMO_PASSWORD }))
+    assert.equal((await c('GET', '/staff')).status, 200)
+  })
+  test('wrong passwords lock the login, the same way for a name that does not exist', async () => {
+    const p = await person(w, w.a.admin, ['driver'])
+    for (const identifier of [p.email, 'nobody@test.test']) {
+      const c = await client(w.base)
+      for (let i = 0; i < 5; i++) assert.deepEqual(await code(c('POST', '/auth/login', { identifier, password: 'x' })), [401, 'WRONG_LOGIN'])
+      assert.deepEqual(await code(c('POST', '/auth/login', { identifier, password: DEMO_PASSWORD })), [429, 'TOO_MANY_TRIES'])
+    }
+    await w.db.query(`update login_attempts set locked_until = now() - interval '1 second'`)
+    await login(w.base, p.email, DEMO_PASSWORD)
+  })
+  test('many wrong tries at once are still limited', async () => {
+    const p = await person(w, w.a.admin, ['driver'])
+    const c = await client(w.base)
+    const got = await Promise.all(Array.from({ length: 20 }, () => c('POST', '/auth/login', { identifier: p.email, password: 'x' })))
+    assert.equal(got.filter((r) => r.status === 401).length, 5)
+  })
+  test('a reset ends open sessions, and logout and deactivation work at once', async () => {
+    const p = await person(w, w.a.admin, ['driver'])
+    const r = await ok(w.a.admin('POST', `/staff/${p.id}/reset-password`))
+    assert.equal((await p.as('GET', '/auth/me')).status, 401)
+    const again = await firstLogin(w.base, p.email, r.temporaryPassword, 'Other@1234')
+    assert.equal((await again('GET', '/holidays')).status, 200)
+    await ok(w.a.admin('PUT', `/staff/${p.id}`, { firstName: 'P', email: p.email, roles: ['driver'], isActive: false }))
+    assert.equal((await again('GET', '/holidays')).status, 403)
+    await ok(again('POST', '/auth/logout'))
+    assert.equal((await again('GET', '/auth/me')).status, 401)
+  })
+  test('another website cannot send requests with the cookie', async () => {
+    const r = await fetch(`${w.base}/api/auth/login`, { method: 'POST', headers: { origin: 'https://evil.test' } })
+    assert.equal((await r.json() as any).code, 'WRONG_ORIGIN')
+  })
+  test('a person at two schools picks one, and neither school can take over the login', async () => {
+    const p = await person(w, w.a.admin, ['teacher'])
+    const r = await ok(w.b.admin('POST', '/staff', { firstName: 'Same', email: p.email, roles: ['driver'] }))
+    assert.equal(r.temporaryPassword, null)
+    assert.deepEqual(await code(w.b.admin('POST', `/staff/${r.id}/reset-password`)), [409, 'SHARED_LOGIN'])
+    assert.deepEqual(await code(w.b.admin('PUT', `/staff/${r.id}`, { firstName: 'Same', email: 'mine@test.test', roles: ['driver'] })), [409, 'SHARED_LOGIN'])
+    const c = await login(w.base, p.email, DEMO_PASSWORD)
+    assert.equal((await ok(c('GET', '/auth/me'))).school, null)
+    await ok(c('POST', '/auth/school', { schoolId: w.b.id }))
+    assert.deepEqual((await ok(c('GET', '/auth/me'))).roles, ['driver'])
+    const own = await ok(w.b.admin('POST', '/staff', { firstName: 'Owner', email: 'owner@test.test', roles: ['driver'] }))
+    assert.deepEqual(await code(w.b.admin('POST', `/staff/${own.id}/reset-password`)), [409, 'SHARED_LOGIN'])
+  })
+})
+
+describe('staff', () => {
+  test('the last admin cannot be removed, even by two people at once', async () => {
+    const [me] = (await ok(w.b.admin('GET', '/staff'))).filter((s: any) => s.roles.includes('admin'))
+    const down = (s: any) => ({ firstName: s.first_name, email: s.email, roles: ['teacher'] })
+    assert.deepEqual(await code(w.b.admin('PUT', `/staff/${me.id}`, down(me))), [409, 'LAST_ADMIN'])
+    const second = await person(w, w.b.admin, ['admin'])
+    const both = await Promise.all([
+      second.as('PUT', `/staff/${me.id}`, down(me)),
+      w.b.admin('PUT', `/staff/${second.id}`, { firstName: 'S', email: second.email, roles: ['teacher'] }),
+    ])
+    assert.equal(both.filter((r) => r.status === 204).length, 1)
+    const { rows } = await w.db.query(`select 1 from staff_roles where school_id = $1 and role = 'admin'`, [w.b.id])
+    assert.equal(rows.length, 1)
+    // Put the first admin back for the tests that follow.
+    await w.db.query(`insert into staff_roles select school_id, id, 'admin' from staff where id = $1 on conflict do nothing`, [me.id])
+  })
+  test('a teacher with sections cannot be switched off', async () => {
+    const t = await person(w, w.a.admin, ['teacher'])
+    await ok(w.a.admin('POST', '/batches', { name: 'T', standardId: w.a.classes[0].id, yearId: w.a.year.id, classTeacherId: t.id }))
+    const r = await w.a.admin('PUT', `/staff/${t.id}`, { firstName: 'T', email: t.email, roles: ['teacher'], isActive: false })
+    assert.equal(r.body.code, 'STILL_TEACHING')
+    assert.match(r.body.message, /Class 1 T/)
+  })
+  test('switching a teacher off while they are given a section never does both', async () => {
+    for (let i = 0; i < 5; i++) {
+      const t = await person(w, w.a.admin, ['teacher'])
+      const got = await Promise.all([
+        w.a.admin('PUT', `/staff/${t.id}`, { firstName: 'T', email: t.email, roles: ['teacher'], isActive: false }),
+        w.a.admin('POST', '/batches', { name: `Race ${i}`, standardId: w.a.classes[0].id, yearId: w.a.year.id, classTeacherId: t.id }),
+      ])
+      assert.equal(got.filter((r) => r.status < 300).length, 1)
+    }
+  })
+  test('duplicate and wrong contact details are explained', async () => {
+    const p = await person(w, w.a.admin, ['driver'])
+    assert.deepEqual(await code(w.a.admin('POST', '/staff', { firstName: 'X', email: p.email, roles: ['driver'] })), [409, 'DUPLICATE'])
+    assert.equal((await w.a.admin('POST', '/staff', { firstName: 'X', phone: '12345', roles: ['driver'] })).body.fields.phone, 'Enter a 10-digit mobile number.')
+    assert.equal((await w.a.admin('POST', '/staff', { firstName: 'X', roles: ['driver'] })).body.fields.phone, 'Enter a phone number or an email address.')
+  })
+})
+
+describe('classes and years', () => {
+  test('a new section gets its class subjects, and later ones too', async () => {
+    const c = w.a.classes[2]
+    const b = await ok(w.a.admin('POST', '/batches', { name: 'S', standardId: c.id, yearId: w.a.year.id }))
+    assert.equal((await ok(w.a.admin('GET', `/batches/${b.id}`))).subjectList.length, c.subjects.length)
+    const s = await ok(w.a.admin('POST', `/structure/classes/${c.id}/subjects`, { name: 'Chess', elective: true }))
+    assert.equal((await ok(w.a.admin('GET', `/batches/${b.id}`))).subjectList.length, c.subjects.length + 1)
+    await ok(w.a.admin('DELETE', `/structure/subjects/${s.id}`))
+    assert.deepEqual(await code(w.a.admin('DELETE', `/structure/classes/${c.id}`)), [409, 'IN_USE'])
+    assert.deepEqual(await code(w.a.admin('POST', '/batches', { name: 'S', standardId: c.id, yearId: w.a.year.id })), [409, 'DUPLICATE'])
+  })
+  test('a finished year is locked, and keeps its subjects', async () => {
+    const c = w.b.classes[3]
+    const b = await ok(w.b.admin('POST', '/batches', { name: 'Old', standardId: c.id, yearId: w.b.year.id }))
+    const next = await ok(w.b.admin('POST', '/years', { startYear: Number(w.b.year.starts_on.slice(0, 4)) + 1 }))
+    await ok(w.b.admin('POST', `/years/${next.id}/start`))
+    assert.deepEqual(await code(w.b.admin('PUT', `/batches/${b.id}`, { name: 'New' })), [409, 'BATCH_CLOSED'])
+    assert.deepEqual(await code(w.b.admin('DELETE', `/structure/subjects/${c.subjects[0].id}`)), [409, 'IN_USE'])
+    assert.deepEqual((await ok(w.b.admin('GET', '/years'))).map((y: any) => y.status), ['current', 'passed'])
+  })
+  test('year names and dates', () => {
+    assert.deepEqual(yearDates(2026, 6, 4), { name: '2026-27', from: '2026-06-01', to: '2027-04-30' })
+    assert.deepEqual(yearDates(2027, 4, 2), { name: '2027-28', from: '2027-04-01', to: '2028-02-29' })
+    assert.deepEqual(yearDates(2027, 1, 12), { name: '2027', from: '2027-01-01', to: '2027-12-31' })
+    assert.equal(yearDates(2099, 6, 4).name, '2099-00')
+  })
+})
+
+describe('settings', () => {
+  const value = async (key: string) => (await ok(w.a.admin('GET', '/settings'))).find((s: any) => s.key === key)
+  test('change, history and undo', async () => {
+    await ok(w.a.admin('PUT', '/settings/colour', { value: '#7a1f2b' }))
+    assert.equal((await ok(w.a.admin('GET', '/auth/me'))).school.colour, '#7a1f2b')
+    await ok(w.a.admin('PUT', '/settings/colour', { value: '#14532d' }))
+    await ok(w.a.admin('POST', '/settings/colour/undo'))
+    assert.equal((await value('colour')).value, '#7a1f2b')
+    assert.equal((await ok(w.a.admin('GET', '/settings/colour/history'))).length, 3)
+    assert.equal((await ok(w.b.admin('GET', '/auth/me'))).school.colour, '#1f3a6e')
+  })
+  test('a later date waits, and can be undone', async () => {
+    await ok(w.a.admin('PUT', '/settings/yearStart', { value: 4, from: '2099-01-01' }))
+    const s = await value('yearStart')
+    assert.equal(s.value, 6)
+    assert.deepEqual(s.scheduled, [{ value: 4, from: '2099-01-01' }])
+    await ok(w.a.admin('POST', '/settings/yearStart/undo'))
+    assert.deepEqual((await value('yearStart')).scheduled, [{ value: 6, from: '2099-01-01' }])
+  })
+  test('bad values and unknown settings are refused', async () => {
+    assert.equal((await w.a.admin('PUT', '/settings/yearStart', { value: 13 })).status, 400)
+    assert.equal((await w.a.admin('PUT', '/settings/modules', { value: ['hack'] })).status, 400)
+    assert.equal((await w.a.admin('PUT', '/settings/toString', { value: 1 })).status, 404)
+    assert.equal((await w.a.admin('POST', '/settings/yearEnd/undo')).status, 409)
+  })
+})
+
+test('changes are recorded without passwords', async () => {
+  const log = await ok(w.a.admin('GET', '/audit'))
+  assert.ok(log.length > 10)
+  assert.ok(log.every((r: any) => r.who && r.request_id))
+  const { rows } = await w.db.query('select before, after from audit_log')
+  assert.ok(!/password|argon2|hash/i.test(JSON.stringify(rows)))
+})
+test('unexpected errors give a request ID and no details', async () => {
+  const r = await w.a.admin('GET', '/batches/not-an-id')
+  assert.equal(r.status, 404)
+  assert.match(r.body.requestId, /^[0-9a-f]{8}$/)
+})
+test('phone numbers are stored one way', () => {
+  for (const v of ['9876543210', '09876543210', '+91 98765 43210', '91-9876543210']) assert.equal(toPhone(v), '+919876543210')
+  for (const v of ['12345', '1234567890', 'a@b.c']) assert.equal(toPhone(v), null)
+})

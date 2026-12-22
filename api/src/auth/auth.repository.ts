@@ -1,0 +1,56 @@
+import { Injectable } from '@nestjs/common'
+import type { Tx } from '../common/db.js'
+import { SESSION_DAYS } from '../common/session.js'
+
+@Injectable()
+export class AuthRepository {
+  findLogin(q: Tx, identifier: string) {
+    return q.one<{ id: string; password_hash: string }>('select id, password_hash from users where email = $1 or phone = $1', [identifier])
+  }
+  passwordHash(q: Tx, userId: string) {
+    return q.one<{ password_hash: string }>('select password_hash from users where id = $1', [userId])
+  }
+  /** Counts this try before the password is checked, so many tries at once cannot slip through. True when locked. */
+  async countAttempt(q: Tx, identifier: string) {
+    await q.rows(`delete from login_attempts where last_at < now() - interval '1 day'`)
+    await q.rows('insert into login_attempts (identifier, failures) values ($1, 0) on conflict do nothing', [identifier])
+    const a = await q.one<{ locked: boolean | null }>('select locked_until > now() as locked from login_attempts where identifier = $1 for update', [identifier])
+    if (a?.locked) return true
+    // From the fifth wrong try: 1 minute, then 2, 4, 8 and at most 15.
+    await q.rows(
+      `update login_attempts set failures = failures + 1, last_at = now(),
+         locked_until = case when failures >= 4 then now() + least(15, power(2, least(failures, 20) - 4)) * interval '1 minute' end
+       where identifier = $1`,
+      [identifier],
+    )
+    return false
+  }
+  clearAttempts(q: Tx, identifier: string) {
+    return q.rows('delete from login_attempts where identifier = $1', [identifier])
+  }
+  schools(q: Tx, userId: string) {
+    return q.rows<{ id: string; name: string }>('select * from user_schools($1)', [userId])
+  }
+  async createSession(q: Tx, tokenHash: string, userId: string, schoolId: string | null) {
+    await q.rows('delete from sessions where user_id = $1 and expires_at < now()', [userId])
+    await q.rows(`insert into sessions values ($1, $2, $3, now() + $4 * interval '1 day')`, [tokenHash, userId, schoolId, SESSION_DAYS])
+  }
+  useSchool(q: Tx, tokenHash: string, schoolId: string) {
+    return q.rows('update sessions set active_school_id = $2 where token_hash = $1', [tokenHash, schoolId])
+  }
+  endSession(q: Tx, tokenHash: string) {
+    return q.rows('delete from sessions where token_hash = $1', [tokenHash])
+  }
+  /** Ends every other session, so a stolen login stops working. */
+  async setPassword(q: Tx, userId: string, hash: string, temporary: boolean, keepSession = '') {
+    await q.rows('update users set password_hash = $2, must_change_password = $3 where id = $1', [userId, hash, temporary])
+    await q.rows('delete from sessions where user_id = $1 and token_hash <> $2', [userId, keepSession])
+  }
+  person(q: Tx, userId: string) {
+    return q.one(
+      `select u.email, u.phone, s.first_name, s.last_name, c.name as school_name
+       from users u left join staff s on s.user_id = u.id left join schools c on c.id = s.school_id where u.id = $1`,
+      [userId],
+    )
+  }
+}

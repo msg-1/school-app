@@ -1,0 +1,97 @@
+import { Injectable } from '@nestjs/common'
+import { audit } from '../audit/audit.service.js'
+import { AuthRepository } from '../auth/auth.repository.js'
+import type { SchoolCtx } from '../common/context.js'
+import { Db, type Row, type Tx } from '../common/db.js'
+import { AppError, notFound } from '../common/errors.js'
+import { hashPassword, temporaryPassword } from '../common/passwords.js'
+import type { Role } from '../common/permissions.js'
+import { StaffRepository } from './staff.repository.js'
+
+export type StaffInput = {
+  firstName: string; lastName: string; qualification: string
+  phone: string | null; email: string | null; roles: Role[]; isActive: boolean
+}
+const view = (s: Row) => ({ name: `${s.first_name} ${s.last_name}`.trim(), qualification: s.qualification, phone: s.phone, email: s.email, roles: s.roles, active: s.is_active })
+
+@Injectable()
+export class StaffService {
+  constructor(private db: Db, private repo: StaffRepository, private auth: AuthRepository) {}
+
+  list(ctx: SchoolCtx) {
+    return this.db.tx(ctx, (q) => this.repo.list(q))
+  }
+
+  /** Returns a temporary password to hand over, or null when the person already has a login from another school. */
+  async create(ctx: SchoolCtx, b: StaffInput) {
+    if (b.roles.includes('admin')) this.mustBeAdmin(ctx)
+    const password = temporaryPassword()
+    const hash = await hashPassword(password)
+    return this.db.tx(ctx, async (q) => {
+      const { userId, isNew } = await this.findOrAddUser(q, b, hash)
+      const id = await this.repo.add(q, ctx.schoolId, userId, b)
+      await this.repo.setRoles(q, ctx.schoolId, id, b.roles)
+      await audit(q, ctx, 'added', 'staff', id, null, view((await this.repo.find(q, id))!))
+      return { id, temporaryPassword: isNew ? password : null }
+    })
+  }
+
+  /** Also used when a new school's first admin is added. */
+  async findOrAddUser(q: Tx, b: { phone: string | null; email: string | null }, hash: string) {
+    const found = await this.repo.findUser(q, b.phone, b.email)
+    if (found.length > 1) throw new AppError(409, 'DUPLICATE', 'This phone and email belong to two different people.')
+    const u = found[0]
+    if (!u) return { userId: await this.repo.addUser(q, b.phone, b.email, hash), isNew: true }
+    if ((b.phone && b.phone !== u.phone) || (b.email && b.email !== u.email))
+      throw new AppError(409, 'DUPLICATE', 'This phone or email belongs to a login with different details. Enter only the one they log in with.')
+    return { userId: u.id, isNew: false }
+  }
+
+  update(ctx: SchoolCtx, id: string, b: StaffInput) {
+    return this.db.tx(ctx, async (q) => {
+      await this.repo.lock(q)
+      const old = await this.repo.find(q, id)
+      if (!old) throw notFound('staff member')
+      if (old.roles.includes('admin') || b.roles.includes('admin')) this.mustBeAdmin(ctx)
+      const losesAdmin = old.is_active && old.roles.includes('admin') && !(b.isActive && b.roles.includes('admin'))
+      if (losesAdmin && !(await this.repo.otherActiveAdmins(q, id)))
+        throw new AppError(409, 'LAST_ADMIN', 'This is the only admin. Give another person the admin role first.')
+      const stopsTeaching = !b.isActive || !b.roles.includes('teacher')
+      const teaching = stopsTeaching ? await this.repo.teaching(q, id) : []
+      if (teaching.length)
+        throw new AppError(409, 'STILL_TEACHING', `Assign another teacher to ${teaching.map((t) => t.name).join(', ')} first.`)
+      if (b.phone !== old.phone || b.email !== old.email) {
+        await this.mustOwnLogin(q, ctx, old.user_id, 'change their phone or email')
+        await this.repo.setContact(q, old.user_id, b.phone, b.email)
+      }
+      await this.repo.update(q, id, b)
+      await this.repo.setRoles(q, ctx.schoolId, id, b.roles)
+      await audit(q, ctx, 'changed', 'staff', id, view(old), view((await this.repo.find(q, id))!))
+    })
+  }
+
+  async resetPassword(ctx: SchoolCtx, id: string) {
+    const password = temporaryPassword()
+    const hash = await hashPassword(password)
+    await this.db.tx(ctx, async (q) => {
+      const s = await this.repo.find(q, id)
+      if (!s) throw notFound('staff member')
+      if (s.roles.includes('admin')) this.mustBeAdmin(ctx)
+      await this.mustOwnLogin(q, ctx, s.user_id, 'reset their password')
+      await this.auth.setPassword(q, s.user_id, hash, true)
+      await audit(q, ctx, 'password reset', 'staff', id, null, { name: view(s).name })
+    })
+    return { temporaryPassword: password }
+  }
+
+  /** Stops someone with staff access from making themselves, or a friend, an admin. */
+  private mustBeAdmin(ctx: SchoolCtx) {
+    if (!ctx.roles.includes('admin')) throw new AppError(403, 'NOT_ALLOWED', 'Only an admin can add, change or reset another admin.')
+  }
+
+  /** Stops one school from taking over a login that another school also uses. */
+  private async mustOwnLogin(q: Tx, ctx: SchoolCtx, userId: string, action: string) {
+    if (await this.repo.isShared(q, userId, ctx.schoolId))
+      throw new AppError(409, 'SHARED_LOGIN', `This person also uses their login outside your school, so you cannot ${action}. They can change it themselves.`)
+  }
+}
