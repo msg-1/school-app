@@ -47,6 +47,11 @@ function translate(e: unknown): AppError | null {
   const pg = e as { code?: string; constraint?: string }
   if (pg.code === '23505') return new AppError(409, 'DUPLICATE', DUPLICATES[pg.constraint ?? ''] ?? 'This already exists.')
   if (pg.code === '23503') return new AppError(409, 'IN_USE', 'This is used elsewhere, or something it depends on was removed.')
+  // A character or a date that the database cannot keep.
+  if (['22021', '22P05', '22008', '22003', '22007'].includes(pg.code ?? '')) return new AppError(400, 'BAD_REQUEST', 'Something here cannot be saved. Check dates, numbers and unusual characters.')
+  // The database is restarting, full, or waiting for another save.
+  if (/^(08|53|57P0|57014|55P03|25P0[34]|40P01)/.test(pg.code ?? '') || /ECONN|EPIPE/.test(pg.code ?? '') || /connection|timeout exceeded when trying to connect/i.test(pg.constructor === Error ? (e as Error).message : ''))
+    return new AppError(503, 'BUSY', 'The app is busy for a moment. Nothing was saved. Try again in a minute.')
   if (pg.code === '22P02') return new AppError(404, 'NOT_FOUND', 'This link is not valid.')
   return null
 }
@@ -60,7 +65,7 @@ export class ErrorFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>()
     const known = translate(error)
     // Log the route pattern, never the body: bodies hold personal details.
-    if (!known) console.error(JSON.stringify({ requestId: req.requestId, route: `${req.method} ${req.path}`, error: String((error as Error)?.stack ?? error) }))
+    if (!known || known.status >= 500) console.error(JSON.stringify({ requestId: req.requestId, route: `${req.method} ${req.path}`, error: String((error as Error)?.stack ?? error) }))
     if (!known || known.status >= 500) this.problems.failed(req, error)
     res.status(known?.status ?? 500).json({
       code: known?.code ?? 'SERVER_ERROR',

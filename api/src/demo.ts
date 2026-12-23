@@ -50,8 +50,18 @@ async function must(p: Promise<{ status: number; body: any }>) {
   return r.body
 }
 
+/** The demo's passwords are public, so it never goes beside a real school. */
+async function refuseUsed(url: string) {
+  const c = new pg.Client({ connectionString: url })
+  await c.connect()
+  const { rowCount } = await c.query('select 1 from users limit 1')
+  await c.end()
+  if (rowCount) throw new Error('This database already has people in it. Demo data goes only into an empty one.')
+}
+
 async function demo() {
   if (process.env.NODE_ENV === 'production') throw new Error('Demo data is not for a live database')
+  await refuseUsed(process.env.OWNER_DATABASE_URL!)
   await addOwner(process.env.OWNER_DATABASE_URL!, 'owner@demo.test')
   const app = await createApp()
   await app.listen(0)

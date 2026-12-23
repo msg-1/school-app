@@ -4,6 +4,7 @@ import { type SchoolCtx, Who } from '../common/context.js'
 import { Db, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { Needs } from '../common/guard.js'
+import { type Access, accessFor, type Area, type Override, type Role } from '../common/permissions.js'
 import { id, text, Valid } from '../common/validate.js'
 import { FAMILY, StudentsRepository, taughtBy } from '../students/students.repository.js'
 import { notify } from './notifications.js'
@@ -67,11 +68,13 @@ export class DiaryRepository {
       [batchId],
     )).map((r) => r.user_id)
   }
-  /** The class teacher, or the admins when there is none. */
-  async officeFor(q: Tx, studentId: string) {
-    const [teacher] = await q.rows<{ user_id: string }>(
-      `select s.user_id from enrolments e join batches b on b.id = e.batch_id join staff s on s.id = b.class_teacher_id and s.is_active where e.student_id = $1 and e.to_date is null`, [studentId])
-    if (teacher) return [teacher.user_id]
+  /** The class teacher, or the head when there is none or when the teacher cannot open that part. */
+  async officeFor(q: Tx, studentId: string, area: Area) {
+    const [teacher] = await q.rows<{ user_id: string; roles: Role[]; full: boolean; areas: Partial<Access> }>(
+      `select s.user_id, array(select r.role from staff_roles r where r.staff_id = s.id) as roles, s.id in (select staff_id from acting_heads) as full,
+         coalesce((select a.areas from staff_access a where a.staff_id = s.id and not a.is_full and a.starts_at <= now() and coalesce(a.ends_at, 'infinity') > now()), '{}') as areas
+       from enrolments e join batches b on b.id = e.batch_id join staff s on s.id = b.class_teacher_id and s.is_active where e.student_id = $1 and e.to_date is null`, [studentId])
+    if (teacher && (teacher.full || accessFor(teacher.roles, await q.rows<Override>('select role, area, access from role_permissions'), null, teacher.areas)[area] !== 'none')) return [teacher.user_id]
     return (await q.rows<{ user_id: string }>('select user_id from acting_heads')).map((r) => r.user_id)
   }
 }

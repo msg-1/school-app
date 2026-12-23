@@ -71,7 +71,7 @@ export class AccountsRepository {
     )
   }
   byRequest(q: Tx, key: string) {
-    return q.one('select id from expenses where request_key = $1', [key])
+    return q.one('select id, amount_paise from expenses where request_key = $1', [key])
   }
   async add(q: Tx, schoolId: string, e: Out, userId: string) {
     return (await q.one<{ id: string }>(
@@ -157,7 +157,11 @@ export class AccountsService {
     await this.fees.checkDay(q, ctx, e.paidOn)
     const id = await this.repo.add(q, ctx.schoolId, e, ctx.userId)
     // Sent twice, such as by a double click: it is already saved.
-    if (!id) return { id: (await this.repo.byRequest(q, e.requestKey))!.id }
+    if (!id) {
+      const again = (await this.repo.byRequest(q, e.requestKey))!
+      if (again.amount_paise !== e.amountPaise) throw new AppError(409, 'ALREADY_SAVED', 'This was already saved with another amount. Refresh the page.')
+      return { id: again.id }
+    }
     await audit(q, ctx, 'paid', e.staffId ? 'salary' : 'expense', id, null, { paidTo: e.paidTo, for: e.category, amount: rupees(e.amountPaise), mode: e.mode, paidOn: e.paidOn, note: e.note })
     return { id }
   }

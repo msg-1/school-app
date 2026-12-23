@@ -26,6 +26,8 @@ export const scoreOf = (questions: Key[], answers: (number | null)[]) => questio
 
 /** Everyone does a normal subject. Only those who chose it do an elective. `e` is the enrolment and `j` the subject. */
 export const TAKES = `(not j.is_elective or exists (select 1 from student_electives v where v.enrolment_id = e.id and v.subject_id = j.id))`
+/** In the section now, or until the year's last day when already moved to next year. */
+const HERE = `(e.to_date is null or e.to_date = (select y.ends_on from batches h join academic_years y on y.id = h.year_id where h.id = e.batch_id))`
 
 @Injectable()
 export class TestsRepository {
@@ -35,7 +37,7 @@ export class TestsRepository {
       `select s.id, s.title, s.last_date, s.batch_id, s.subject_id, j.name as subject, t.name || ' ' || b.name as section, y.status, s.last_date < ${TODAY} as is_over,
          (select count(*)::int from test_questions n where n.test_id = s.id) as questions, (select coalesce(sum(n.marks), 0)::int from test_questions n where n.test_id = s.id) as marks,
          (select count(*)::int from submissions u where u.test_id = s.id) as submitted,
-         (select count(*)::int from enrolments e where e.batch_id = b.id and e.to_date is null and ${TAKES}) as students
+         (select count(*)::int from enrolments e where e.batch_id = b.id and ${HERE} and ${TAKES}) as students
        from tests s join subjects j on j.id = s.subject_id join batches b on b.id = s.batch_id join standards t on t.id = b.standard_id join academic_years y on y.id = b.year_id
        where ($1::uuid is null or exists (select 1 from batch_subjects x where x.batch_id = s.batch_id and x.subject_id = s.subject_id and x.teacher_id = $1)) and ($2::uuid is null or s.id = $2)
        order by s.last_date desc, s.created_at desc limit 300`,
@@ -59,7 +61,7 @@ export class TestsRepository {
     return q.rows(
       `select c.id, trim(c.first_name || ' ' || c.last_name) as name, u.answers, u.submitted_at
        from tests s join subjects j on j.id = s.subject_id join students c on c.school_id = s.school_id left join submissions u on u.test_id = s.id and u.student_id = c.id
-       where s.id = $1 and (u.student_id is not null or exists (select 1 from enrolments e where e.student_id = c.id and e.batch_id = s.batch_id and e.to_date is null and ${TAKES}))
+       where s.id = $1 and (u.student_id is not null or exists (select 1 from enrolments e where e.student_id = c.id and e.batch_id = s.batch_id and ${HERE} and ${TAKES}))
        order by lower(c.first_name), lower(c.last_name), c.id`,
       [testId],
     )
@@ -85,7 +87,7 @@ export class TestsRepository {
       `select s.id, s.title, s.last_date, j.name as subject, s.last_date < ${TODAY} as is_over, u.answers, u.submitted_at,
          (select count(*)::int from test_questions n where n.test_id = s.id) as questions, (select coalesce(sum(n.marks), 0)::int from test_questions n where n.test_id = s.id) as marks
        from tests s join subjects j on j.id = s.subject_id left join submissions u on u.test_id = s.id and u.student_id = $1
-       where u.student_id is not null or exists (select 1 from enrolments e where e.student_id = $1 and e.batch_id = s.batch_id and e.to_date is null and ${TAKES})
+       where u.student_id is not null or exists (select 1 from enrolments e where e.student_id = $1 and e.batch_id = s.batch_id and ${HERE} and ${TAKES})
        order by s.last_date desc, s.created_at desc limit 200`,
       [studentId],
     )

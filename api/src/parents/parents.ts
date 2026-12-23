@@ -73,7 +73,7 @@ export class ParentsService {
       if (Date.parse(l.to) - Date.parse(l.from) > 60 * 86_400_000) throw new AppError(400, 'INVALID_INPUT', 'For more than 60 days, speak to the school.', { to: 'This is more than 60 days.' })
       const row = await this.attendance.addLeave(q, ctx.schoolId, id, l, ctx.userId)
       const when = l.from === l.to ? nice(l.from) : `${nice(l.from)} to ${nice(l.to)}`
-      await notify(q, ctx.schoolId, await this.diary.officeFor(q, id), 'leave', row!.id, `${child.name} is on leave: ${when}. ${l.reason}`, '/attendance')
+      await notify(q, ctx.schoolId, await this.diary.officeFor(q, id, 'attendance'), 'leave', row!.id, `${child.name} is on leave: ${when}. ${l.reason}`, '/attendance')
       return row
     })
   }
@@ -96,7 +96,7 @@ export class ParentsService {
     return this.forChild(ctx, id, 'diary', async (q, child) => {
       if (ctx.studentId && (await this.settings.values(q)).studentsWrite !== 'yes') throw new AppError(403, 'NOT_ALLOWED', 'Your school does not take messages from students here. Speak to your teacher.')
       const messageId = await this.diary.add(q, ctx.schoolId, { studentId: id, body, forStudent: !!ctx.studentId }, ctx.userId, ctx.studentId ? 'student' : 'parent')
-      await notify(q, ctx.schoolId, await this.diary.officeFor(q, id), 'diary', messageId, `${child.name}${ctx.studentId ? '' : '’s parent'}: ${body}`, `/diary?student=${id}`)
+      await notify(q, ctx.schoolId, await this.diary.officeFor(q, id, 'diary'), 'diary', messageId, `${child.name}${ctx.studentId ? '' : '’s parent'}: ${body}`, `/diary?student=${id}`)
       // Parents know what their child writes.
       if (ctx.studentId) await notify(q, ctx.schoolId, (await this.students.parentsOf(q, [id])).map((p) => p.user_id), 'diary', messageId, `${child.name} wrote to the school: ${body}`, `/my/diary?child=${id}`)
       return { id: messageId }

@@ -302,6 +302,7 @@ export class TransportService {
   }
   updateStop(ctx: SchoolCtx, id: string, s: StopInput) {
     return this.db.tx(ctx, async (q) => {
+      await this.fees.turn(q)
       const old = await this.findStop(q, id)
       await this.repo.updateStop(q, id, s)
       // A new fee applies from this month. Months already charged keep theirs.
@@ -345,6 +346,7 @@ export class TransportService {
   /** Puts a student on a stop from a day, or takes them off the bus when no stop is given. Fees follow from that month. */
   setRide(ctx: SchoolCtx, studentId: string, b: z.infer<typeof Ride>) {
     return this.db.tx(ctx, async (q) => {
+      await this.fees.turn(q)
       await this.students.today(q)
       await q.rows('select id from students where id = $1 for update', [studentId])
       const s = await this.students.find(q, studentId)

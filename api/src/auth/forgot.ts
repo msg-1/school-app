@@ -61,7 +61,7 @@ export class ForgotService {
       `select c.id, trim(c.first_name || ' ' || c.last_name) as name from students c where c.exited_on is null and (c.user_id = $1
          or c.id in (select l.student_id from guardian_students l join guardians g on g.id = l.guardian_id where g.user_id = $1)) order by c.first_name, c.id limit 1`, [userId]))!
     if (is.parent) return send(await this.requests.heads(q), `The parent of ${c.name} forgot their password. Reset it, and give them the new one.`, `/students/${c.id}`)
-    await send(await this.diary.officeFor(q, c.id), `${c.name} forgot their password. You can reset it.`, `/students/${c.id}`)
+    await send(await this.diary.officeFor(q, c.id, 'students'), `${c.name} forgot their password. You can reset it.`, `/students/${c.id}`)
     await send((await this.students.parentsOf(q, [c.id])).map((p) => p.user_id), `${c.name} forgot their password. You can reset it.`, `/my/login?child=${c.id}`)
   }
 }

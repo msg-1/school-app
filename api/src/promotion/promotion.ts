@@ -52,6 +52,7 @@ export class PromotionService {
   /** Ends this year's place on its last day and starts the new one on the first day of the next year. */
   promote(ctx: SchoolCtx, id: string, moves: { studentId: string; toBatchId: string }[], carryDues: boolean) {
     return this.db.tx(ctx, async (q) => {
+      await this.feesRepo.turn(q)
       const from = await this.from(q, id)
       const ids = moves.map((m) => m.studentId)
       await this.feesRepo.lock(q, ids)

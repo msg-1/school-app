@@ -45,8 +45,13 @@ export class PasswordRequests {
     return !!(await q.one('insert into password_requests (school_id, user_id, asked_by) values ($1, $2, $3) on conflict do nothing returning id', [schoolId, userId, askedBy]))
   }
 
+  /** Two schools can act on one login at the same moment. They take turns. */
+  hold(q: Tx, userId: string) {
+    return q.rows('select pg_advisory_xact_lock(hashtext($1))', [userId])
+  }
   /** Uses up an approval, or says what is missing. The platform owner needs none. */
   async use(q: Tx, ctx: SchoolCtx, userId: string) {
+    await this.hold(q, userId)
     const open = await q.one<{ status: string; fresh: boolean }>(
       `select status, coalesce(decided_at > now() - ${APPROVED}, false) as fresh from password_requests where user_id = $1 and school_id = $2 and status in ('waiting', 'approved') for update`, [userId, ctx.schoolId])
     if (!ctx.isPlatformOwner && !(open?.status === 'approved' && open.fresh))
@@ -57,6 +62,7 @@ export class PasswordRequests {
   }
   /** After a reset nothing is left to ask. The other schools are told, so that nobody resets it again. */
   async close(q: Tx, userId: string, by: string | null) {
+    await this.hold(q, userId)
     for (const s of await this.auth.schools(q, userId)) {
       await enter(q, s.id)
       const done = await q.rows(`update password_requests set status = 'done' where user_id = $1 and school_id = $2 and status in ('waiting', 'approved') returning id`, [userId, s.id])
@@ -95,6 +101,7 @@ export class RequestsService {
   }
   async decide(ctx: Ctx, userId: string, approve: boolean) {
     await this.db.tx(this.scope, async (q) => {
+      await this.requests.hold(q, userId)
       const waiting = await q.rows<{ id: string; school_id: string }>(`select id, school_id from password_requests where user_id = $1 and status = 'waiting'`, [userId])
       if (!waiting.length) throw notFound('request')
       const u = (await this.logins.find(q, { id: userId }))!

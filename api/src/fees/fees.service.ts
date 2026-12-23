@@ -38,6 +38,10 @@ export class FeesService {
     if (!ctx.roles.includes('admin') && Date.parse(today) - Date.parse(on) > late * 86_400_000)
       throw new AppError(400, 'INVALID_INPUT', `Only the head can enter money from more than ${late} days ago.`, { paidOn: 'This is too long ago.' })
   }
+  /** See FeesRepository.turn. */
+  turn(q: Tx) {
+    return this.repo.turn(q)
+  }
   async syncStudents(q: Tx, ids: string[], busFrom: string | null = null) {
     await this.repo.sync(q, ids, await this.settings.values(q), busFrom)
   }
@@ -63,6 +67,7 @@ export class FeesService {
 
   addItem(ctx: SchoolCtx, batchIds: string[], b: ItemInput) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       for (const id of new Set(batchIds)) {
         const s = await this.batch(q, id)
         this.checkInstalments(b.instalments, s.starts_on, s.ends_on)
@@ -79,6 +84,7 @@ export class FeesService {
 
   changeItem(ctx: SchoolCtx, id: string, b: ItemInput) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       const { old, section } = await this.openItem(q, id)
       this.checkInstalments(b.instalments, section.starts_on, section.ends_on)
       if ((await this.repo.items(q, section.id)).some((i) => i.id !== id && i.name.toLowerCase() === b.name.toLowerCase())) throw new AppError(409, 'DUPLICATE', `${section.section} already has a fee called ${b.name}.`)
@@ -90,6 +96,7 @@ export class FeesService {
   }
   removeItem(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       const { old, section } = await this.openItem(q, id)
       await this.repo.removeItem(q, id)
       await this.syncStudents(q, await this.repo.studentsIn(q, [section.id]))
@@ -106,6 +113,7 @@ export class FeesService {
   /** Copies fees the other sections do not have yet. Between years, due dates move along by a year. */
   copyItems(ctx: SchoolCtx, fromId: string, toIds: string[]) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       const from = await this.batch(q, fromId)
       const items = await this.repo.items(q, fromId)
       let added = 0
@@ -157,6 +165,7 @@ export class FeesService {
   }
   setChosen(ctx: SchoolCtx, studentId: string, itemId: string, on: boolean) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       const s = await this.find(q, studentId)
       const i = (await this.repo.chosen(q, studentId)).find((x) => x.id === itemId)
       if (!i) throw notFound('fee')
@@ -217,11 +226,15 @@ export class FeesService {
   }
   reversePayment(ctx: SchoolCtx, id: string, reason: string) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       await this.checkApprover(q, ctx)
       const p = await this.repo.payment(q, id)
       if (!p) throw notFound('receipt')
       await this.repo.lock(q, [p.student_id])
       if (!(await this.repo.reverse(q, 'payments', id, ctx.userId, reason))) throw new AppError(409, 'ALREADY_REVERSED', 'This receipt was already cancelled.')
+      // What it held in place may now follow the fee structure again.
+      await this.repo.dropLateOf(q, id)
+      await this.syncStudents(q, [p.student_id])
       await audit(q, ctx, 'cancelled', 'payment', id, { receiptNo: p.receipt_no, name: p.receipt.student.name, amount: rupees(p.amount_paise) }, { reason })
       await this.tell(q, ctx, p.student_id, 'payment_cancelled', id, `Receipt ${p.receipt_no} for ${rupees(p.amount_paise)} was cancelled: ${reason}`)
     })
@@ -236,7 +249,7 @@ export class FeesService {
       if (!charges.length || charges.length !== new Set(b.chargeIds).size) throw changed()
       const max = (await this.settings.values(q)).maxDiscount as number
       const limits: number[] = []
-      for (const c of charges) limits.push(b.kind === 'waiver' ? c.due_paise : Math.max(0, Math.min(c.due_paise, Math.floor((c.amount_paise * max) / 100) - (await this.repo.discounted(q, c.id)))))
+      for (const c of charges) limits.push(b.kind === 'waiver' ? c.due_paise : Math.max(0, Math.min(c.due_paise, Math.round((c.amount_paise * max) / 100) - (await this.repo.discounted(q, c.id)))))
       const amounts = b.percent !== null ? charges.map((c) => Math.round((c.amount_paise * b.percent!) / 100)) : spread(b.amountPaise!, limits)
       if (!amounts || amounts.some((a, i) => a > limits[i]!))
         throw new AppError(409, b.kind === 'discount' ? 'DISCOUNT_LIMIT' : 'FEE_OVERPAID',
@@ -247,11 +260,13 @@ export class FeesService {
   }
   reverseReduction(ctx: SchoolCtx, id: string, reason: string) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       await this.checkApprover(q, ctx)
       const r = await this.repo.reduction(q, id)
       if (!r) throw notFound('discount')
       await this.repo.lock(q, [r.student_id])
       if (!(await this.repo.reverse(q, 'fee_reductions', id, ctx.userId, reason))) throw new AppError(409, 'ALREADY_REVERSED', 'This was already cancelled.')
+      await this.syncStudents(q, [r.student_id])
       await audit(q, ctx, 'cancelled', r.kind, id, { name: (await this.find(q, r.student_id)).name, fee: r.name, amount: rupees(r.amount_paise) }, { reason })
     })
   }

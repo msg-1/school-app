@@ -82,7 +82,7 @@ export class AuthService {
         school: ctx.schoolId ? { id: ctx.schoolId, ...school, ...(await this.settings.look(q)) } : null,
         children,
         paused: ctx.schoolId ? null : await this.repo.paused(q, ctx.userId),
-        unread: await this.repo.unread(q, ctx.userId),
+        unread: await this.repo.unread(q, ctx.userId, ctx.modules),
         schools: await this.repo.schools(q, ctx.userId),
       }
     })

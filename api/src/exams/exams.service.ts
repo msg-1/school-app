@@ -10,7 +10,8 @@ import { StudentsRepository } from '../students/students.repository.js'
 import { ExamsRepository, type MarkInput } from './exams.repository.js'
 import { type Band, examPercent, gradeOf, line, type Mark, ranks, whole, yearPercent } from './marks.js'
 
-const one = (n: number) => String(Math.round(n * 10) / 10)
+// The first rounding removes the tiny errors of computer sums, so 28.75 becomes 28.8.
+const one = (n: number) => String(Math.round(Number((n * 10).toFixed(6))) / 10)
 
 @Injectable()
 export class ExamsService {
@@ -132,7 +133,7 @@ export class ExamsService {
       return { ...p, can_enter: this.canEnter(ctx, p), list: await this.repo.marks(q, id) }
     })
   }
-  saveMarks(ctx: SchoolCtx, id: string, list: MarkInput[]) {
+  saveMarks(ctx: SchoolCtx, id: string, list: MarkInput[], clear: string[]) {
     return this.db.tx(ctx, async (q) => {
       await this.repo.lockPaper(q, id)
       const p = await this.paper(q, ctx, id)
@@ -140,15 +141,18 @@ export class ExamsService {
       this.checkOpen(p)
       const old = await this.repo.marks(q, id)
       const names = new Map(old.map((s) => [s.id as string, s.name as string]))
-      if (list.some((m) => !names.has(m.studentId)) || new Set(list.map((m) => m.studentId)).size < list.length) throw new AppError(409, 'LIST_CHANGED', 'The student list has changed. Refresh the page.')
+      const touched = [...list.map((m) => m.studentId), ...clear]
+      if (touched.some((s) => !names.has(s)) || new Set(touched).size < touched.length) throw new AppError(409, 'LIST_CHANGED', 'The student list has changed. Refresh the page.')
+      const locked = old.find((s) => s.locked && touched.includes(s.id))
+      if (locked) throw new AppError(409, 'PUBLISHED', `The report card of ${locked.name} is published. The head must take it back before the marks can change.`)
       const fields: Record<string, string> = {}
       for (const m of list) if (m.status === 'present' && (m.theory > p.theory_max || m.internal > p.internal_max)) fields[m.studentId] = `The highest is ${m.theory > p.theory_max ? p.theory_max : p.internal_max}.`
       if (Object.keys(fields).length) throw new AppError(400, 'INVALID_INPUT', 'Some marks are too high.', fields)
       const clean = list.map((m) => (m.status === 'present' ? m : { ...m, theory: 0, internal: 0 }))
-      await this.repo.saveMarks(q, ctx.schoolId, id, clean, [...names.keys()].filter((s) => !list.some((m) => m.studentId === s)))
+      await this.repo.saveMarks(q, ctx.schoolId, id, clean, clear)
       const show = (m?: { status?: string | null; theory: number; internal: number }) => (!m?.status ? 'none' : m.status === 'present' ? `${m.theory}+${m.internal}` : m.status)
       const before = new Map(old.map((s) => [s.id as string, show(s as any)]))
-      const changed = [...names].filter(([s]) => before.get(s) !== show(clean.find((m) => m.studentId === s)))
+      const changed = [...names].filter(([s]) => touched.includes(s) && before.get(s) !== show(clean.find((m) => m.studentId === s)))
       const say = (get: (s: string) => string) => Object.fromEntries(changed.map(([s, n]) => [n, get(s)]))
       if (changed.length) await audit(q, ctx, 'entered', 'marks', id, say((s) => before.get(s)!), { exam: p.exam, section: p.section, subject: p.subject, ...say((s) => show(clean.find((m) => m.studentId === s))) })
     })
@@ -268,7 +272,7 @@ export class ExamsService {
   withdraw(ctx: SchoolCtx, batchId: string, examId: string | null, reason: string) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.section(q, ctx, batchId)
-      const ids = (await this.repo.withdraw(q, batchId, examId)).map((r) => r.id)
+      const ids = (await this.repo.withdraw(q, (await this.repo.members(q, batchId)).map((m) => m.id), b.year_id, examId)).map((r) => r.id)
       if (!ids.length) throw new AppError(409, 'NOT_PUBLISHED', 'These report cards are not published.')
       await unnotify(q, 'report', ids)
       await audit(q, ctx, 'took back', 'report cards', batchId, { section: b.section, students: ids.length }, { reason })

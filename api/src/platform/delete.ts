@@ -29,8 +29,10 @@ export class DeleteService {
     await this.db.tx(ctx, async (q) => {
       const s = await q.one(`select trim(first_name || ' ' || last_name) as name, admission_no from students where id = $1 for update`, [id])
       if (!s) throw notFound('student')
-      const paid = await q.rows('select receipt_no, reversed_on from payments where student_id = $1 order by seq', [id])
+      const paid = await q.rows(`select receipt_no, reversed_on, to_char(paid_on, 'YYYY-MM') <> to_char(reversed_on, 'YYYY-MM') as over_months from payments where student_id = $1 order by seq`, [id])
       if (paid.some((p) => !p.reversed_on)) throw new AppError(409, 'HAS_PAID', `${s.name} has payments, and the school’s accounts need them. Cancel each payment first, or record an exit instead.`)
+      // Taking these away would change the closing amount of a month that is over.
+      if (paid.some((p) => p.over_months)) throw new AppError(409, 'IN_ACCOUNTS', `A payment of ${s.name} was cancelled in a later month, so the accounts of both months need it. Record an exit instead.`)
       await q.rows('select delete_student($1)', [id])
       await audit(q, ctx, 'deleted', 'student', id, { ...s, ...(paid.length && { cancelledReceipts: paid.map((p) => p.receipt_no) }) }, null)
     })

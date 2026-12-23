@@ -429,7 +429,7 @@ describe('settings', () => {
     assert.equal(s.value, 6)
     assert.deepEqual(s.scheduled, [{ value: 4, from: '2099-01-01' }])
     await ok(w.a.admin('POST', '/settings/yearStart/undo'))
-    assert.deepEqual((await value('yearStart')).scheduled, [{ value: 6, from: '2099-01-01' }])
+    assert.deepEqual((await value('yearStart')).scheduled, [])
   })
   test('bad values and unknown settings are refused', async () => {
     assert.equal((await w.a.admin('PUT', '/settings/yearStart', { value: 13 })).status, 400)

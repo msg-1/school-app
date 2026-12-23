@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common'
+import { Injectable, type OnApplicationShutdown } from '@nestjs/common'
 import pg from 'pg'
 import type { Ctx } from './context.js'
 
@@ -18,12 +18,23 @@ export type Tx = {
 type Scope = Pick<Ctx, 'schoolId' | 'isPlatformOwner'>
 
 @Injectable()
-export class Db implements OnModuleDestroy {
-  private pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+export class Db implements OnApplicationShutdown {
+  // The limits keep one stuck save from holding every connection, which would stop every school.
+  private pool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL, max: 20, connectionTimeoutMillis: 5_000,
+    lock_timeout: 8_000, statement_timeout: 30_000, idle_in_transaction_session_timeout: 30_000,
+  })
 
   constructor() {
     // When the database restarts, idle connections fail. Without this the whole server would stop; the pool simply opens new ones.
+    // The pool only listens to idle connections, so busy ones are heard here. Their query fails, and the pool drops them.
+    this.pool.on('connect', (c) => c.on('error', () => {}))
     this.pool.on('error', (e) => console.error(JSON.stringify({ error: `Database connection lost: ${e.message}` })))
+  }
+
+  /** Fails when the database cannot be used. */
+  ready() {
+    return this.tx(null, (q) => q.one('select 1 from schools limit 1'))
   }
 
   /** Runs `work` in one transaction that can only see the given school's rows. No scope means no school's rows. */
@@ -49,7 +60,8 @@ export class Db implements OnModuleDestroy {
     }
   }
 
-  onModuleDestroy() {
+  /** After the last request is answered. */
+  onApplicationShutdown() {
     return this.pool.end()
   }
 }

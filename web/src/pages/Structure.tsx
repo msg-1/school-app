@@ -2,12 +2,14 @@ import { ArrowRight, BookOpen, ChevronDown, ChevronRight, CirclePlus, Pencil, Pl
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, count, names } from '../api'
-import { Confirm, Form, Page, Problem, Side, Text, useCan, useLoad, useSave, useToast } from '../ui'
+import { Confirm, Form, Page, Problem, Side, Text, useCan, useLoad, useSave, useToast, useMe } from '../ui'
 
 /** The whole school in one place: board, then class with its subjects, then section. */
 export function Structure() {
   const s = useLoad('/structure')
-  const batches = useLoad<any[]>('/batches')
+  const { me } = useMe()
+  const seesSections = me.access.batches !== 'none'
+  const batches = useLoad<any[]>(seesSections ? '/batches' : null)
   const [find, setFind] = useState('')
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [board, setBoard] = useState<any>()
@@ -44,7 +46,7 @@ export function Structure() {
       </div>
       {s.data && !s.data.courses.length && <div className="empty"><p>Nothing here yet. {can && <Link to="/school/boards">Choose the boards your school runs</Link>}</p></div>}
       {s.data?.courses.length > 0 && !boards.length && <p className="faint">Nothing matches.</p>}
-      <ul className="structure">{batches.data && boards?.map((c: any) => (
+      <ul className="structure">{(batches.data || !seesSections) && boards?.map((c: any) => (
         <li key={c.id}>
           <div className="node">{opener(c.id, <b>{names(c)}</b>)}{c.last_year && <em className="mark">Stops after {c.last_year}</em>}<small>{count(c.classes.length, 'class', 'classes')}, {count(c.classes.reduce((n: number, k: any) => n + sectionsOf(k).length, 0), 'section')}</small>
             {can && <button className="icon" title="Edit" aria-label={`Edit ${c.name}`} onClick={() => setBoard(c)}><Pencil /></button>}</div>

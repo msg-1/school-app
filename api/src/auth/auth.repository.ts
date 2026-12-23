@@ -1,3 +1,4 @@
+import { SHOWN } from '../diary/notifications.js'
 import { Injectable } from '@nestjs/common'
 import type { Tx } from '../common/db.js'
 import { SESSION_DAYS } from '../common/session.js'
@@ -67,8 +68,8 @@ export class AuthRepository {
       [guardianId, studentId],
     )
   }
-  async unread(q: Tx, userId: string) {
-    return (await q.one<{ n: number }>('select count(*)::int as n from notifications where user_id = $1 and read_at is null', [userId]))!.n
+  async unread(q: Tx, userId: string, modules: string[] | null) {
+    return (await q.one<{ n: number }>(`select count(*)::int as n from notifications where user_id = $1 and read_at is null and ${SHOWN('$2')}`, [userId, modules]))!.n
   }
   /** What waits for the platform owner. */
   async waiting(q: Tx) {

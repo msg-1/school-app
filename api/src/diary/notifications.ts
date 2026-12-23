@@ -12,11 +12,15 @@ export const notify = (q: Tx, schoolId: string, userIds: string[], type: string,
   )
 export const unnotify = (q: Tx, type: string, refs: string[]) => q.rows('delete from notifications where type = $1 and ref = any($2)', [type, refs])
 
+/** Alerts of a part of the app that the school switched off are hidden, not deleted. */
+const PART: Record<string, string> = { diary: 'diary', absence: 'attendance', leave: 'attendance', test: 'tests', report: 'exams' }
+export const SHOWN = (modules: string) => `(${modules}::text[] is null or coalesce(${`case type ${Object.entries(PART).map(([t, m]) => `when '${t}' then '${m}'`).join(' ')} else case when type like 'fee%' or type in ('payment', 'receipt') then 'fees' when type like 'bus%' then 'transport' end end`}, '') = any (${modules} || ''::text))`
+
 @Injectable()
 export class NotificationsService {
   constructor(private db: Db) {}
   list(ctx: Ctx) {
-    return this.db.tx(ctx, (q) => q.rows('select id, type, body, link, read_at, created_at from notifications where user_id = $1 order by id desc limit 50', [ctx.userId]))
+    return this.db.tx(ctx, (q) => q.rows(`select id, type, body, link, read_at, created_at from notifications where user_id = $1 and ${SHOWN('$2')} order by id desc limit 50`, [ctx.userId, ctx.modules]))
   }
   readAll(ctx: Ctx) {
     return this.db.tx(ctx, (q) => q.rows('update notifications set read_at = now() where user_id = $1 and read_at is null', [ctx.userId]))

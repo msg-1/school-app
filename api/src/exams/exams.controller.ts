@@ -14,8 +14,8 @@ const New = Exam.extend({ ...Maxima.shape, batchIds }).refine((m) => m.theoryMax
 const Sections = Maxima.extend({ batchIds }).refine((m) => m.theoryMax + m.internalMax > 0, some)
 const Paper = Maxima.refine((m) => m.theoryMax + m.internalMax > 0, some)
 const mark = z.number('Enter the marks.').min(0, 'Marks cannot be below 0.').max(1000).multipleOf(0.5, 'Use whole or half marks.')
-/** Students left out have no marks yet. */
-const Marks = z.object({ marks: z.array(z.object({ studentId: id, status: z.enum(['present', 'absent', 'excused']), theory: mark, internal: mark })).max(500) })
+/** Only what this person changed. Students in neither list keep the marks they have, which someone else may have entered meanwhile. */
+const Marks = z.object({ clear: z.array(id).max(500).default([]), marks: z.array(z.object({ studentId: id, status: z.enum(['present', 'absent', 'excused']), theory: mark, internal: mark })).max(500) })
 const Which = z.object({ batch: id, exam: id.optional() })
 const Report = z.object({ batchId: id, examId: id.nullish().transform((v) => v ?? null) })
 const Remark = Report.extend({ studentId: id, remark: optionalText(300) })
@@ -62,7 +62,7 @@ export class ExamsController {
   }
   @Put('papers/:id/marks') @HttpCode(204) @Needs('exams', 'own')
   async saveMarks(@Who() ctx: SchoolCtx, @Param('id') paperId: string, @Body(new Valid(Marks)) b: z.infer<typeof Marks>) {
-    await this.service.saveMarks(ctx, paperId, b.marks)
+    await this.service.saveMarks(ctx, paperId, b.marks, b.clear)
   }
 }
 

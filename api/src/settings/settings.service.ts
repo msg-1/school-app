@@ -54,12 +54,13 @@ export class SettingsService {
     })
   }
 
-  /** Puts back what applied before the last change. The change itself stays in the history. */
+  /** Puts back what applied before the last change, which stays in the history. A change planned for later is simply taken back, so that nothing happens on that day. */
   undo(ctx: SchoolCtx, key: string) {
     const def = this.def(key)
     return this.db.tx(ctx, async (q) => {
       const last = await this.repo.latest(q, key)
       if (!last) throw new AppError(409, 'NOTHING_TO_UNDO', 'This setting has not been changed.')
+      if (await this.repo.cancelPlan(q, last.id)) return audit(q, ctx, 'undone', 'planned setting', key, { value: last.value, from: last.effective_from }, null)
       const value = (await this.repo.before(q, key, last.id, last.effective_from))?.value ?? def.start
       const row = await this.repo.add(q, ctx, key, value, last.effective_from)
       await audit(q, ctx, 'undone', 'setting', key, { value: last.value }, { value, from: row!.effective_from })

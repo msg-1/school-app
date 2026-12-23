@@ -117,6 +117,7 @@ export class StudentsService {
     const made = new Map(await Promise.all(phones.map(async (p) => { const password = temporaryPassword(); return [p, { password, hash: await hashPassword(password) }] as const })))
     const ready = await this.passwords(logins ? list.length : 0)
     return this.db.tx(ctx, async (q) => {
+      await this.fees.turn(q)
       const batch = batchId ? await this.openBatch(q, ctx, batchId) : null
       if (!batch && ctx.access.students === 'own') throw new AppError(403, 'NOT_ALLOWED', 'Choose your own section. Only the class teacher or the office can admit students.')
       const fields = await this.form(q, isAdmin(ctx))
@@ -160,6 +161,7 @@ export class StudentsService {
     const password = temporaryPassword()
     const hash = await hashPassword(password)
     return this.db.tx(ctx, async (q) => {
+      await this.fees.turn(q)
       const old = await this.repo.find(q, id)
       if (!old) throw notFound('student')
       const d = readDetails(await this.form(q, isAdmin(ctx)), b.details, !old.exited_on)
@@ -173,6 +175,8 @@ export class StudentsService {
         await this.repo.setGuardian(q, ctx.schoolId, id, u?.userId ?? null)
         if (u?.isNew) made = { name: old.name, phone: b.phone!, password }
       }
+      // Fees for new students depend on the joining date.
+      if (b.joinedOn !== old.joined_on && !old.exited_on) await this.charge(q, [id])
       const secret = privateChanged(old.details, details)
       await audit(q, ctx, 'changed', 'student', id, forLog(old), { ...forLog({ ...b, details }), ...(secret.length && { privateFieldsChanged: secret }) })
       return { password: made }
@@ -181,12 +185,21 @@ export class StudentsService {
 
   changeSection(ctx: SchoolCtx, id: string, batchId: string, from: string) {
     return this.db.tx(ctx, async (q) => {
-      const s = await this.present(q, id)
+      await this.fees.turn(q)
+      let s = await this.present(q, id)
       if (s.batch_id === batchId) throw new AppError(409, 'SAME_SECTION', 'They are already in this section.')
       const batch = await this.openBatch(q, ctx, batchId)
+      const now = s.batch_id ? await this.repo.batch(q, s.batch_id) : null
+      if (now?.status === 'current' && batch.status === 'future') throw new AppError(409, 'NEXT_YEAR', 'This section is of the next year. Use Move to next year, so that this year stays complete.')
+      if (now?.status === 'future' && batch.status === 'current') {
+        // They were moved up by mistake. This year's place opens again as it was, and the change goes on from there.
+        await this.repo.undoMoveUp(q, s.enrolment_id)
+        s = await this.present(q, id)
+      }
       const start = this.firstDay(batch, from)
-      if (await this.repo.markedOnOrAfter(q, id, start)) throw new AppError(409, 'ALREADY_MARKED', 'Attendance is already saved for that day. Choose a later day.')
-      if (s.enrolment_id && start <= s.section_from) await this.repo.moveEnrolment(q, s.enrolment_id, batchId)
+      if (s.batch_id !== batchId && (await this.repo.markedOnOrAfter(q, id, start))) throw new AppError(409, 'ALREADY_MARKED', 'Attendance is already saved for that day. Choose a later day.')
+      if (s.batch_id === batchId) { /* back where they were */ }
+      else if (s.enrolment_id && start <= s.section_from) await this.repo.moveEnrolment(q, s.enrolment_id, batchId)
       else {
         if (s.enrolment_id) await this.repo.closeEnrolment(q, id, dayBefore(start))
         await this.repo.enrol(q, ctx.schoolId, id, batchId, start)
@@ -198,6 +211,7 @@ export class StudentsService {
 
   exit(ctx: SchoolCtx, id: string, on: string, tcNo: string, reason: string) {
     return this.db.tx(ctx, async (q) => {
+      await this.fees.turn(q)
       const s = await this.present(q, id)
       const today = await this.repo.today(q)
       if (on > today) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { on: 'This day has not come yet.' })
@@ -232,6 +246,7 @@ export class StudentsService {
   /** Undoes an exit made by mistake. The student then needs a section again. */
   bringBack(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
+      await this.fees.turn(q)
       const s = await this.repo.find(q, id)
       if (!s?.exited_on) throw notFound('past student')
       await this.repo.setExit(q, id, null, '', '')
@@ -338,13 +353,17 @@ export class StudentsService {
   }
   async submitByLink(token: string, values: Record<string, unknown>) {
     await this.withLink(token, async (q, s) => {
+      // First, so that of two people sending at once only one gets through. A refused form brings the link back.
+      if (!(await this.repo.removeLinks(q, s.id)).length) throw this.linkOver()
       await this.submit(q, s, values, null)
-      await this.repo.removeLinks(q, s.id)
     })
+  }
+  private linkOver() {
+    return new AppError(404, 'LINK_OVER', 'This link has expired or was already used. Ask the school for a new one.')
   }
   private async withLink<T>(token: string, work: (q: Tx, s: Row) => Promise<T>) {
     const target = await this.db.tx(null, (q) => this.repo.linkTarget(q, hashToken(token)))
-    if (!target) throw new AppError(404, 'LINK_OVER', 'This link has expired or was already used. Ask the school for a new one.')
+    if (!target) throw this.linkOver()
     return this.db.tx({ schoolId: target.school_id, isPlatformOwner: false }, async (q) => {
       const s = await this.repo.find(q, target.student_id)
       if (!s) throw notFound('student')

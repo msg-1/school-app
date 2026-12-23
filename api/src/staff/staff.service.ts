@@ -55,7 +55,7 @@ export class StaffService {
       await this.repo.lock(q)
       const old = await this.repo.find(q, id)
       if (!old) throw notFound('staff member')
-      if (old.roles.includes('admin') || b.roles.includes('admin')) this.mustBeAdmin(ctx)
+      if (old.roles.includes('admin') || b.roles.includes('admin') || (old.has_full && id !== ctx.staffId)) this.mustBeAdmin(ctx)
       if (ctx.standsIn && id === ctx.staffId && [...b.roles].sort().join() !== [...old.roles].sort().join())
         throw new AppError(403, 'OWN_ROLES', 'You have the head’s access for a time. Only the head can change your own roles.')
       const [was, will] = [old.is_active && old.roles.includes('admin'), b.isActive && b.roles.includes('admin')]
@@ -74,6 +74,8 @@ export class StaffService {
       }
       await this.repo.update(q, id, b)
       await this.repo.setRoles(q, ctx.schoolId, id, b.roles)
+      // Access given for a time must not come back with them, or stay when they are no longer the head.
+      if ((!b.isActive || (will && !was)) && (await this.repo.endAccess(q, id))) await audit(q, ctx, 'stopped', 'access of one person', id, { name: view(old).name }, null)
       await audit(q, ctx, 'changed', 'staff', id, view(old), view((await this.repo.find(q, id))!))
     })
   }
@@ -84,8 +86,9 @@ export class StaffService {
     await this.db.tx(ctx, async (q) => {
       const s = await this.repo.find(q, id)
       if (!s) throw notFound('staff member')
-      if (s.roles.includes('admin')) this.mustBeAdmin(ctx)
+      if (s.roles.includes('admin') || s.has_full) this.mustBeAdmin(ctx)
       if (await this.repo.isShared(q, s.user_id, ctx.schoolId)) await this.requests.use(q, ctx, s.user_id)
+      else await this.requests.close(q, s.user_id, ctx.schoolId)
       await this.auth.setPassword(q, s.user_id, hash, true)
       await audit(q, ctx, 'password reset', 'staff', id, null, { name: view(s).name })
     })
@@ -97,7 +100,7 @@ export class StaffService {
     return this.db.tx(ctx, async (q) => {
       const s = await this.repo.find(q, id)
       if (!s) throw notFound('staff member')
-      if (s.roles.includes('admin')) this.mustBeAdmin(ctx)
+      if (s.roles.includes('admin') || s.has_full) this.mustBeAdmin(ctx)
       await this.requests.ask(q, ctx, s.user_id, view(s).name)
     })
   }
@@ -114,7 +117,7 @@ export class StaffService {
     }
   }
 
-  /** Stops someone with staff access from making themselves, or a friend, the head. */
+  /** Stops someone with staff access from making themselves, or a friend, the head, and from using the login of whoever has the head's access. */
   private mustBeAdmin(ctx: SchoolCtx) {
     if (!ctx.roles.includes('admin') || ctx.standsIn) throw new AppError(403, 'NOT_ALLOWED', 'Only the head can do this.')
   }

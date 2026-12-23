@@ -57,7 +57,7 @@ export class ExamsRepository {
     return q.rows(
       `select p.id, p.exam_id, p.batch_id, p.subject_id, p.theory_max, p.internal_max, x.name as exam, y.status, t.name || ' ' || b.name as section, j.name as subject, trim(s.first_name || ' ' || s.last_name) as teacher,
          bs.teacher_id, b.class_teacher_id, m.students, m.entered,
-         exists (select 1 from report_cards r where r.batch_id = p.batch_id and r.published_at is not null and (r.exam_id = p.exam_id or r.exam_id is null)) as is_published
+         exists (select 1 from report_cards r join enrolments e on e.student_id = r.student_id and e.batch_id = r.batch_id and ${MEMBER} where r.batch_id = p.batch_id and r.published_at is not null and (r.exam_id = p.exam_id or r.exam_id is null)) as is_published
        from exam_papers p join exams x on x.id = p.exam_id join batches b on b.id = p.batch_id join academic_years y on y.id = b.year_id join standards t on t.id = b.standard_id join courses c on c.id = t.course_id
        join subjects j on j.id = p.subject_id left join batch_subjects bs on bs.batch_id = p.batch_id and bs.subject_id = p.subject_id left join staff s on s.id = bs.teacher_id
        cross join lateral (select count(*)::int as students, count(k.student_id)::int as entered from enrolments e left join exam_marks k on k.paper_id = p.id and k.student_id = e.student_id where e.batch_id = p.batch_id and ${MEMBER} and ${TAKES}) m
@@ -75,10 +75,13 @@ export class ExamsRepository {
   highest(q: Tx, paperId: string) {
     return q.one<{ theory: number; internal: number }>('select coalesce(max(theory), 0)::float8 as theory, coalesce(max(internal), 0)::float8 as internal from exam_marks where paper_id = $1', [paperId])
   }
-  /** Marks from an earlier section show here too, so a student who moved is not marked twice. */
+  /** Someone who moved here may have marks from their earlier section, out of another highest. Those are shown, but are not marks of this paper. `locked`: their own report card is published. */
   marks(q: Tx, paperId: string) {
     return q.rows(
-      `select distinct on (lower(c.first_name), lower(c.last_name), c.id) c.id, trim(c.first_name || ' ' || c.last_name) as name, c.admission_no, k.status, k.theory::float8 as theory, k.internal::float8 as internal
+      `select distinct on (lower(c.first_name), lower(c.last_name), c.id) c.id, trim(c.first_name || ' ' || c.last_name) as name, c.admission_no,
+         case when k.paper_id = p.id then k.status end as status, case when k.paper_id = p.id then k.theory::float8 end as theory, case when k.paper_id = p.id then k.internal::float8 end as internal,
+         case when k.paper_id <> p.id then case k.status when 'present' then (k.theory + k.internal)::float8 || '/' || (o.theory_max + o.internal_max) else initcap(k.status) end end as earlier,
+         exists (select 1 from report_cards r where r.student_id = c.id and r.year_id = y.id and r.published_at is not null and (r.exam_id = p.exam_id or r.exam_id is null)) as locked
        from exam_papers p join batches b on b.id = p.batch_id join academic_years y on y.id = b.year_id join subjects j on j.id = p.subject_id
        join enrolments e on e.batch_id = p.batch_id and ${MEMBER} and ${TAKES} join students c on c.id = e.student_id
        left join (exam_marks k join exam_papers o on o.id = k.paper_id) on o.exam_id = p.exam_id and o.subject_id = p.subject_id and k.student_id = c.id
@@ -153,8 +156,9 @@ export class ExamsRepository {
       [schoolId, r.studentId, r.yearId, r.examId, r.batchId, JSON.stringify(r.data)],
     ))!.id
   }
-  withdraw(q: Tx, batchId: string, examId: string | null) {
-    return q.rows<{ id: string }>('update report_cards set data = null, published_at = null where batch_id = $1 and exam_id is not distinct from $2 and published_at is not null returning id', [batchId, examId])
+  /** Only of those still in the section. Someone who moved or left keeps their card, because publishing again would not make them a new one. */
+  withdraw(q: Tx, students: string[], yearId: string, examId: string | null) {
+    return q.rows<{ id: string }>('update report_cards set data = null, published_at = null where student_id = any($1) and year_id = $2 and exam_id is not distinct from $3 and published_at is not null returning id', [students, yearId, examId])
   }
   published(q: Tx, studentId: string) {
     return q.rows(`select r.id, r.batch_id, r.published_at, r.data from report_cards r join academic_years y on y.id = r.year_id where r.student_id = $1 and r.published_at is not null order by y.starts_on desc, r.published_at desc`, [studentId])

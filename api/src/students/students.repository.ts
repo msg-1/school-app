@@ -107,6 +107,11 @@ export class StudentsRepository {
   closeEnrolment(q: Tx, studentId: string, lastDay: string) {
     return q.rows('update enrolments set to_date = $2 where student_id = $1 and to_date is null', [studentId, lastDay])
   }
+  /** Drops the place of the coming year and opens the one before it again. */
+  async undoMoveUp(q: Tx, enrolmentId: string) {
+    const [e] = await q.rows('delete from enrolments where id = $1 returning student_id', [enrolmentId])
+    await q.rows('update enrolments set to_date = null where id = (select id from enrolments where student_id = $1 order by from_date desc limit 1)', [e!.student_id])
+  }
   async moveEnrolment(q: Tx, enrolmentId: string, batchId: string) {
     await q.rows('delete from student_electives where enrolment_id = $1', [enrolmentId])
     await q.rows('update enrolments set batch_id = $2 where id = $1', [enrolmentId, batchId])
@@ -173,7 +178,7 @@ export class StudentsRepository {
     return q.rows(`insert into update_links values ($1, $2, $3, now() + interval '48 hours')`, [hash, schoolId, studentId])
   }
   removeLinks(q: Tx, studentId: string) {
-    return q.rows('delete from update_links where student_id = $1', [studentId])
+    return q.rows('delete from update_links where student_id = $1 returning student_id', [studentId])
   }
   linkTarget(q: Tx, hash: string) {
     return q.one<{ school_id: string; student_id: string }>('select * from update_link_target($1)', [hash])

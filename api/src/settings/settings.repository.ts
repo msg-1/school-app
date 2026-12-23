@@ -38,6 +38,10 @@ export class SettingsRepository {
       [key, id, on],
     )
   }
+  /** Takes back a change that has not started. The database refuses any other. */
+  cancelPlan(q: Tx, id: string) {
+    return q.one(`delete from settings where id = $1 and effective_from > ${TODAY} returning id`, [id])
+  }
   add(q: Tx, ctx: Pick<SchoolCtx, 'schoolId' | 'userId'>, key: string, value: unknown, from: string | null) {
     return q.one<{ effective_from: string }>(
       `insert into settings (school_id, key, value, effective_from, changed_by)

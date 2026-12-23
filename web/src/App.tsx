@@ -150,7 +150,7 @@ export function App() {
         <BrowserRouter>
           {me.mustChangePassword ? <main className="alone"><ChangePassword first /></main>
             : !me.school && me.schools.length ? <ChooseSchool />
-            : <Shell />}
+            : <Shell key={me.school?.id} />}
         </BrowserRouter>
       </ToastArea>
     </MeContext>
