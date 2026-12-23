@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import http from 'node:http'
+import { gunzipSync } from 'node:zlib'
 const pg = createRequire(new URL('../api/package.json', import.meta.url))('pg')
 
 const { BASE = 'http://127.0.0.1:3101', OWNER_DATABASE_URL, SAMPLE_PASSWORD, LIVE } = process.env
@@ -48,7 +49,8 @@ function call(person, method, path, body, name = path) {
   const data = body === undefined ? undefined : JSON.stringify(body)
   const start = performance.now()
   return new Promise((done) => {
-    const end = (status, text = '', headers = {}) => {
+    const end = (status, data = Buffer.alloc(0), headers = {}) => {
+      const text = () => (headers['content-encoding'] === 'gzip' ? gunzipSync(data) : data).toString()
       const ms = performance.now() - start
       const key = `${method} ${name.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id').replace(/\?.*/, '')}`
       if (!seen.call.has(key)) seen.call.set(key, [])
@@ -56,17 +58,17 @@ function call(person, method, path, body, name = path) {
       seen.all++
       seen.codes.set(status, (seen.codes.get(status) ?? 0) + 1)
       // 409 is a proper answer, such as "someone else changed this".
-      if (status === 0 || (status >= 400 && status !== 409)) { seen.bad++; const w = `${status} ${key} ${text.slice(0, 80)}`; seen.why.set(w, (seen.why.get(w) ?? 0) + 1) }
-      done({ status, ms, headers, get body() { try { return JSON.parse(text) } catch { return null } } })
+      if (status === 0 || (status >= 400 && status !== 409)) { seen.bad++; const w = `${status} ${key} ${text().slice(0, 80)}`; seen.why.set(w, (seen.why.get(w) ?? 0) + 1) }
+      done({ status, ms, headers, get body() { try { return JSON.parse(text()) } catch { return null } } })
     }
-    const req = http.request(BASE + path, { method, agent, timeout: 30_000, headers: { ...(person?.cookie && { cookie: person.cookie }), ...(data && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }) } }, (res) => {
+    const req = http.request(BASE + path, { method, agent, timeout: 30_000, headers: { 'accept-encoding': 'gzip', ...(person?.cookie && { cookie: person.cookie }), ...(data && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }) } }, (res) => {
       const parts = []
       res.on('data', (d) => { parts.push(d); seen.bytes += d.length })
-      res.on('end', () => end(res.statusCode, Buffer.concat(parts).toString(), res.headers))
-      res.on('error', () => end(0, 'cut off'))
+      res.on('end', () => end(res.statusCode, Buffer.concat(parts), res.headers))
+      res.on('error', () => end(0, Buffer.from('cut off')))
     })
     req.on('timeout', () => req.destroy(new Error('timeout')))
-    req.on('error', (e) => end(0, e.message))
+    req.on('error', (e) => end(0, Buffer.from(e.message)))
     req.end(data)
   })
 }

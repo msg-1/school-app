@@ -7,7 +7,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LIVE_PORT=$(sed -n 's/^APP_PORT=//p' .env); LIVE_PORT=${LIVE_PORT:-3000}
 PASS=$(openssl rand -hex 16); LOGIN=$(sed -n 's/^.*[Pp]assword[^:]*: *//p' sample-logins.txt | head -1 | tr -d '\r')
 [ -n "$LOGIN" ] || { echo 'No password found in sample-logins.txt'; exit 1; }
-IMAGE=$(docker compose images -q app | head -1)
+IMAGE=${IMAGE:-$(docker compose images -q app | head -1)}
 CPUS=${CPUS:-0-5}
 clean() { kill "${STATS:-}" 2>/dev/null || true; docker rm -fv load-tester load-app load-db >/dev/null 2>&1 || true; docker network rm load-net >/dev/null 2>&1 || true; }
 trap clean EXIT
@@ -18,6 +18,8 @@ for _ in $(seq 30); do docker exec load-db pg_isready -h 127.0.0.1 -U postgres -
 docker exec load-db psql -qU postgres -d school_load -c "create role school_app login nosuperuser nobypassrls password '$PASS'"
 echo 'Copying the data...'
 docker compose exec -T db pg_dump -U postgres school | docker exec -i load-db psql -qU postgres -d school_load -v ON_ERROR_STOP=1 >/dev/null
+# The tested version may be newer than the live one.
+docker run --rm --network load-net -e OWNER_DATABASE_URL="postgres://postgres:$PASS@load-db:5432/school_load" -e APP_DB_PASSWORD="$PASS" "$IMAGE" node api/dist/migrate.js
 docker exec load-db psql -qU postgres -d school_load -c analyze
 docker run -d --name load-app --network load-net --cpuset-cpus "$CPUS" --memory 2g -p 127.0.0.1:3101:3000 -e DATABASE_URL="postgres://school_app:$PASS@load-db:5432/school_load" "$IMAGE" >/dev/null
 sleep 6
