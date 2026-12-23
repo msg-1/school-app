@@ -39,7 +39,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | Someone sees too much or too little | `common/permissions.ts`, `common/guard.ts` |
 | A form is rejected | the module's `*.controller.ts` (schemas) |
 | A rule or total is wrong | the module's `*.service.ts` |
-| A student is charged too much or too little | `WANTED` in `fees/fees.repository.ts` |
+| A student is charged too much or too little | `TO_CHARGE` in `fees/fees.repository.ts` |
 | A grade, percentage or rank is wrong | `exams/marks.ts` |
 | A stop is marked wrongly, or an arrival time is off | `transport/run.ts` |
 | Data is missing or slow | the module's `*.repository.ts` |

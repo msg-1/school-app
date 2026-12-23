@@ -11,16 +11,26 @@ import { SettingsService } from '../settings/settings.service.js'
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time.')
 const Periods = z.object({
   periods: z.array(z.object({ id: id.nullish(), name: text('a period name', 40), startsAt: time, endsAt: time, isBreak: z.boolean() })).max(20, 'Use 20 periods or fewer.'),
+  /** The periods this page started from, so that one added meanwhile is not removed unseen. */
+  known: z.array(id).max(100).optional(),
 })
 const Days = z.object({
   weekdays: z.array(z.int().min(0).max(6)).min(1, 'Choose at least one day.'),
   slots: z.array(z.object({ batchId: id, periodId: id, subjectId: id })).max(5000),
+  /** What this page showed for these days, so that what someone else saved meanwhile is not lost. */
+  known: z.array(z.object({ weekday: z.int(), batchId: id, periodId: id, subjectId: id })).max(35000).optional(),
 })
 type PeriodInput = z.infer<typeof Periods>['periods'][number]
 type Slot = z.infer<typeof Days>['slots'][number]
 
+const changed = () => new AppError(409, 'LIST_CHANGED', 'Someone else changed the timetable. Refresh the page.')
+
 @Injectable()
 export class TimetableRepository {
+  /** Two people saving at once take turns. */
+  turn(q: Tx) {
+    return q.rows(`select pg_advisory_xact_lock(hashtextextended('timetable' || current_school(), 0))`)
+  }
   periods(q: Tx) {
     return q.rows('select id, name, starts_at, ends_at, is_break from periods order by starts_at')
   }
@@ -87,7 +97,7 @@ export class TimetableService {
     })
   }
   /** Gives back the id of each period, in the order sent, so that new ones can be filled at once. */
-  savePeriods(ctx: SchoolCtx, list: PeriodInput[]) {
+  savePeriods(ctx: SchoolCtx, list: PeriodInput[], known?: string[]) {
     const sorted = list.toSorted((a, b) => a.startsAt.localeCompare(b.startsAt))
     for (const [i, p] of sorted.entries()) {
       if (p.endsAt <= p.startsAt) throw new AppError(400, 'INVALID_INPUT', `${p.name} must end after it starts.`)
@@ -95,12 +105,14 @@ export class TimetableService {
       if (next && next.startsAt < p.endsAt) throw new AppError(400, 'INVALID_INPUT', `${next.name} starts before ${p.name} ends.`)
     }
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
       const old = await this.repo.periods(q)
+      if (known && old.some((p) => !known.includes(p.id))) throw changed()
       await this.repo.removePeriodsExcept(q, sorted.flatMap((p) => p.id ?? []))
       const ids = new Map<PeriodInput, string>()
       for (const p of sorted)
         if (!p.id) ids.set(p, await this.repo.addPeriod(q, ctx.schoolId, p))
-        else if (!(await this.repo.updatePeriod(q, p)).length) throw new AppError(409, 'LIST_CHANGED', 'Someone else changed the periods. Refresh the page.')
+        else if (!(await this.repo.updatePeriod(q, p)).length) throw changed()
       await this.repo.clearBreaks(q)
       const show = (l: Row[]) => l.map((p) => `${p.name} ${p.starts_at ?? p.startsAt} to ${p.ends_at ?? p.endsAt}`)
       await audit(q, ctx, 'changed', 'periods', ctx.schoolId, { periods: show(old) }, { periods: show(sorted) })
@@ -108,8 +120,12 @@ export class TimetableService {
     })
   }
   /** Replaces whole days, for every section. Clashes are allowed and reported, because some are on purpose, such as games. */
-  saveDays(ctx: SchoolCtx, weekdays: number[], slots: Slot[]) {
+  saveDays(ctx: SchoolCtx, weekdays: number[], slots: Slot[], known?: (Slot & { weekday: number })[]) {
     return this.db.tx(ctx, async (q) => {
+      await this.repo.turn(q)
+      const line = (d: number, b: string, p: string, s: string) => [d, b, p, s].join()
+      const now = known && (await this.repo.slots(q)).filter((s) => weekdays.includes(s.weekday)).map((s) => line(s.weekday, s.batch_id, s.period_id, s.subject_id)).sort()
+      if (now && now.join() !== known.map((s) => line(s.weekday, s.batchId, s.periodId, s.subjectId)).sort().join()) throw changed()
       const batches = new Map((await this.repo.batches(q)).map((b) => [b.id, new Set((b.subjects as Row[]).map((s) => s.id))]))
       const teaching = new Set((await this.repo.periods(q)).filter((p) => !p.is_break).map((p) => p.id))
       if (slots.some((s) => !batches.get(s.batchId)?.has(s.subjectId) || !teaching.has(s.periodId)) || new Set(slots.map((s) => s.batchId + s.periodId)).size < slots.length)
@@ -130,10 +146,10 @@ export class TimetableController {
   }
   @Put('periods') @Needs('timetable', 'edit')
   periods(@Who() ctx: SchoolCtx, @Body(new Valid(Periods)) b: z.infer<typeof Periods>) {
-    return this.service.savePeriods(ctx, b.periods)
+    return this.service.savePeriods(ctx, b.periods, b.known)
   }
   @Put('days') @HttpCode(204) @Needs('timetable', 'edit')
   async days(@Who() ctx: SchoolCtx, @Body(new Valid(Days)) b: z.infer<typeof Days>) {
-    await this.service.saveDays(ctx, b.weekdays, b.slots)
+    await this.service.saveDays(ctx, b.weekdays, b.slots, b.known)
   }
 }

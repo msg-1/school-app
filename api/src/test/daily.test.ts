@@ -288,6 +288,11 @@ describe('timetable', () => {
     assert.equal((await ok(b.teacher.as('GET', '/timetable'))).slots.length, 0)
     assert.equal((await ok(b.parent('GET', `/my/${b.ids[0]}/timetable`))).slots.length, 2)
     assert.equal((await admin('PUT', '/timetable/days', { weekdays: [1], slots: [{ batchId: a.batchId, periodId: tea.id, subjectId: english.id }] })).status, 409)
+    // Someone still has the page from before open. What was saved since is not lost.
+    const old = saved.slots.map((s: any) => ({ weekday: s.weekday, batchId: s.batch_id, periodId: s.period_id, subjectId: s.subject_id })).filter((s: any) => s.weekday === 1)
+    assert.equal((await admin('PUT', '/timetable/days', { weekdays: [1], slots: [], known: old.slice(1) })).body.code, 'LIST_CHANGED')
+    assert.equal((await admin('PUT', '/timetable/periods', { periods: [], known: [one.id] })).body.code, 'LIST_CHANGED')
+    await ok(admin('PUT', '/timetable/days', { weekdays: [1], slots, known: old }))
     // A new subject teacher shows in every period at once.
     await ok(admin('PUT', `/batches/${b.batchId}/subjects/${english.id}`, { teacherId: b.teacher.id }))
     assert.equal((await ok(admin('GET', '/timetable'))).clashes.length, 0)

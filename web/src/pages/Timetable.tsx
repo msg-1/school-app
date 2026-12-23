@@ -1,5 +1,5 @@
 import { Plus, Printer, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, today, WEEKDAYS } from '../api'
 import { newKey } from '../money'
 import { Page, Problem, SaveBar, Tabs, useCan, useLoad, useMe, useSave, useToast } from '../ui'
@@ -86,6 +86,8 @@ function Grid({ t, can, onSaved, onCancel }: { t: Table; can: boolean; onSaved: 
   const [periods, setPeriods] = useState(was)
   const [saved] = useState<Record<string, string>>(() => Object.fromEntries(t.slots.map((s) => [cell(s.weekday, s.batch_id, s.period_id), s.subject_id])))
   const [cells, setCells] = useState(saved)
+  /** What the server holds for each day saved in this attempt, for trying again after a later day failed. */
+  const there = useRef<Record<number, { batchId: string; periodId: string; subjectId: string }[]>>({})
   const s = useSave()
   const toast = useToast()
   const change = (key: string, x: Partial<Draft>) => setPeriods(periods.map((p) => (p.key === key ? { ...p, ...x } : p)))
@@ -107,15 +109,21 @@ function Grid({ t, can, onSaved, onCancel }: { t: Table; can: boolean; onSaved: 
   const save = () => s.run(async () => {
     let ids = periods.map((p) => p.id)
     if (periodChanges) {
-      ids = (await api<{ ids: string[] }>('PUT', '/timetable/periods', { periods: periods.map(({ key: _, ...p }) => p) })).ids
+      ids = (await api<{ ids: string[] }>('PUT', '/timetable/periods', { periods: periods.map(({ key: _, ...p }) => p), known: was.map((p) => p.id) })).ids
       // If a day fails below, trying again must not add the new periods twice.
       const kept = periods.map((p, i) => ({ ...p, id: ids[i]! }))
       setPeriods(kept)
       setWas(kept)
     }
     const idOf = new Map(periods.map((p, i) => [p.key, ids[i]!]))
-    for (const d of t.weekdays.filter(changedOn))
-      await api('PUT', '/timetable/days', { weekdays: [d], slots: t.batches.flatMap((b) => teaching.filter((p) => at(d, b.id, p.key)).map((p) => ({ batchId: b.id, periodId: idOf.get(p.key), subjectId: at(d, b.id, p.key) }))) })
+    // Subjects went away with a period that was removed or became a break.
+    const gone = new Set(t.periods.map((p) => p.id).filter((x) => !teaching.some((p) => idOf.get(p.key) === x)))
+    for (const d of t.weekdays.filter(changedOn)) {
+      const slots = t.batches.flatMap((b) => teaching.filter((p) => at(d, b.id, p.key)).map((p) => ({ batchId: b.id, periodId: idOf.get(p.key)!, subjectId: at(d, b.id, p.key) })))
+      const known = there.current[d] ?? t.slots.filter((x) => x.weekday === d).map((x) => ({ batchId: x.batch_id, periodId: x.period_id, subjectId: x.subject_id }))
+      await api('PUT', '/timetable/days', { weekdays: [d], slots, known: known.filter((x) => !gone.has(x.periodId)).map((x) => ({ ...x, weekday: d })) })
+      there.current[d] = slots
+    }
     toast('Timetable saved')
     await onSaved()
   })
