@@ -265,7 +265,15 @@ footer p { margin-top: .4rem; max-width: 26rem; color: var(--soft); } footer a {
   .scroll { border: 0; } .scroll thead { display: none; } .scroll :is(table, tbody, tr, th, td) { display: block; } .scroll tr { margin-bottom: .8rem; padding: 1rem 1.1rem; border: 1px solid var(--rule); border-radius: .9rem; } .scroll tbody :is(th, td) { padding: 0; border: 0; } .scroll td { margin-top: .6rem; } .scroll td::before { content: attr(data-label); display: block; color: var(--soft); font-size: .875rem; font-weight: 400; } .scroll tbody th { font-weight: 600; }
   .sides, .purpose, .form, .when { grid-template-columns: minmax(0, 1fr); } .stage li:not([aria-current]) span { display: none; }
 }
+.speak { justify-content: center; } .speak [aria-current] { border-color: var(--main); background: var(--desk); }
+.install { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: start; gap: 1.5rem; margin-top: 1.5rem; }
+.install [hidden] { display: none; } .install .tabs { margin-top: 0; } .install .panel > p { margin-top: 1.2rem; }
+.install .big .button { width: 100%; justify-content: center; padding-block: 1rem; font-size: 1.15rem; }
+.taps { display: grid; gap: 1rem; margin-top: 1.2rem; } .taps li { display: flex; align-items: center; gap: 1rem; } .taps .tile { width: 3.2rem; height: 3.2rem; margin: 0; font-size: 1.5rem; }
+.code { text-align: center; } .code .buttons { justify-content: center; } .poster { margin-top: 1.2rem; padding: 1.4rem; border: 1px solid var(--rule); border-radius: .8rem; background: #fff; } .poster img { max-width: 80%; height: auto; margin-inline: auto; } .poster p { margin-top: 1rem; font-weight: 600; }
+.poster .qr svg { display: block; width: min(15rem, 100%); height: auto; margin: .6rem auto; } .poster small { overflow-wrap: anywhere; }
 @media print {
+  main:has(> .install) > .intro, .how-to, .code > :not(.poster) { display: none !important; } .code, .poster { border: 0; background: none; } .install { display: block; } .poster { font-size: 1.6rem; } .poster img { width: 60%; } .poster .qr svg { width: 11cm; }
   .top, footer, aside, .invite, .banner > p:first-child, .skip, .topics > p:last-child { display: none !important; }
   .guide { display: block; } article { break-inside: avoid; margin-bottom: 1rem; } article figure { max-width: 30rem; } .screen { box-shadow: none; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

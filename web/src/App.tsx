@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react'
+import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, Smartphone } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, showSchool, ApiError, type Area, type Me, moment, ROLE_NAMES } from './api'
@@ -10,6 +10,7 @@ import { Attendance } from './pages/Attendance'
 import { AttendanceSummary } from './pages/AttendanceSummary'
 import { Audit } from './pages/Audit'
 import { Buses, ChildBus } from './pages/Bus'
+import { INSTALL, isOnPhone, OnPhone } from './OnPhone'
 import { ChangePassword, ChooseSchool, Login, SecondStep } from './pages/Login'
 import { ChildReports, ChildTest, ChildTests } from './pages/ChildLearning'
 import { Classes } from './pages/Classes'
@@ -212,6 +213,7 @@ function Shell() {
           {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
           {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
           {me.staffId && <button onClick={() => setReporting(true)}><LifeBuoy />Report a problem</button>}
+          {!isOnPhone() && <a href={`${INSTALL}#/`} target="_blank" rel="noreferrer"><Smartphone />Get it on your phone</a>}
           <Link to="/password"><KeyRound />Change password</Link>
           {me.isPlatformOwner && <Link to="/second-step"><ShieldCheck />Second login step</Link>}
           <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
@@ -228,6 +230,7 @@ function Shell() {
         </nav>
       </aside>
       <main id="main" tabIndex={-1}>
+        {!touring && <OnPhone />}
         <MenuContext value={groups}><Crash at={pathname}><Routes>
           {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.at ?? m.to} element={<m.page />} />)}
           {can('exams')(me) && <Route path="/exams/papers/:id" element={<Marks />} />}

@@ -33,7 +33,7 @@ function page(lang, file, { title, active, body, wide, phone }) {
 <meta name="description" content="${safe(x.home.p)}">
 ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${to(l)}">`).join('\n')}
 <link rel="icon" href="${up}assets/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="${up}assets/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="${up}assets/apple-touch-icon.png">${file === 'install.html' ? `\n<link rel="manifest" href="${safe(APP_URL)}manifest.webmanifest">` : ''}
 <link rel="stylesheet" href="${up}assets/style.css">
 <script src="${up}assets/who.js"></script>
 <script src="${up}assets/site.js" defer></script>
@@ -48,11 +48,11 @@ ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${t
 <span class="langs" role="group" aria-label="${x.ui.language}">${icon('Languages')}${Object.keys(texts).map((l) => `<a href="${to(l)}" lang="${l}" data-lang="${l}"${l === lang ? ' aria-current="true"' : ''}>${LANGUAGES[l]}</a>`).join('')}</span></nav>
 </div></header>
 <main id="main">
-${body({ x, up, own, pic: (f) => `${up}assets/pictures/${f}` })}
+${body({ x, up, own, to, pic: (f) => `${up}assets/pictures/${f}` })}
 </main>${['index.html', 'about.html', 'guide.html'].includes(file) ? `\n${invite(x, own)}` : ''}
 <footer><div class="in">
 <div><img class="logo" src="${up}assets/logo.webp" alt="${safe(NAME)}" width="190" height="55" loading="lazy"><p>${x.ui.tagline}. ${x.ui.footer}</p><p>© ${new Date().getFullYear()} ${safe(NAME)}</p></div>
-<div><b>${x.ui.pages}</b>${nav.map(([f, t]) => `<a href="${own}${f}">${t}</a>`).join('')}<a href="${safe(APP_URL)}">${x.ui.app}</a></div>
+<div><b>${x.ui.pages}</b>${nav.map(([f, t]) => `<a href="${own}${f}">${t}</a>`).join('')}<a href="${own}install.html">${x.install.ui}</a><a href="${safe(APP_URL)}">${x.ui.app}</a></div>
 <div class="public"><b>${x.ui.contact}</b><a href="tel:${CONTACT.phone.replaceAll(' ', '')}">${CONTACT.phone}</a><a href="mailto:${CONTACT.email}">${CONTACT.email}</a><a href="${own}contact.html">${x.contact.formH}</a><a href="${own}demo.html">${x.ui.book}</a></div>
 <div><b>${x.ui.guides}</b>${Object.keys(GUIDES).map((g) => `<a href="${own}guides/${g}.html">${x.roles[g].name}</a>`).join('')}</div>
 </div></footer>
@@ -92,6 +92,7 @@ const home = ({ x, own, pic }) => {
   return `<section class="hero"><div><span class="pill">${h.pill}</span><h1>${h.h1}</h1><p>${h.p}</p>${buttons(x, own)}</div>
 <figure class="pair"><div class="screen">${shot(pictures.home[0].computer, pic, x.ui.alt).replace(' loading="lazy"', '')}</div><div class="screen phone">${shot(pictures.child[0].phone, pic, x.ui.alt).replace(' loading="lazy"', '')}</div><figcaption>${h.caption}</figcaption></figure></section>
 <ul class="facts">${h.facts.map(([n, t]) => `<li><b>${n}</b><span>${t}</span></li>`).join('')}</ul>
+<section class="note phones">${tile('Smartphone', 1)}<div><h2>${x.install.homeH}</h2><p>${x.install.homeP}</p><p class="buttons"><a class="button" href="${own}install.html">${icon('QrCode')}${x.install.ui}</a></p></div></section>
 <section class="box">${head(h.demo, 'middle')}${tabs(h.demo.tabs, demos, h.demo.h)}</section>
 <section class="box">${head(h.start, 'middle')}
 <div class="needs"><p><span>${h.start.needs}:</span>${h.start.chips.map((c, i) => `<b>${i + 1}. ${c}</b>`).join('')}</p><small>${h.start.note}</small></div>
@@ -153,6 +154,18 @@ const demo = ({ x, own }) => {
 ${done(d, '<p><b data-chosen></b></p>')}<noscript><p class="tip important">${x.form.noScript}</p>${reach(x)}</noscript></section></div>`
 }
 
+/** How to put the app on a phone. `site.js` picks the tab of this phone, shows the button where the browser allows it, and draws the code. */
+const install = ({ x, to }) => {
+  const i = x.install
+  const steps = (list, signs) => `<ol class="taps">${list.map((t, n) => `<li>${tile(signs[n], n + 1)}<p><b>${n + 1}.</b> ${rich(t)}</p></li>`).join('')}</ol>`
+  return `<section class="intro middle"><h1>${i.h1}</h1><p class="lead">${i.p}</p><p class="buttons speak">${Object.keys(texts).map((l) => `<a class="button" href="${to(l)}" lang="${l}" data-lang="${l}"${texts[l] === x ? ' aria-current="true"' : ''}>${LANGUAGES[l]}</a>`).join('')}</p></section>
+<div class="install"><section class="box how-to">${tabs(['Android', 'iPhone'], [
+    `<p class="big" hidden data-add><button class="button main">${icon('Download')}${i.add}</button></p><p class="tip" role="status" hidden data-added>${icon('CircleCheck')}<span>${i.added}</span></p><p hidden data-by>${i.by}</p>${steps(i.android, ['EllipsisVertical', 'SquarePlus', 'Check'])}`,
+    `<p>${i.apple}</p>${steps(i.iphone, ['Ellipsis', 'Share', 'SquarePlus', 'Check'])}`,
+  ], i.which)}<p class="tip">${icon('LogIn')}<span>${i.after}</span></p><p class="tip important">${icon('Info')}<span>${i.other}</span></p></section>
+<section class="box code" hidden data-code><h2>${i.qrH}</h2><p>${i.qrP}</p><div class="poster"><img src="${x === texts.en ? '' : '../'}assets/logo.webp" alt="${safe(NAME)}" width="260" height="75"><p>${i.scan}</p><div class="qr"></div><small></small></div><p class="buttons"><button class="button print">${icon('Printer')}${i.print}</button></p></section></div>`
+}
+
 const guide = ({ x, own }) => {
   const g = x.guide
   return `<section class="intro middle"><span class="pill">${g.pill}</span><h1>${g.h1}</h1><p class="lead">${g.p}</p></section>
@@ -191,6 +204,7 @@ mkdirSync(new URL('assets/fonts/', DIST), { recursive: true })
 for (const f of ['style.css', 'site.js', 'who.js']) cpSync(here(`./${f}`), new URL(`assets/${f}`, DIST))
 for (const f of ['favicon.ico', 'apple-touch-icon.png', 'symbol.webp', 'logo.webp']) cpSync(here(`../web/public/${f}`), new URL(`assets/${f}`, DIST))
 cpSync(here('./pictures/'), new URL('assets/pictures/', DIST), { recursive: true })
+cpSync(new URL(import.meta.resolve('uqr')), new URL('assets/uqr.mjs', DIST))
 const font = (name) => cpSync(new URL(import.meta.resolve(name)), new URL(`assets/fonts/${name.split('/').at(-1)}`, DIST))
 for (const part of ['latin', 'latin-ext']) font(`@fontsource-variable/inter/files/inter-${part}-wght-normal.woff2`)
 for (const w of [400, 700]) { font(`@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-${w}-normal.woff2`); font(`@fontsource/noto-sans-telugu/files/noto-sans-telugu-telugu-${w}-normal.woff2`) }
@@ -198,6 +212,7 @@ for (const lang of Object.keys(texts)) {
   page(lang, 'index.html', { title: texts[lang].home.title, active: 'index.html', body: home })
   page(lang, 'about.html', { title: texts[lang].about.title, active: 'about.html', body: about })
   page(lang, 'guide.html', { title: texts[lang].guide.title, active: 'guide.html', body: guide })
+  page(lang, 'install.html', { title: texts[lang].install.title, active: 'install.html', body: install })
   page(lang, 'contact.html', { title: texts[lang].contact.title, active: 'contact.html', body: contact })
   page(lang, 'demo.html', { title: texts[lang].demo.title, active: 'demo.html', body: demo })
   for (const g of Object.keys(GUIDES)) page(lang, `guides/${g}.html`, { title: `${texts[lang].roles[g].name} ${texts[lang].ui.handbook}`, active: 'guide.html', body: role(g), wide: true, phone: g === 'driver' })

@@ -377,7 +377,7 @@ export function TemporaryPassword({ name, login, password, onClose }: { name: st
         </>
       ) : <p>{name} already has a login from another school. They use <b>{login}</b> and their usual password.</p>}
       <footer>
-        {password && <button onClick={() => navigator.clipboard.writeText(`${location.origin}\nLogin: ${login}\nTemporary password: ${password}`).then(() => toast('Copied. Paste it into a message to them.'), () => toast('Could not copy. Write it down instead.'))}>Copy login details</button>}
+        {password && <button onClick={() => navigator.clipboard.writeText(`${location.origin}\nLogin: ${login}\nTemporary password: ${password}\nTo put it on a phone: ${location.origin}/site/install.html`).then(() => toast('Copied. Paste it into a message to them.'), () => toast('Could not copy. Write it down instead.'))}>Copy login details</button>}
         <button className="main" onClick={onClose}>Done</button>
       </footer>
     </Dialog>

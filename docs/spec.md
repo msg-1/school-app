@@ -412,6 +412,14 @@ Every module uses the same five kinds of class, so a fault is looked for in the 
 | Tests | `POST /tests`, `POST /tests/:id/submissions`, `GET /tests/:id/results` |
 | Transport | `POST /trips`, `POST /trips/:id/position`, `POST /trips/:id/stops/:stopId`, `POST /trips/:id/end`, `GET /trips`, `GET /my/:child/bus`, `GET /transport`, `PUT /transport/students/:id` |
 
+## On a phone
+There is no app in the Play Store or the App Store. People add the web app to their home screen, and it opens full screen from its own icon.
+
+- `/site/install.html`, in three languages, shows a QR code on a computer (it can be printed) and the steps on a phone. The code holds the address that the page was opened from, so it is right on any server.
+- On Android, Chrome gives a button that adds it. Apple allows no such button, so an iPhone gets four steps.
+- In the app, a bar on phones offers the same once, and the account menu keeps it.
+- It needs HTTPS. Nothing is stored for use without a network: marks and money must never be shown from an old copy.
+
 ## Security and privacy
 
 The app holds children’s records, so these rules apply to every feature from stage 2.

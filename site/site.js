@@ -24,8 +24,28 @@ if (close) { close.hidden = false; close.addEventListener('click', () => { docum
 for (const box of all('[data-tabs]')) {
   const [bar, ...panels] = box.children
   const pick = (n) => { [...bar.children].forEach((b, i) => b.setAttribute('aria-pressed', i === n)); panels.forEach((p, i) => { p.hidden = i !== n }) }
-  pick(0);
+  // How to add the app starts with the kind of phone in the hand. An iPad says that it is a Mac.
+  pick(box.closest('.install') && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) ? 1 : 0);
   [...bar.children].forEach((b, i) => b.addEventListener('click', () => pick(i)))
+}
+
+// Putting the app on a phone.
+const code = document.querySelector('[data-code]')
+if (code) {
+  const [add, added, by] = ['add', 'added', 'by'].map((n) => document.querySelector(`[data-${n}]`))
+  const offer = () => { add.hidden = by.hidden = !window.canAdd }
+  addEventListener('can-add', offer)
+  offer()
+  add.querySelector('button').addEventListener('click', async () => { const ask = window.canAdd; window.canAdd = null; await ask?.prompt(); offer() })
+  addEventListener('appinstalled', () => { window.canAdd = null; offer(); added.hidden = false })
+  const link = location.origin + location.pathname
+  import(new URL('uqr.mjs', document.querySelector('script[src$="site.js"]').src)).then(({ renderSVG }) => {
+    code.querySelector('.qr').innerHTML = renderSVG(link)
+    code.querySelector('small').textContent = link.replace(/^https?:\/\//, '')
+    code.hidden = false
+  })
+  // On a computer the code comes first, because the app goes on the phone.
+  if (!matchMedia('(pointer: coarse)').matches) code.parentElement.prepend(code)
 }
 
 // The demonstration on the home page. Nothing here is real or sent anywhere.
