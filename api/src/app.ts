@@ -12,7 +12,7 @@ import helmet from 'helmet'
 import { AcademicsController } from './academics/academics.controller.js'
 import { AcademicsRepository } from './academics/academics.repository.js'
 import { AcademicsService } from './academics/academics.service.js'
-import { AccountsController, AccountsRepository, AccountsService } from './accounts/accounts.js'
+import { AccountsController, AccountsRepository, AccountsService, PayslipsController } from './accounts/accounts.js'
 import { AttendanceController } from './attendance/attendance.controller.js'
 import { AttendanceRepository } from './attendance/attendance.repository.js'
 import { AttendanceService } from './attendance/attendance.service.js'
@@ -61,7 +61,7 @@ import { TimetableController, TimetableRepository, TimetableService } from './ti
 export const CONTROLLERS = [
   HealthController, AuthController, ForgotController, RequestsController, PlatformController, PlatformLoginsController, DeleteController, ProblemsController, EnquiriesController, SettingsController, PersonalController, AcademicsController, StaffController, HolidaysController, AuditController,
   StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
-  FeesController, AccountsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController, TransportController, TripsController,
+  FeesController, AccountsController, PayslipsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController, TransportController, TripsController,
 ]
 
 @Module({

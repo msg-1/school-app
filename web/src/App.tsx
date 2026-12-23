@@ -27,6 +27,7 @@ import { Enquiries } from './pages/Enquiries'
 import { Problems, ReportProblem } from './pages/Problems'
 import { ResetPassword } from './pages/ResetPassword'
 import { Promote } from './pages/Promote'
+import { Payslip, Payslips } from './pages/Payslips'
 import { Receipt } from './pages/Receipt'
 import { PrintReports, Reports, StudentReports } from './pages/Reports'
 import { SchoolDetails } from './pages/SchoolDetails'
@@ -83,6 +84,7 @@ const GROUPS: Group[] = [
   { label: 'Staff and alumni', about: 'The people who work here, and the students who have left.', items: [
     { to: '/staff', label: 'Staff', does: 'Add staff, give roles and reset passwords', show: can('staff'), page: Staff, at: '/staff/:id?' },
     { to: '/staff-attendance', label: 'Staff attendance', does: 'Mark staff present, absent or on leave', show: can('staff_attendance'), page: StaffAttendance },
+    { to: '/payslips', label: 'My payslips', does: 'What the school paid you each month', show: (me) => !!me.staffId && usesModule('fees')(me), page: Payslips },
     { to: '/alumni', label: 'Alumni', does: 'Students who have left', show: canAll('students'), page: Alumni, at: '/alumni/:id?' },
   ] },
   { label: 'Setup and academics', about: 'How your school is set up. You need this mostly at the start of a year.', items: [
@@ -243,6 +245,7 @@ function Shell() {
           {me.children.length > 0 && <Route path="/my/tests/:id" element={<ChildTest />} />}
           {can('fees')(me) && <Route path="/students/:id/fees" element={<StudentFees />} />}
           {can('fees')(me) && <Route path="/receipts/:id" element={<Receipt />} />}
+          {(me.staffId || can('accounts')(me)) && <Route path="/payslips/:month" element={<Payslip />} />}
           {me.access.batches === 'edit' && <Route path="/promote" element={<Promote />} />}
           {me.children.length > 0 && !me.isStudent && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
           {me.school && <Route path="/alerts" element={<Alerts />} />}

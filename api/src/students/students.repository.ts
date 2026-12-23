@@ -18,6 +18,8 @@ export const SITS = `left join lateral (select x.* from enrolments x where x.stu
 
 const FROM = `from students c ${SITS}
   left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id left join courses o on o.id = t.course_id left join academic_years y on y.id = b.year_id`
+/** The office, and the class teacher. Other teachers of the section see who is in it, but no phone, address or admission details. */
+const KNOWS = (staff: string) => `(${staff}::uuid is null or b.class_teacher_id = ${staff})`
 const NAME = `trim(c.first_name || ' ' || c.last_name)`
 
 const BY_NAME = 'lower(c.first_name), lower(c.last_name), c.id'
@@ -34,14 +36,14 @@ export type Search = { staffId: string | null; find: string; batchId: string | n
 export class StudentsRepository {
   async list(q: Tx, s: Search, size: number) {
     const where = `where ($1::uuid is null or e.batch_id in ${taughtBy('$1')})
-      and ($2 = '' or ${NAME} ilike $3 or c.admission_no ilike $3 or c.phone like $3)
+      and ($2 = '' or ${NAME} ilike $3 or c.admission_no ilike $3 or (${KNOWS('$1')} and c.phone like $3))
       and ($4::uuid is null or e.batch_id = $4 or exists (select 1 from enrolments n where n.student_id = c.id and n.to_date is null and n.batch_id = $4))
       and case $5 when 'past' then c.exited_on is not null when 'review' then exists (select 1 from profile_updates p where p.student_id = c.id and p.status = 'pending') else c.exited_on is null end`
     // % and _ typed by a person are plain letters, not wildcards.
     const params = [s.staffId, s.find, `%${s.find.replace(/[\\%_]/g, '\\$&')}%`, s.batchId, s.state]
     const { total } = (await q.one<{ total: number }>(`select count(*)::int as total ${FROM} ${where}`, params))!
     const rows = await q.rows(
-      `select c.id, ${NAME} as name, c.admission_no, c.phone, c.exited_on, t.name || ' ' || b.name as section, ${HEADLINE('o', 't')} as headline,
+      `select c.id, ${NAME} as name, c.admission_no, case when ${KNOWS('$1')} then c.phone end as phone, c.exited_on, t.name || ' ' || b.name as section, ${HEADLINE('o', 't')} as headline,
               exists (select 1 from profile_updates p where p.student_id = c.id and p.status = 'pending') as review
        ${FROM} ${where} order by ${ORDERS[s.sort]} limit ${size} offset $6`,
       [...params, (s.page - 1) * size],
@@ -51,7 +53,7 @@ export class StudentsRepository {
   export(q: Tx, staffId: string | null) {
     return q.rows(
       `select c.admission_no, c.first_name, c.last_name, c.phone, c.email, c.address, c.joined_on, c.details, t.name as class, b.name as section, y.name as year
-       ${FROM} where c.exited_on is null and ($1::uuid is null or e.batch_id in ${taughtBy('$1')}) order by o.position, t.position, b.name, lower(c.first_name)`,
+       ${FROM} where c.exited_on is null and ${KNOWS('$1')} order by o.position, t.position, b.name, lower(c.first_name)`,
       [staffId],
     )
   }

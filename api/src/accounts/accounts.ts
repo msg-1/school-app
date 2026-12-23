@@ -2,14 +2,15 @@ import { Body, Controller, Get, Header, HttpCode, Injectable, Param, Post, Query
 import { z } from 'zod'
 import { monthDays } from '../attendance/attendance.service.js'
 import { audit } from '../audit/audit.service.js'
-import { type SchoolCtx, Who } from '../common/context.js'
+import { type Ctx, type SchoolCtx, Who } from '../common/context.js'
 import { Db, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
-import { Needs } from '../common/guard.js'
+import { LoggedIn, Needs } from '../common/guard.js'
 import { csv, MODES, paise, rupees } from '../common/money.js'
 import { date, id, optionalText, text, Valid } from '../common/validate.js'
 import { FeesRepository } from '../fees/fees.repository.js'
 import { FeesService } from '../fees/fees.service.js'
+import { notify, unnotify } from '../diary/notifications.js'
 import { SettingsService } from '../settings/settings.service.js'
 
 const month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month.')
@@ -18,10 +19,18 @@ const Find = z.object({ find: z.string().trim().max(60).default(''), page: z.coe
 const PAID_ORDER = { new: 'p.paid_on desc, p.seq desc', old: 'p.paid_on, p.seq', high: 'p.amount_paise desc, p.seq desc', az: `lower(p.receipt->'student'->>'name'), p.seq desc` }
 const common = { amountPaise: paise, mode: z.enum(MODES, 'Choose how it was paid.'), paidOn: date, note: optionalText(200), requestKey: z.uuid() }
 const Expense = z.object({ ...common, category: text('what it was for', 60), paidTo: text('who was paid', 100) })
-const Salary = z.object({ ...common, staffId: id, month })
+const Line = z.object({ name: text('a name for each part', 40), amountPaise: paise })
+/** What the salary is made of. It is written on the payslip. */
+const Parts = z.object({ earnings: z.array(Line).min(1, 'Add at least one earning.').max(12), deductions: z.array(Line).max(12) })
+const total = (list: Line[]) => list.reduce((n, l) => n + l.amountPaise, 0)
+const Salary = z.object({ ...common, staffId: id, month, parts: Parts.nullish().transform((v) => v ?? null) })
+  .refine((s) => !s.parts || total(s.parts.earnings) - total(s.parts.deductions) === s.amountPaise, { message: 'Earnings less deductions must be the amount paid.', path: ['amountPaise'] })
 const Reason = z.object({ reason: text('a reason', 200) })
 type Common = { amountPaise: number; mode: string; paidOn: string; note: string; requestKey: string }
-type Out = Common & { category: string; paidTo: string; staffId: string | null; month: string | null }
+type Line = z.infer<typeof Line>
+type Parts = z.infer<typeof Parts>
+type Out = Common & { category: string; paidTo: string; staffId: string | null; month: string | null; parts: Parts | null }
+const monthName = (m: string) => new Date(`${m}-01`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 /** Each row is money that moved on a day. Cancelling adds a second row on the day it was cancelled, so earlier months keep their closing balance. */
 const LEDGER = `
@@ -55,8 +64,8 @@ export class AccountsRepository {
   }
   entries(q: Tx, from: string, to: string) {
     return q.rows(
-      `select l.id, l.kind, l.on_date, l.amount, l.mode, l.who, l.what, l.is_reversed, l.is_reversal, trim(s.first_name || ' ' || s.last_name) as entered_by
-       from (${LEDGER}) l left join staff s on s.user_id = l.user_id and s.school_id = current_school() where l.on_date between $1 and $2 order by l.on_date desc, l.created_at desc, l.is_reversal desc`,
+      `select l.id, l.kind, l.on_date, l.amount, l.mode, l.who, l.what, l.is_reversed, l.is_reversal, x.staff_id, x.salary_month, trim(s.first_name || ' ' || s.last_name) as entered_by
+       from (${LEDGER}) l left join expenses x on x.id = l.id left join staff s on s.user_id = l.user_id and s.school_id = current_school() where l.on_date between $1 and $2 order by l.on_date desc, l.created_at desc, l.is_reversal desc`,
       [from, to],
     )
   }
@@ -75,9 +84,9 @@ export class AccountsRepository {
   }
   async add(q: Tx, schoolId: string, e: Out, userId: string) {
     return (await q.one<{ id: string }>(
-      `insert into expenses (school_id, category, paid_to, staff_id, salary_month, amount_paise, mode, paid_on, note, request_key, paid_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) on conflict (school_id, request_key) do nothing returning id`,
-      [schoolId, e.category, e.paidTo, e.staffId, e.month, e.amountPaise, e.mode, e.paidOn, e.note, e.requestKey, userId],
+      `insert into expenses (school_id, category, paid_to, staff_id, salary_month, amount_paise, mode, paid_on, note, request_key, paid_by, salary_parts)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) on conflict (school_id, request_key) do nothing returning id`,
+      [schoolId, e.category, e.paidTo, e.staffId, e.month, e.amountPaise, e.mode, e.paidOn, e.note, e.requestKey, userId, e.parts && JSON.stringify(e.parts)],
     ))?.id
   }
   expense(q: Tx, id: string) {
@@ -95,10 +104,19 @@ export class AccountsRepository {
          (select count(*)::int from staff_attendance a where a.staff_id = s.id and a.date between $2 and $3 and a.status = 'absent') as absent,
          (select count(*)::int from staff_attendance a where a.staff_id = s.id and a.date between $2 and $3 and a.status = 'leave') as leave,
          coalesce((select sum(e.amount_paise) from expenses e where e.staff_id = s.id and e.salary_month = $1 and e.reversed_on is null), 0)::bigint as paid_paise,
-         (select e.amount_paise from expenses e where e.staff_id = s.id and e.salary_month < $1 and e.reversed_on is null order by e.salary_month desc, e.created_at desc limit 1) as last_paise
+         (select e.amount_paise from expenses e where e.staff_id = s.id and e.salary_month < $1 and e.reversed_on is null order by e.salary_month desc, e.created_at desc limit 1) as last_paise,
+         (select e.salary_parts from expenses e where e.staff_id = s.id and e.salary_month < $1 and e.reversed_on is null order by e.salary_month desc, e.created_at desc limit 1) as last_parts
        from staff s where s.is_active or exists (select 1 from staff_attendance a where a.staff_id = s.id and a.date between $2 and $3) order by lower(s.first_name), lower(s.last_name)`,
       [m, from, to],
     )
+  }
+  /** What was paid to one person, for one month or for all. */
+  paid(q: Tx, staffId: string, m: string | null) {
+    return q.rows<{ salary_month: string; amount_paise: number; mode: string; paid_on: string; note: string; salary_parts: Parts | null }>(
+      `select salary_month, amount_paise, mode, paid_on, note, salary_parts from expenses where staff_id = $1 and reversed_on is null and ($2::text is null or salary_month = $2) order by salary_month desc, paid_on, created_at`, [staffId, m])
+  }
+  person(q: Tx, id: string) {
+    return q.one(`select s.user_id, trim(s.first_name || ' ' || s.last_name) as name, s.qualification, array(select r.role from staff_roles r where r.staff_id = s.id order by r.role) as roles from staff s where s.id = $1`, [id])
   }
 }
 
@@ -139,19 +157,56 @@ export class AccountsService {
   }
 
   addExpense(ctx: SchoolCtx, b: Common & { category: string; paidTo: string }) {
-    return this.db.tx(ctx, (q) => this.payOut(q, ctx, { ...b, staffId: null, month: null }))
+    return this.db.tx(ctx, (q) => this.payOut(q, ctx, { ...b, staffId: null, month: null, parts: null }))
   }
   salaries(ctx: SchoolCtx, m: string) {
     const days = monthDays(m)
     return this.db.tx(ctx, (q) => this.repo.salaries(q, m, days[0]!, days.at(-1)!))
   }
-  paySalary(ctx: SchoolCtx, b: Common & { staffId: string; month: string }) {
+  paySalary(ctx: SchoolCtx, b: Common & { staffId: string; month: string; parts: Parts | null }) {
     return this.db.tx(ctx, async (q) => {
       const s = await this.repo.staffMember(q, b.staffId)
       if (!s) throw notFound('staff member')
       if (b.month > (await this.feesRepo.today(q)).slice(0, 7)) throw new AppError(400, 'INVALID_INPUT', 'Choose this month or an earlier one.')
-      return this.payOut(q, ctx, { ...b, category: `Salary for ${new Date(`${b.month}-01`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`, paidTo: s.name })
+      return this.payOut(q, ctx, { ...b, category: `Salary for ${monthName(b.month)}`, paidTo: s.name })
     })
+  }
+  /** One payslip for the month, also when it was paid in parts. A payment without parts is one line. */
+  payslip(ctx: SchoolCtx, staffId: string, m: string) {
+    return this.db.tx(ctx, async (q) => {
+      const staff = await this.repo.person(q, staffId)
+      const paid = staff ? await this.repo.paid(q, staffId, m) : []
+      if (!staff || !paid.length) throw notFound('payslip')
+      const add = (lists: Line[][]) => {
+        const sums = new Map<string, Line>()
+        for (const l of lists.flat()) sums.set(l.name.toLowerCase(), { name: sums.get(l.name.toLowerCase())?.name ?? l.name, amountPaise: (sums.get(l.name.toLowerCase())?.amountPaise ?? 0) + l.amountPaise })
+        return [...sums.values()]
+      }
+      const days = monthDays(m)
+      const { user_id: _, ...who } = staff
+      return {
+        month: m, staff: who, school: await this.feesRepo.school(q),
+        earnings: add(paid.map((p) => p.salary_parts?.earnings ?? [{ name: 'Salary', amountPaise: p.amount_paise }])),
+        deductions: add(paid.map((p) => p.salary_parts?.deductions ?? [])),
+        netPaise: paid.reduce((n, p) => n + p.amount_paise, 0),
+        payments: paid.map((p) => ({ paidOn: p.paid_on, mode: p.mode, amountPaise: p.amount_paise })),
+        attendance: ctx.modules?.includes('attendance') === false ? null : (await this.repo.salaries(q, m, days[0]!, days.at(-1)!)).filter((s) => s.id === staffId).map((s) => ({ present: s.present, half: s.half, absent: s.absent, leave: s.leave }))[0] ?? null,
+      }
+    })
+  }
+  /** Their own only. Everyone who works here has these, whatever their role is. */
+  private own(ctx: Ctx) {
+    if (ctx.mustChangePassword) throw new AppError(403, 'CHANGE_PASSWORD', 'Set your own password to continue.')
+    if (!ctx.schoolId || !ctx.staffId || ctx.modules?.includes('fees') === false) throw new AppError(403, 'NOT_ALLOWED', 'There are no payslips here for you.')
+    return ctx as SchoolCtx
+  }
+  ownPayslips(who: Ctx) {
+    const ctx = this.own(who)
+    return this.db.tx(ctx, async (q) => [...Map.groupBy(await this.repo.paid(q, ctx.staffId, null), (p) => p.salary_month)].map(([m, list]) => ({ month: m, netPaise: list.reduce((n, p) => n + p.amount_paise, 0), paidOn: list.at(-1)!.paid_on })))
+  }
+  ownPayslip(who: Ctx, m: string) {
+    const ctx = this.own(who)
+    return this.payslip(ctx, ctx.staffId, m)
   }
   private async payOut(q: Tx, ctx: SchoolCtx, e: Out) {
     await this.fees.checkDay(q, ctx, e.paidOn)
@@ -162,7 +217,9 @@ export class AccountsService {
       if (again.amount_paise !== e.amountPaise) throw new AppError(409, 'ALREADY_SAVED', 'This was already saved with another amount. Refresh the page.')
       return { id: again.id }
     }
-    await audit(q, ctx, 'paid', e.staffId ? 'salary' : 'expense', id, null, { paidTo: e.paidTo, for: e.category, amount: rupees(e.amountPaise), mode: e.mode, paidOn: e.paidOn, note: e.note })
+    await audit(q, ctx, 'paid', e.staffId ? 'salary' : 'expense', id, null, { paidTo: e.paidTo, for: e.category, amount: rupees(e.amountPaise), mode: e.mode, paidOn: e.paidOn, note: e.note, ...(e.parts && { parts: [...e.parts.earnings.map((l) => `${l.name} ${rupees(l.amountPaise)}`), ...e.parts.deductions.map((l) => `${l.name} −${rupees(l.amountPaise)}`)] }) })
+    const person = e.staffId && (await this.repo.person(q, e.staffId))
+    if (person) await notify(q, ctx.schoolId, [person.user_id], 'payslip', id, `Your salary for ${monthName(e.month!)} is recorded. You can open the payslip.`, `/payslips/${e.month}`)
     return { id }
   }
   reverse(ctx: SchoolCtx, id: string, reason: string) {
@@ -171,6 +228,7 @@ export class AccountsService {
       const e = await this.repo.expense(q, id)
       if (!e) throw notFound('expense')
       if (!(await this.feesRepo.reverse(q, 'expenses', id, ctx.userId, reason))) throw new AppError(409, 'ALREADY_REVERSED', 'This was already cancelled.')
+      await unnotify(q, 'payslip', [id])
       await audit(q, ctx, 'cancelled', e.staff_id ? 'salary' : 'expense', id, { paidTo: e.paid_to, for: e.category, amount: rupees(e.amount_paise) }, { reason })
     })
   }
@@ -195,6 +253,10 @@ export class AccountsController {
   salaries(@Who() ctx: SchoolCtx, @Query(new Valid(Month)) m: z.infer<typeof Month>) {
     return this.service.salaries(ctx, m.month)
   }
+  @Get('payslips/:staffId') @Needs('accounts', 'view')
+  payslip(@Who() ctx: SchoolCtx, @Param('staffId') staffId: string, @Query(new Valid(Month)) m: z.infer<typeof Month>) {
+    return this.service.payslip(ctx, staffId, m.month)
+  }
   @Post('expenses') @Needs('accounts', 'edit')
   expense(@Who() ctx: SchoolCtx, @Body(new Valid(Expense)) b: z.infer<typeof Expense>) {
     return this.service.addExpense(ctx, b)
@@ -206,5 +268,19 @@ export class AccountsController {
   @Post('expenses/:id/reverse') @HttpCode(204) @Needs('accounts', 'edit')
   async reverse(@Who() ctx: SchoolCtx, @Param('id') expenseId: string, @Body(new Valid(Reason)) b: z.infer<typeof Reason>) {
     await this.service.reverse(ctx, expenseId, b.reason)
+  }
+}
+
+/** For the person themself. */
+@Controller('payslips')
+export class PayslipsController {
+  constructor(private service: AccountsService) {}
+  @Get() @LoggedIn()
+  list(@Who() ctx: Ctx) {
+    return this.service.ownPayslips(ctx)
+  }
+  @Get(':month') @LoggedIn()
+  one(@Who() ctx: Ctx, @Param(new Valid(Month)) m: z.infer<typeof Month>) {
+    return this.service.ownPayslip(ctx, m.month)
   }
 }

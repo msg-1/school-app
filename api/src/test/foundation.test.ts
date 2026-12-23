@@ -167,7 +167,7 @@ describe('roles', () => {
     'GET /attendance/:batchId/roll-call': teaching, 'PUT /attendance/:batchId/roll-call': teaching,
     'GET /staff-attendance': ['admin', 'accountant'], 'PUT /staff-attendance': admin,
     'GET /timetable': teaching, 'PUT /timetable/periods': admin, 'PUT /timetable/days': admin,
-    'POST /diary/:id/share': teaching, 'GET /diary': teaching, 'GET /diary/thread': teaching, 'POST /diary': teaching,
+    'POST /diary/files': teaching, 'GET /diary/files/:id': teaching, 'GET /my/:child/diary/files/:file': [], 'GET /payslips': 'open', 'GET /payslips/:month': 'open', 'GET /accounts/payslips/:staffId': money, 'POST /diary/:id/share': teaching, 'GET /diary': teaching, 'GET /diary/thread': teaching, 'POST /diary': teaching,
     'GET /notifications': 'open', 'POST /notifications/read': 'open',
     'GET /fees/sections': money, 'GET /fees/items': money, 'POST /fees/items': money, 'POST /fees/copy': money, 'PUT /fees/items/:id': money, 'DELETE /fees/items/:id': money,
     'GET /fees/dues': money, 'GET /fees/dues/export': money, 'POST /fees/remind': money, 'GET /fees/students/:id': money, 'PUT /fees/students/:id/items/:itemId': money,

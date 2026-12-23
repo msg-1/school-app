@@ -84,6 +84,9 @@ export class StudentsService {
     return this.db.tx(ctx, async (q) => {
       const found = await this.repo.find(q, id, this.ownOnly(ctx))
       if (!found) throw notFound('student')
+      // A teacher who only teaches a subject there sees who it is, and nothing personal.
+      if (ctx.access.students === 'own' && found.class_teacher_id !== ctx.staffId)
+        return { id, name: found.name, first_name: found.first_name, last_name: found.last_name, admission_no: found.admission_no, exited_on: found.exited_on, section: found.section, year: found.year, batch_id: found.batch_id, class_teacher_id: found.class_teacher_id, history: await this.repo.history(q, id), limited: true }
       const fields = await this.form(q, isAdmin(ctx))
       const g = await this.repo.guardian(q, id)
       const p = ctx.access.students === 'edit' ? await this.repo.pending(q, id) : null

@@ -3,11 +3,11 @@
  * The words are in `text/`, one file for each language. After changing a screen of the app, run `npm run pictures -w site`.
  */
 export const GUIDES = {
-  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'student-login', 'student-logins', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'stand-in', 'style', 'report-problem', 'password'] },
-  teacher: { icon: 'GraduationCap', first: ['login', 'my-sections', 'admit-many', 'my-timetable', 'attendance'], topics: ['login', 'attendance', 'leave', 'attendance-summary', 'diary', 'my-timetable', 'my-sections', 'student-logins', 'student-login', 'admit-many', 'tests', 'create-test', 'syllabus', 'marks', 'remarks', 'holidays-list', 'report-problem', 'password'] },
-  accountant: { icon: 'Banknote', first: ['login', 'fees', 'accounts', 'receive'], topics: ['login', 'accounts', 'receive', 'receipt', 'discount', 'remind', 'salary', 'expense', 'waived', 'fees', 'holidays-list', 'report-problem', 'password'] },
-  transport: { icon: 'Route', first: ['login', 'vehicles', 'routes', 'riders'], topics: ['login', 'vehicles', 'routes', 'riders', 'one-day', 'buses', 'holidays-list', 'report-problem', 'password'] },
-  driver: { icon: 'Bus', first: ['login', 'trip-first', 'trip-daily', 'trip-end'], topics: ['login', 'trip-start', 'trip-first', 'trip-daily', 'trip-missed', 'trip-end', 'report-problem', 'password'] },
+  head: { icon: 'School', first: ['login', 'school-details', 'staff', 'sections', 'admit-many', 'fees'], topics: ['login', 'home', 'attendance', 'attendance-summary', 'staff-attendance', 'diary', 'students', 'parent-password', 'student-login', 'student-logins', 'admit', 'admit-many', 'qr', 'review', 'tests', 'exam-add', 'reports', 'timetable', 'sections', 'subject-teachers', 'accounts', 'fees', 'buses', 'staff', 'staff-password', 'promote', 'exit', 'holidays', 'classes', 'school-details', 'years', 'boards', 'rules', 'access', 'stand-in', 'style', 'payslip', 'report-problem', 'password'] },
+  teacher: { icon: 'GraduationCap', first: ['login', 'my-sections', 'admit-many', 'my-timetable', 'attendance'], topics: ['login', 'attendance', 'leave', 'attendance-summary', 'diary', 'my-timetable', 'my-sections', 'student-logins', 'student-login', 'admit-many', 'tests', 'create-test', 'syllabus', 'marks', 'remarks', 'holidays-list', 'payslip', 'report-problem', 'password'] },
+  accountant: { icon: 'Banknote', first: ['login', 'fees', 'accounts', 'receive'], topics: ['login', 'accounts', 'receive', 'receipt', 'discount', 'remind', 'salary', 'expense', 'waived', 'fees', 'holidays-list', 'payslip', 'report-problem', 'password'] },
+  transport: { icon: 'Route', first: ['login', 'vehicles', 'routes', 'riders'], topics: ['login', 'vehicles', 'routes', 'riders', 'one-day', 'buses', 'holidays-list', 'payslip', 'report-problem', 'password'] },
+  driver: { icon: 'Bus', first: ['login', 'trip-first', 'trip-daily', 'trip-end'], topics: ['login', 'trip-start', 'trip-first', 'trip-daily', 'trip-missed', 'trip-end', 'payslip', 'report-problem', 'password'] },
   parent: { icon: 'UsersRound', first: ['login', 'child', 'child-details', 'child-bus'], topics: ['login', 'child', 'child-bus', 'child-attendance', 'child-leave', 'child-diary', 'child-timetable', 'child-tests', 'child-reports', 'child-fees', 'child-details', 'child-login', 'holidays-list', 'password'] },
   student: { icon: 'Backpack', first: ['login', 'mine', 'mine-timetable', 'mine-diary'], topics: ['login', 'mine', 'mine-timetable', 'mine-diary', 'mine-tests', 'mine-reports', 'mine-attendance', 'mine-bus', 'holidays-list', 'password'] },
 }
@@ -61,7 +61,7 @@ export const TOPICS = {
   'attendance-summary': { page: '/attendance-summary', views: [{ as: HEAD, go: '/attendance-summary', h: 900, at: { 1: l('Day'), 2: c('.summary tbody tr'), 3: c('.summary tfoot tr') } }] },
   'staff-attendance': { page: '/staff-attendance', views: [{ as: HEAD, go: '/staff-attendance', at: { 1: l('Day'), 2: c('.staff-day .letters'), 3: b('All present'), 4: b('Save attendance') } }] },
   timetable: { page: '/timetable', views: [{ as: HEAD, go: '/timetable', do: [async (p) => { await p.getByLabel('LKG A, Period 1').selectOption({ index: 1 }) }], at: { 1: (p) => p.locator('.tabs').nth(1), 2: l('Name of period 1'), 3: l('LKG A, Period 1'), 4: c('.save-bar .main') } }] },
-  diary: { page: '/diary', views: [{ as: TEACHER, do: [async (p) => { await p.goto('/diary'); await p.locator('.people a').first().click(); await p.locator('.chat').waitFor() }], list: '/diary', at: { 1: c('.people a'), 2: c('.chat textarea'), 3: b('Send to section') } }] },
+  diary: { page: '/diary', views: [{ as: TEACHER, do: [async (p) => { await p.goto('/diary'); await p.locator('.people a').first().click(); await p.locator('.chat').waitFor() }], list: '/diary', at: { 1: c('.people a'), 2: c('.chat textarea'), 3: b('Add document'), 4: b('Send to section') } }] },
   tests: { page: '/tests', views: [{ as: TEACHER, do: [first('/tests')], list: '/tests', at: { 1: c('.people .tabs'), 2: row(), 3: part('Done') } }] },
   'exam-add': { page: '/exams', views: [{ as: HEAD, go: '/exams/new', list: '/exams', h: 900, at: { 1: c('.add-row'), 2: box('Name'), 3: box(/Share of the year/), 4: b('Add exam') } }] },
   reports: { page: '/exams', views: [{ as: HEAD, go: '/reports', do: [async (p) => { await p.getByLabel('Section', { exact: true }).selectOption({ label: 'UKG A' }); await p.waitForTimeout(500) }], at: { 1: l('Section'), 2: b('See card'), 3: b('Publish'), 4: (p) => p.getByRole('link', { name: 'Print all' }) } }] },
@@ -122,7 +122,12 @@ export const TOPICS = {
   ] },
   salary: { page: '/accounts', views: [
     { as: ACCOUNTANT, go: '/accounts', at: { 1: b('Pay salary') } },
-    { as: ACCOUNTANT, go: '/accounts', w: 1440, do: [async (p) => { await b('Pay salary')(p).click(); await p.locator('.side').waitFor(); await p.getByLabel('Staff member').selectOption({ index: 5 }); await p.waitForTimeout(500) }], at: { 2: box('Staff member'), 3: box('Amount (₹)'), 4: (p) => p.locator('.side').getByRole('button', { name: 'Pay salary' }) } },
+    { as: ACCOUNTANT, go: '/accounts', w: 1440, do: [async (p) => { await b('Pay salary')(p).click(); await p.locator('.side').waitFor(); await p.getByLabel('Staff member').selectOption({ index: 6 }); await p.waitForTimeout(500) }], h: 1200, at: { 2: box('Staff member'), 3: box('Amount (₹)'), 4: (p) => p.locator('.side').getByRole('button', { name: 'Pay salary' }) } },
+  ] },
+
+  payslip: { page: '/payslips', views: [
+    { as: TEACHER, go: '/payslips', at: { 1: c('.history a') } },
+    { as: TEACHER, go: '/payslips', do: [async (p) => { await p.locator('.history a').first().click(); await p.locator('.receipt').waitFor() }], h: 1000, at: { 2: c('.take-home'), 3: b('Print or save as PDF') } },
   ] },
 
   vehicles: { page: '/transport', views: [{ as: TRANSPORT, go: '/transport/vehicles', h: 900, at: { 1: c('.tabs'), 2: box('Bus number'), 3: box('Driver'), 4: b('Add vehicle') } }] },
@@ -170,7 +175,7 @@ export const TOPICS = {
 export const WHERE = {
   '/': ['Daily', 'Dashboard'], '/sections': ['Daily', 'Sections'], '/students': ['Daily', 'Students'], '/admissions': ['Daily', 'Admissions'], '/attendance': ['Daily', 'Attendance'], '/attendance-summary': ['Daily', 'Attendance summary'], '/tests': ['Daily', 'Tests'], '/exams': ['Daily', 'Exams and report cards'], '/diary': ['Daily', 'Diary'], '/timetable': ['Daily', 'Timetable'],
   '/accounts': ['Finance and transport', 'Accounts'], '/fees-due': ['Finance and transport', 'Fees due'], '/fees': ['Finance and transport', 'Fee structures'], '/bus': ['Finance and transport', 'My bus'], '/transport': ['Finance and transport', 'Transport'],
-  '/staff': ['Staff and alumni', 'Staff'], '/staff-attendance': ['Staff and alumni', 'Staff attendance'], '/alumni': ['Daily', 'Students'],
+  '/staff': ['Staff and alumni', 'Staff'], '/staff-attendance': ['Staff and alumni', 'Staff attendance'], '/payslips': ['Staff and alumni', 'My payslips'], '/alumni': ['Daily', 'Students'],
   '/holidays': ['Setup and academics', 'Holidays'], '/syllabus': ['Setup and academics', 'Syllabus'], '/classes': ['Setup and academics', 'Classes and subjects'], '/school': ['Setup and academics', 'School settings'],
   '/my': ['My children'], '/my/attendance': ['Attendance and leave'], '/my/diary': ['Diary'], '/my/tests': ['Tests'], '/my/reports': ['Report cards'], '/my/fees': ['Fees and receipts'], '/my/bus': ['My bus'], '/my/timetable': ['Timetable'], '/my/details': ['Admission details'], '/my/login': ['Student login'],
 }

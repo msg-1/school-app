@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Query, Res } from '@nestjs/common'
+import type { Response } from 'express'
 import { z } from 'zod'
 import { AttendanceRepository } from '../attendance/attendance.repository.js'
 import { AttendanceService, dayMark, monthDays, nice } from '../attendance/attendance.service.js'
@@ -8,6 +9,7 @@ import { AppError, notFound } from '../common/errors.js'
 import { ParentOnly, ParentOrStudent } from '../common/guard.js'
 import { date, text, Valid } from '../common/validate.js'
 import { DiaryRepository, Message } from '../diary/diary.js'
+import { sendFile } from '../diary/files.js'
 import { notify, unnotify } from '../diary/notifications.js'
 import { FeesRepository } from '../fees/fees.repository.js'
 import { FeesService } from '../fees/fees.service.js'
@@ -97,6 +99,9 @@ export class ParentsService {
   }
   messages(ctx: FamilyCtx, id: string, before: string | null) {
     return this.forChild(ctx, id, 'diary', (q) => this.diary.studentThread(q, id, before, !!ctx.studentId))
+  }
+  file(ctx: FamilyCtx, id: string, fileId: string) {
+    return this.forChild(ctx, id, 'diary', (q) => this.diary.studentFile(q, id, fileId, !!ctx.studentId))
   }
   reply(ctx: FamilyCtx, id: string, body: string) {
     return this.forChild(ctx, id, 'diary', async (q, child) => {
@@ -194,6 +199,10 @@ export class ParentsController {
   @Get(':child/diary') @ParentOrStudent()
   messages(@Who() ctx: FamilyCtx, @Param('child') child: string, @Query(new Valid(Before)) b: z.infer<typeof Before>) {
     return this.service.messages(ctx, child, b.before ?? null)
+  }
+  @Get(':child/diary/files/:file') @ParentOrStudent()
+  async file(@Who() ctx: FamilyCtx, @Param('child') child: string, @Param('file') file: string, @Res() res: Response) {
+    sendFile(res, await this.service.file(ctx, child, file))
   }
   @Post(':child/diary') @ParentOrStudent()
   reply(@Who() ctx: FamilyCtx, @Param('child') child: string, @Body(new Valid(Message)) m: z.infer<typeof Message>) {

@@ -50,6 +50,21 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   throw e
 }
 
+/** Sends one document as it is. Saves of other things use `api`. */
+export async function upload<T = any>(path: string, file: Blob): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...(school && { 'x-school': school }) }, body: file, signal: AbortSignal.timeout(180_000) })
+  } catch {
+    throw new ApiError(0, 'OFFLINE', 'The document was not sent. Check your internet, then add it again.')
+  }
+  const data = await res.json().catch(() => null)
+  if (res.ok) return data
+  const e = new ApiError(res.status, data?.code, data?.message ?? 'Something went wrong.', data?.fields, data?.requestId)
+  if (['LOGIN_NEEDED', 'CHANGE_PASSWORD', 'SCHOOL_CHANGED'].includes(e.code)) window.dispatchEvent(new Event('session-changed'))
+  throw e
+}
+
 export type Level = 'none' | 'own' | 'view' | 'edit'
 export type Area = 'school' | 'staff' | 'batches' | 'students' | 'attendance' | 'staff_attendance' | 'timetable' | 'diary' | 'tests' | 'exams' | 'fees' | 'accounts' | 'transport' | 'holidays' | 'settings' | 'audit'
 export type Child = { id: string; name: string; section: string | null }

@@ -53,7 +53,7 @@ export function Students() {
   return (
     <Page title="Students" note={data && `${data.total} ${data.total === 1 ? 'student' : 'students'}${review ? ' with details to review' : ''}`} action={
       <div className="actions">
-        <a className="button" href="/api/students/export" download><Download />Download list</a>
+        {(me.access.students !== 'own' || sections.some((b) => b.class_teacher_id === me.staffId)) && <a className="button" href="/api/students/export" download><Download />Download list</a>}
         {me.access.students !== 'view' && <Link className="button main" to="/admissions"><UserPlus />Admit student</Link>}
       </div>}>
       <Split id={id} base="/students" query={query} all="All students" rows={data?.rows} error={error} reload={again}

@@ -1,5 +1,5 @@
-import { Download, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { Download, Plus, X } from 'lucide-react'
+import { useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { addDays, api, day, monthName, today } from '../api'
 import { MODES, newKey, rupees, toPaise, typed } from '../money'
@@ -50,7 +50,7 @@ export function Accounts() {
               <tbody>{rows.map((e: any) => (
                 <tr key={e.id + e.is_reversal} className={e.is_reversed ? 'gone' : ''}>
                   <td>{day(e.on_date)}</td><th scope="row">{e.who}</th>
-                  <td>{e.kind === 'payment' && !e.is_reversal ? <button className="quiet" onClick={() => go(`/receipts/${e.id}`)}>{e.what}</button> : tab === 'waived' ? `${e.kind === 'discount' ? 'Discount' : 'Waived'}. ${e.what}` : e.what}{e.mode && <small>{MODES[e.mode]}</small>}{e.is_reversed && !e.is_reversal && <small>Cancelled</small>}
+                  <td>{e.kind === 'payment' && !e.is_reversal ? <button className="quiet" onClick={() => go(`/receipts/${e.id}`)}>{e.what}</button> : e.kind === 'salary' && e.staff_id && !e.is_reversed && !e.is_reversal ? <Link to={`/payslips/${e.salary_month}?staff=${e.staff_id}`}>{e.what}</Link> : tab === 'waived' ? `${e.kind === 'discount' ? 'Discount' : 'Waived'}. ${e.what}` : e.what}{e.mode && <small>{MODES[e.mode]}</small>}{e.is_reversed && !e.is_reversal && <small>Cancelled</small>}
                     {['expense', 'salary'].includes(e.kind) && !e.is_reversed && a.canApprove && <button className="quiet" onClick={() => setUndo(e)}>Cancel this</button>}</td>
                   {tab === 'waived' ? <td>{rupees(e.amount)}</td> : <><td className="yes">{e.amount > 0 && rupees(e.amount)}</td><td className="no">{e.amount < 0 && rupees(-e.amount)}</td></>}
                   <td>{e.entered_by || 'Former staff'}</td>
@@ -75,7 +75,8 @@ function SalaryMonth({ month }: { month: string }) {
   const paid = data.filter((p) => p.paid_paise > 0)
   const waiting = data.filter((p) => !p.paid_paise).map((p) => p.name)
   const more = waiting.length - 10
-  return <p className="notice">Salaries for {monthName(month)}: <b>{rupees(paid.reduce((n, p) => n + p.paid_paise, 0))}</b> to {paid.length} of {data.length} staff.{waiting.length > 0 && ` Not paid yet: ${waiting.slice(0, 10).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`}</p>
+  return <><p className="notice">Salaries for {monthName(month)}: <b>{rupees(paid.reduce((n, p) => n + p.paid_paise, 0))}</b> to {paid.length} of {data.length} staff.{waiting.length > 0 && ` Not paid yet: ${waiting.slice(0, 10).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`}</p>
+    {paid.length > 0 && <div className="chips after">{paid.map((p) => <Link key={p.id} to={`/payslips/${month}?staff=${p.id}`}>Payslip: {p.name}</Link>)}</div>}</>
 }
 
 /** Every fee payment of the school, with search. Each opens to show what it was for. */
@@ -122,14 +123,15 @@ function FindStudent({ onClose }: { onClose: () => void }) {
 
 const KINDS = ['Maintenance', 'Utilities', 'Supplies', 'Transport', 'Events', 'Rent', 'Refund']
 
-function useEntry() {
+function useEntry(net?: number | null) {
   const [v, set] = useState({ amount: '', mode: 'cash', paidOn: today(), note: '' })
   const [requestKey] = useState(newKey)
   const s = useSave()
-  const body = { amountPaise: toPaise(v.amount), mode: v.mode, paidOn: v.paidOn, note: v.note, requestKey }
+  const body = { amountPaise: net ?? toPaise(v.amount), mode: v.mode, paidOn: v.paidOn, note: v.note, requestKey }
   const fields = <>
     <div className="pair">
-      <Text label="Amount (₹)" inputMode="decimal" value={v.amount} error={s.fields.amountPaise} onChange={(amount) => set({ ...v, amount })} />
+      {net == null ? <Text label="Amount (₹)" inputMode="decimal" value={v.amount} error={s.fields.amountPaise} onChange={(amount) => set({ ...v, amount })} />
+        : <Text label="Amount (₹)" readOnly value={net > 0 ? typed(net) : ''} error={s.fields.amountPaise} help="Earnings less deductions" onChange={() => {}} />}
       <Select label="Paid by" value={v.mode} onChange={(mode) => set({ ...v, mode })} options={Object.entries(MODES).map(([value, label]) => ({ value, label }))} />
       <Text label="Paid on" type="date" max={today()} value={v.paidOn} error={s.fields.paidOn} onChange={(paidOn) => set({ ...v, paidOn })} />
     </div>
@@ -156,8 +158,37 @@ function Expense({ onClose, onDone }: { onClose: () => void; onDone: () => void 
   )
 }
 
+type Part = { name: string; amount: string }
+const EARNINGS = ['Basic pay', 'House rent allowance', 'Travel allowance', 'Dearness allowance', 'Special allowance', 'Bonus']
+const DEDUCTIONS = ['Provident fund', 'ESI', 'Professional tax', 'Income tax (TDS)', 'Leave without pay', 'Salary advance']
+const sum = (list: Part[]) => list.reduce((n, p) => n + (p.amount.trim() ? toPaise(p.amount) : 0), 0)
+
+/** Rows of a name and an amount. An empty row is left out. */
+function PartRows({ title, add, names, rows, onChange }: { title: string; add: string; names: string[]; rows: Part[]; onChange: (rows: Part[]) => void }) {
+  const id = useId()
+  const change = (i: number, x: Partial<Part>) => onChange(rows.map((r, j) => (i === j ? { ...r, ...x } : r)))
+  return (
+    <fieldset className="parts"><legend>{title}</legend>
+      <datalist id={id}>{names.map((n) => <option key={n} value={n} />)}</datalist>
+      {rows.map((r, i) => <div key={i}>
+        <input aria-label={`${title}, name ${i + 1}`} placeholder={names[i] ?? 'Name'} list={id} maxLength={40} value={r.name} onChange={(e) => change(i, { name: e.target.value })} />
+        <input aria-label={`${title}, amount ${i + 1} (₹)`} placeholder="₹" inputMode="decimal" value={r.amount} aria-invalid={!!r.amount.trim() && Number.isNaN(toPaise(r.amount))} onChange={(e) => change(i, { amount: e.target.value })} />
+        <button type="button" className="icon" aria-label={`Remove ${r.name || 'this row'}`} onClick={() => onChange(rows.filter((_, j) => j !== i))}><X /></button>
+      </div>)}
+      {rows.length < 12 && <button type="button" className="quiet" onClick={() => onChange([...rows, { name: '', amount: '' }])}>{add}</button>}
+    </fieldset>
+  )
+}
+
 function Salary({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const e = useEntry()
+  const [parts, setParts] = useState<{ earnings: Part[]; deductions: Part[] } | null>(null)
+  const e = useEntry(parts && sum(parts.earnings) - sum(parts.deductions))
+  const clean = (list: Part[]) => list.filter((p) => p.name.trim() || p.amount.trim()).map((p) => ({ name: p.name, amountPaise: toPaise(p.amount) }))
+  const back = (list: { name: string; amountPaise: number }[]) => list.map((p) => ({ name: p.name, amount: typed(p.amountPaise) }))
+  const choose = (x?: any) => {
+    e.set({ ...e.v, amount: typed(x?.last_paise ?? 0) })
+    setParts(x?.last_parts ? { earnings: back(x.last_parts.earnings), deductions: back(x.last_parts.deductions) } : null)
+  }
   const now = today().slice(0, 7)
   const [month, setMonth] = useState(addDays(`${now}-01`, -1).slice(0, 7))
   const [staffId, setStaffId] = useState('')
@@ -166,13 +197,16 @@ function Salary({ onClose, onDone }: { onClose: () => void; onDone: () => void }
   const toast = useToast()
   return (
     <Side title="Pay salary" onClose={onClose}>
-      <Form busy={e.s.busy} error={e.s.error} save="Pay salary" onSubmit={() => e.s.run(async () => { await api('POST', '/accounts/salaries', { ...e.body, staffId, month }); toast('Salary saved'); onDone() })}>
+      <Form busy={e.s.busy} error={e.s.error} save="Pay salary" onSubmit={() => e.s.run(async () => { await api('POST', '/accounts/salaries', { ...e.body, staffId, month, parts: parts && { earnings: clean(parts.earnings), deductions: clean(parts.deductions) } }); toast('Salary saved. The payslip is ready'); onDone() })}>
         <div className="pair">
-          <Select label="Staff member" blank="Choose" value={staffId} error={e.s.fields.staffId} onChange={(id) => { setStaffId(id); e.set({ ...e.v, amount: typed(list.data?.find((x) => x.id === id)?.last_paise ?? 0) }) }} options={list.data?.map((x) => ({ value: x.id, label: `${x.name}${x.paid_paise ? ' (paid)' : ''}` })) ?? []} />
+          <Select label="Staff member" blank="Choose" value={staffId} error={e.s.fields.staffId} onChange={(id) => { setStaffId(id); choose(list.data?.find((x) => x.id === id)) }} options={list.data?.map((x) => ({ value: x.id, label: `${x.name}${x.paid_paise ? ' (paid)' : ''}` })) ?? []} />
           <Text label="Salary for" type="month" max={now} value={month} error={e.s.fields.month} onChange={(m) => m && setMonth(m)} />
         </div>
         <Problem error={list.error} />
         {p && <p className="notice">{monthName(month)}: {p.present} days present, {p.half} half days, {p.absent} absent, {p.leave} on leave.{p.last_paise ? ` Last paid ${rupees(p.last_paise)}.` : ''}{p.paid_paise > 0 && <b> {rupees(p.paid_paise)} is already paid for this month.</b>}</p>}
+        <div className="checks one"><label><input type="checkbox" checked={!!parts} onChange={(x) => setParts(x.target.checked ? { earnings: [{ name: 'Basic pay', amount: e.v.amount }], deductions: [] } : null)} />Show allowances and deductions on the payslip</label></div>
+        {parts && <><PartRows title="Earnings" add="Add earning" names={EARNINGS} rows={parts.earnings} onChange={(earnings) => setParts({ ...parts, earnings })} />
+          <PartRows title="Deductions" add="Add deduction" names={DEDUCTIONS} rows={parts.deductions} onChange={(deductions) => setParts({ ...parts, deductions })} /></>}
         {e.fields}
       </Form>
     </Side>

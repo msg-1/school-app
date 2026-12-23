@@ -19,7 +19,7 @@ Version 1 covers the screens below, seven additions, and a small platform panel 
 * **School settings:** school policies changed on screen, with no code
 * **Government student IDs:** PEN and APAAR fields, and an export for UDISE+ entry. Schools [register each student in UDISE+ to get a PEN, which the APAAR ID needs](https://school.careers360.com/articles/udise-plus-student-module-2026-27)
 
-**After launch:** online UPI payment, SMS or WhatsApp alerts, TC, bonafide and ID card PDFs, homework attachments, admission enquiries, Telugu and Hindi.
+**After launch:** online UPI payment, SMS or WhatsApp alerts, TC, bonafide and ID card PDFs, admission enquiries, Telugu and Hindi.
 
 ## Roles and permissions
 
@@ -103,6 +103,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Announcements to the school or a section. Parents and students read them and cannot write there
 - A note about one student goes to the parent alone, unless the box “Show it to the student too” is ticked. A student’s message is always shown to the parent. A school can stop students from writing (School settings, Diary)
 - A private conversation between one family and the school, which either side can start. The class teacher and the office read all of it. The other teachers of the section see only their own notes, what the student writes or sees too, and the messages the class teacher or the office shows them. The parent sees when a message was shown
+- The school can send up to three documents with a message: PDF, photo, Word, Excel or PowerPoint, up to 5 MB each. What a file is comes from its content, not its name. Photos are made smaller on the phone first, which also removes where they were taken. Whoever can read the message can open its documents, and they go when it is deleted. They are kept in the database, 1 GB for a school (`api/src/diary/files.ts`)
 - Alerts for absence, fees due and bus delay (New)
 
 ### Fees and accounts
@@ -112,6 +113,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Monthly opening, received, expenses, salaries and closing
 - Who has been paid for a month, and who has not (New)
 - Receive payment, add expense, pay salary with last month’s attendance shown
+- Payslip for each month: earnings, deductions and net pay. The parts are optional and must add up to what was paid. Staff open their own under My payslips, and the accounts staff open anyone’s. The app does not work out PF, ESI or tax
 - Tabs for all, received, expenses, salaries and waived
 - Fee structure per batch; student discounts
 - Numbered PDF receipts (New)
@@ -207,6 +209,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - **The yearly review.** From 45 days before the year ends, the dashboard asks for it. One button copies the sections and teachers to the next year. Everyone is then placed in the next class, same section, and the office changes only the exceptions: repeats, changes section, leaves, or not decided yet. A class can also be mixed evenly. Class 10 is left undecided when several streams follow (`promotion/next.ts`).
 - A student marked as leaving stays a student until the next year is started. Their exit is recorded then. The year cannot start while someone is undecided, nor before the current year has ended. Until then everything for it can be prepared, and it is stored under the next year: sections, fees, new admissions and who moves where.
 - A closed batch is read-only.
+- **Personal details.** A teacher who only teaches a subject in a section sees who is in it: name, admission number and section. The phone, address, birth date, parents and other admission details, and the downloaded list, are for the class teacher and the office (`KNOWS` in `students.repository.ts`).
 - A student with dues cannot exit.
 - A past student’s details and TC number can still be edited, and they can use the self-update QR code. Their last day changes only by bringing them back and recording the exit again.
 - A corrected joining date moves the first day in the section, and the fees with it.

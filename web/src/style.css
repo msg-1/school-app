@@ -548,6 +548,20 @@ main > .balance { margin-top: 0; }
 .chat li b { font-size: var(--t-s); color: var(--soft); }
 .chat li p { white-space: pre-wrap; }
 .chat li small { display: block; text-align: right; font-size: var(--t-s); line-height: 1.1; }
+.chat .doc { display: flex; align-items: center; gap: .6rem; margin-top: .35rem; padding: .45rem .7rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-s); text-decoration: none; }
+.chat .doc svg, .chat .docs svg { flex: none; }
+.chat .doc span { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.chat .doc small { text-align: left; font-weight: 400; }
+.chat .docs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem; }
+.chat .docs li { display: flex; align-items: center; gap: .5rem; max-width: 100%; padding: .1rem .2rem .1rem .7rem; background: var(--desk); border-radius: var(--r-s); font-size: var(--t-s); }
+.chat .docs span { min-width: 0; overflow-wrap: anywhere; }
+.chat form .attach { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .8rem; margin: 0; }
+.chat .attach button { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }
+.chat .attach small { color: var(--soft); font-size: var(--t-s); }
+.parts { margin: 1rem 0; }
+.parts input::-webkit-calendar-picker-indicator { display: none !important; }
+.parts > div { display: grid; grid-template-columns: minmax(0, 1fr) 6.2rem auto; gap: .4rem; align-items: center; margin-bottom: .5rem; }
+.take-home { font-size: var(--t-l); }
 .chat li.date, .chat li.older { align-self: center; padding: .15rem .8rem; color: var(--soft); font-size: var(--t-s); background: var(--sheet); border-radius: 999px; }
 .chat li.older { background: none; border: 0; }
 .chat form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .7rem; align-items: end; padding: .7rem 1rem .5rem; border-top: 1px solid var(--rule); }

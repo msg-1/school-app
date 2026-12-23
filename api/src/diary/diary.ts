@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Query, Req, Res } from '@nestjs/common'
+import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { audit } from '../audit/audit.service.js'
 import { type SchoolCtx, Who } from '../common/context.js'
@@ -8,37 +9,53 @@ import { Needs } from '../common/guard.js'
 import { type Access, accessFor, type Area, type Override, type Role } from '../common/permissions.js'
 import { id, text, Valid } from '../common/validate.js'
 import { FAMILY, SITS, StudentsRepository, taughtBy } from '../students/students.repository.js'
+import { addFile, attach, type Doc, MAX_FILES, readFile, sendFile } from './files.js'
 import { notify, notifyFamilies, type Reader } from './notifications.js'
 
 export const Message = z.object({ body: text('a message', 2000) })
-const Send = Message.extend({ batchId: id.nullish(), studentId: id.nullish(), forStudent: z.boolean().default(false) }).refine((m) => !(m.batchId && m.studentId) && !(m.forStudent && !m.studentId))
+const Send = z.object({ body: z.string().trim().max(2000, 'Keep a message under 2000 characters.'), files: z.array(id).max(MAX_FILES, `Send up to ${MAX_FILES} documents at a time.`).default([]), batchId: id.nullish(), studentId: id.nullish(), forStudent: z.boolean().default(false) }).refine((m) => !(m.batchId && m.studentId) && !(m.forStudent && !m.studentId)).refine((m) => m.body || m.files.length, { message: 'Write a message or add a document.', path: ['body'] })
 const Share = z.object({ on: z.boolean() })
-const Thread = z.object({ batch: id.optional(), student: id.optional(), before: z.string().regex(/^\d{1,18}$/).optional() })
+const Name = z.object({ name: z.string().max(300).default('') })
+const Place = z.object({ batch: id.optional(), student: id.optional() })
+const Thread = Place.extend({ before: z.string().regex(/^\d{1,18}$/).optional() })
 
 /** What a teacher who is not the class teacher may read about one student: what the student sees too, what was shared with them, and their own notes. */
 const OPEN = (user: string) => `(${user}::uuid is null or m.student_id is null or m.from_student or m.for_student or m.for_teachers or m.sender_id = ${user})`
 
+const ofStudent = (asStudent: boolean) => `((m.student_id = $1${asStudent ? ' and m.for_student' : ''}) or (m.student_id is null and m.batch_id is null) or exists (
+  select 1 from enrolments e where e.student_id = $1 and e.batch_id = m.batch_id
+    and (m.created_at at time zone 'Asia/Kolkata')::date between e.from_date and coalesce(e.to_date, 'infinity')))`
+const OF_BATCH = 'm.batch_id = $1'
+const OF_SCHOOL = '$1::uuid is null and m.batch_id is null and m.student_id is null'
+
 @Injectable()
 export class DiaryRepository {
+  /** A document of a message that `where` lets this person read. The same rule as for the message itself. */
+  private file(q: Tx, where: string, target: string | null, fileId: string, subjectTeacher: string | null = null) {
+    return q.one<Doc>(`select f.name, f.type, f.data from diary_files f join diary_messages m on m.id = f.message_id where ${where} and f.id = $2 and ${OPEN('$3')}`, [target, fileId, subjectTeacher])
+  }
+  studentFile(q: Tx, studentId: string, fileId: string, asStudent = false, subjectTeacher: string | null = null) {
+    return this.file(q, ofStudent(asStudent), studentId, fileId, subjectTeacher)
+  }
+  batchFile(q: Tx, batchId: string, fileId: string) {
+    return this.file(q, OF_BATCH, batchId, fileId)
+  }
+  schoolFile(q: Tx, fileId: string) {
+    return this.file(q, OF_SCHOOL, null, fileId)
+  }
   /** Everything a student's family sees: school notes, notes to their section while they were in it, and their own. The student does not see what is between the parent and the school. */
   studentThread(q: Tx, studentId: string, before: string | null, asStudent = false, subjectTeacher: string | null = null) {
-    return this.messages(
-      q,
-      `((m.student_id = $1${asStudent ? ' and m.for_student' : ''}) or (m.student_id is null and m.batch_id is null) or exists (
-         select 1 from enrolments e where e.student_id = $1 and e.batch_id = m.batch_id
-           and (m.created_at at time zone 'Asia/Kolkata')::date between e.from_date and coalesce(e.to_date, 'infinity')))`,
-      studentId, before, subjectTeacher,
-    )
+    return this.messages(q, ofStudent(asStudent), studentId, before, subjectTeacher)
   }
   batchThread(q: Tx, batchId: string, before: string | null) {
-    return this.messages(q, 'm.batch_id = $1', batchId, before)
+    return this.messages(q, OF_BATCH, batchId, before)
   }
   schoolThread(q: Tx, before: string | null) {
-    return this.messages(q, '$1::uuid is null and m.batch_id is null and m.student_id is null', null, before)
+    return this.messages(q, OF_SCHOOL, null, before)
   }
   private messages(q: Tx, where: string, target: string | null, before: string | null, subjectTeacher: string | null = null) {
     return q.rows(
-      `select m.id, m.body, m.created_at, m.from_parent, m.from_student, m.for_student, m.for_teachers, case when m.student_id is not null then 'student' when m.batch_id is not null then 'section' else 'school' end as audience,
+      `select m.id, m.body, m.created_at, m.from_parent, m.from_student, m.for_student, m.for_teachers, coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'size', f.size) order by f.created_at) from diary_files f where f.message_id = m.id), '[]') as files, case when m.student_id is not null then 'student' when m.batch_id is not null then 'section' else 'school' end as audience,
          case when m.from_parent then 'Parent' when m.from_student then 'Student' else coalesce(trim(s.first_name || ' ' || s.last_name), 'School') end as sender
        from diary_messages m left join staff s on s.user_id = m.sender_id and s.school_id = m.school_id
        where ${where} and ($2::bigint is null or m.id < $2) and ${OPEN('$3')} order by m.id desc limit 50`,
@@ -137,8 +154,27 @@ export class DiaryService {
       }
       // The message itself is the record: it can never be edited or deleted, so it needs no audit entry.
       const messageId = await this.repo.add(q, ctx.schoolId, m, ctx.userId, 'school')
-      await notifyFamilies(q, ctx.schoolId, to, 'diary', messageId, `${title}: ${m.body}`, '/my/diary')
+      const names = m.files.length ? await attach(q, messageId, m.files, ctx.userId) : []
+      await notifyFamilies(q, ctx.schoolId, to, 'diary', messageId, `${title}: ${m.body || names.join(', ')}`, '/my/diary')
       return { id: messageId, sentTo: to.length }
+    })
+  }
+  addFile(ctx: SchoolCtx, name: string, data: Buffer) {
+    return this.db.tx(ctx, (q) => addFile(q, ctx.schoolId, ctx.userId, name, data))
+  }
+  /** Asked for from a conversation, so whoever may open that conversation may open its documents. */
+  file(ctx: SchoolCtx, fileId: string, at: z.infer<typeof Place>) {
+    return this.db.tx(ctx, async (q) => {
+      if (at.student) {
+        await this.student(q, ctx, at.student)
+        const limited = ctx.access.diary === 'own' && !(await this.mayShare(q, ctx, at.student))
+        return this.repo.studentFile(q, at.student, fileId, false, limited ? ctx.userId : null)
+      }
+      if (at.batch) {
+        await this.section(q, ctx, at.batch)
+        return this.repo.batchFile(q, at.batch, fileId)
+      }
+      return this.repo.schoolFile(q, fileId)
     })
   }
   /** The office, and the class teacher. Their role may only let them look at the diary of others. */
@@ -184,6 +220,15 @@ export class DiaryController {
   @Post() @Needs('diary', 'own')
   send(@Who() ctx: SchoolCtx, @Body(new Valid(Send)) m: z.infer<typeof Send>) {
     return this.service.send(ctx, m)
+  }
+  /** The document alone is the body, so it needs no packing into a form. */
+  @Post('files') @Needs('diary', 'own')
+  async addFile(@Who() ctx: SchoolCtx, @Query(new Valid(Name)) n: z.infer<typeof Name>, @Req() req: Request) {
+    return this.service.addFile(ctx, n.name, await readFile(req))
+  }
+  @Get('files/:id') @Needs('diary', 'own')
+  async file(@Who() ctx: SchoolCtx, @Param('id') id: string, @Query(new Valid(Place)) at: z.infer<typeof Place>, @Res() res: Response) {
+    sendFile(res, await this.service.file(ctx, id, at))
   }
   @Post(':id/share') @HttpCode(204) @Needs('diary', 'own')
   share(@Who() ctx: SchoolCtx, @Param('id') id: string, @Body(new Valid(Share)) b: z.infer<typeof Share>) {

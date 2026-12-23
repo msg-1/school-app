@@ -133,7 +133,8 @@ async function demo() {
   const out = (amount: number, back: number, more: object) => ({ amountPaise: amount * 100, mode: 'bank', paidOn: day(back), requestKey: randomUUID(), ...more })
   for (const [category, paidTo, amount, back] of [['Electricity', 'Electricity Board', 18450.5, 12], ['Repairs', 'Repair Workshop', 3200, 6], ['Stationery', 'Stationery Shop', 7860, 3]] as const) await must(admin('POST', '/accounts/expenses', out(amount, back, { category, paidTo })))
   const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
-  for (const p of (await must(admin('GET', `/accounts/salaries?month=${lastMonth}`))).slice(0, 4)) await must(admin('POST', '/accounts/salaries', out(28000, 2, { staffId: p.id, month: lastMonth })))
+  for (const p of (await must(admin('GET', `/accounts/salaries?month=${lastMonth}`))).slice(0, 5))
+    await must(admin('POST', '/accounts/salaries', out(28000, 2, { staffId: p.id, month: lastMonth, parts: { earnings: [{ name: 'Basic pay', amountPaise: 22_000_00 }, { name: 'House rent allowance', amountPaise: 6_600_00 }, { name: 'Travel allowance', amountPaise: 2_240_00 }], deductions: [{ name: 'Provident fund', amountPaise: 2_640_00 }, { name: 'Professional tax', amountPaise: 200_00 }] } })))
   // A question bank and one test for the first section, whose parent has a login.
   const one = tt.batches[0]
   const chapter = await must(admin('POST', `/syllabus/${one.subjects[1].id}/chapters`, { title: 'Counting to 20' }))

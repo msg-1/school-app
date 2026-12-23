@@ -27,6 +27,15 @@ export function Student({ id }: { id: string }) {
   const toast = useToast()
   const go = useNavigate()
   useEffect(() => { if (s) document.title = s.name }, [s])
+  if (s?.limited && !(diary && me.access.diary !== 'none'))
+    return (
+      <>
+        <header className="who"><h2>{s.name}</h2><p>Admission number {s.admission_no}. {s.section}, {s.year}.</p></header>
+        <p className="notice">You teach a subject in this section. The phone number, address and admission details are shown only to the class teacher and the office.</p>
+        <Panel title="Section" note={s.section} start><Facts rows={s.history.map((h: any) => [`${h.section}, ${h.year}`, `${day(h.from_date)} to ${h.to_date ? day(h.to_date) : 'now'}`])} /></Panel>
+        {me.access.diary !== 'none' && <DiaryRow note="Write to the parent or the student" onOpen={() => setDiary(true)} />}
+      </>
+    )
   if (!s || !form.data) return <><Problem error={error ?? form.error} />{!error && !form.error && <p className="wait">Loading…</p>}</>
   const can = me.access.students === 'edit'
   const close = () => { setOpen(undefined); void reload() }
