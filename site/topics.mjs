@@ -36,7 +36,7 @@ export const TOPICS = {
   login: { views: [{ as: null, w: 900, h: 560, at: { 1: box('Phone, email or student login'), 2: box('Password'), 3: b('Log in') } }] },
   home: { page: '/', views: [{ as: HEAD, go: '/', at: { 1: c('#menu', '.menu-button'), 2: c('.stats'), 3: c('.tour-button'), 4: c('.top > .help', '.top .me') } }] },
   boards: { page: '/school', views: [{ as: HEAD, go: '/school/boards', h: 1240, do: [async (p) => { await p.locator('.courses input:not(:checked)').first().check() }], at: { 1: c('.tabs'), 2: c('.courses li:has(input:checked)'), 3: c('.save-bar .main'), 4: c('.add-own') } }] },
-  classes: { page: '/classes', views: [{ as: HEAD, do: [first('/classes', 3)], list: '/classes', h: 980, at: { 1: row(3), 2: box('Class or grade'), 3: c('.subject-rows li'), 4: b('Save class') } }] },
+  classes: { page: '/classes', views: [{ as: HEAD, do: [first('/classes', 3)], list: '/classes', h: 1240, at: { 1: row(3), 2: box('Class or grade'), 3: c('.subject-rows li'), 4: b('Save class') } }] },
   years: { page: '/school', views: [{ as: HEAD, go: '/school/preferences', do: [async (p) => { await p.getByLabel('Highest discount allowed (%)').fill('25') }], at: { 1: box('Year starts from'), 2: box('Highest discount allowed (%)'), 3: b('Save preferences') } }] },
   staff: { page: '/staff', views: [{ as: HEAD, go: '/staff/new', list: '/staff', h: 900, at: { 1: c('.add-row'), 2: box('Phone'), 3: (p) => p.locator('fieldset').filter({ hasText: 'Accountant' }).last(), 4: b('Add staff') } }] },
   'staff-password': { page: '/staff', views: [{ as: HEAD, do: [first('/staff')], list: '/staff', h: 900, at: { 1: row(), 2: b('Reset password') } }] },
