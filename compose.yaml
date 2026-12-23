@@ -86,6 +86,15 @@ services:
     profiles: [tools]
     entrypoint: ["node", "api/dist/create-owner.js"]
     environment: *owner
+  # Six made-up schools to try the app with: docker compose run --rm sample
+  sample:
+    build: .
+    profiles: [tools]
+    entrypoint: ["node", "api/dist/sample.js"]
+    environment:
+      <<: *owner
+      DATABASE_URL: postgres://school_app:${APP_DB_PASSWORD}@db:5432/school
+      SAMPLE_PASSWORD: ${SAMPLE_PASSWORD:-}
 volumes:
   data:
   caddy:

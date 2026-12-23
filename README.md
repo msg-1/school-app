@@ -68,6 +68,13 @@ docker compose exec tailscale tailscale funnel status      # shows the public ad
 ```
 Leave out `--profile https` in all the other commands. Nothing has to be opened in the router. On the [Machines page](https://login.tailscale.com/admin/machines), open the menu of the new device and choose **Disable key expiry**, or the address stops after 180 days. The address stops for everyone when the server or its internet is off.
 
+### Sample schools
+Six made-up schools with about 2,500 students, on CBSE, ICSE and the State Board, to try everything before real people come. They can stand beside other schools, and take 10 to 30 minutes.
+```sh
+umask 077; docker compose run --rm sample | tee sample-logins.txt
+```
+It ends with a login for each kind of person and one new password for all of them. Do not give that password to testers: it opens all six schools. To remove a school, delete it as the platform owner in the app. On your own computer, use `npm run sample`.
+
 ### Backups
 Every night at 2 an encrypted copy is saved in `backups/`, and the newest 30 are kept.
 

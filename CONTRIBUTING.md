@@ -58,6 +58,6 @@ Find the board's own regulations first, and note them in `docs/spec.md`. Add its
 Add one entry to `api/src/settings/registry.ts`. School settings, history and undo pick it up.
 
 ## Commands
-`npm run build`, `npm test` (needs PostgreSQL, see `README.md`), `npm run security` (looks for harmful packages, secrets and unsafe code), `npm run migrate`, `npm run demo` (only into an empty database)
+`npm run build`, `npm test` (needs PostgreSQL, see `README.md`), `npm run security` (looks for harmful packages, secrets and unsafe code), `npm run migrate`, `npm run demo` (only into an empty database), `npm run sample` (six large made-up schools, `api/src/sample.ts`; its password is never in the code)
 
 Write interface text in plain, short sentences that a school clerk understands.

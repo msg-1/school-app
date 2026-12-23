@@ -8,6 +8,7 @@
     "migrate": "node --env-file-if-exists=../.env dist/migrate.js",
     "create-owner": "node --env-file-if-exists=../.env dist/create-owner.js",
     "demo": "node --env-file-if-exists=../.env dist/demo.js",
+    "sample": "node --env-file-if-exists=../.env dist/sample.js",
     "test": "npm run build && node --test --test-concurrency=1 --test-reporter=spec \"dist/test/*.test.js\""
   },
   "dependencies": {
