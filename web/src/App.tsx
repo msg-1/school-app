@@ -213,6 +213,7 @@ function Shell() {
           {me.schools.length > 1 && <Link to="/choose-school"><ArrowRightLeft />Change school</Link>}
           {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
           {me.staffId && <button onClick={() => setReporting(true)}><LifeBuoy />Report a problem</button>}
+          {!isOnPhone() && <a href={`${INSTALL}#/`} target="_blank" rel="noreferrer"><Smartphone />Get it on your phone</a>}
           <Link to="/password"><KeyRound />Change password</Link>
           {me.isPlatformOwner && <Link to="/second-step"><ShieldCheck />Second login step</Link>}
           <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
@@ -221,7 +222,6 @@ function Shell() {
       <aside className={open ? 'open' : ''}>
         <div className="ours">
           <p title={small ? 'AdyaSetu, school management' : undefined}><img src="/symbol.webp" alt="" width="160" height="127" /><span><b>Adya<i>Setu</i></b><small>School management</small></span></p>
-          {!isOnPhone() && <a href={`${INSTALL}#/`} target="_blank" rel="noreferrer" title={small ? 'Get it on your phone' : undefined}><Smartphone /><span>Get it on your phone</span></a>}
         </div>
         <nav id="menu">
           {groups.map((g) => (

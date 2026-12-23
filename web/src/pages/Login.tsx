@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { renderSVG } from 'uqr'
+import { Smartphone } from 'lucide-react'
 import { api, type ApiError } from '../api'
+import { INSTALL, isOnPhone } from '../OnPhone'
 import { Form, Page, Text, useMe, useSave, useToast } from '../ui'
 import { useNavigate } from 'react-router'
 
@@ -28,7 +30,7 @@ export function Login({ onDone, ended }: { onDone: () => Promise<void>; ended?: 
         <Text label="Password" type="password" autoComplete="current-password" value={v.password} error={s.fields.password} onChange={(password) => set({ ...v, password })} />
         {coded && <Text label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={v.code} error={s.fields.code} help="Six digits, new every 30 seconds." onChange={(code) => set({ ...v, code })} autoFocus />}
       </Form>
-      <p className="after"><button className="quiet" onClick={() => setForgot(true)}>Forgot your password?</button></p>
+      <p className="after login-links"><button className="quiet" onClick={() => setForgot(true)}>Forgot your password?</button>{!isOnPhone() && <a href={`${INSTALL}#/`}><Smartphone />Get it on your phone</a>}</p>
     </main>
   )
 }

@@ -92,12 +92,9 @@ nav { flex: 1; display: flex; flex-direction: column; }
 /* Each menu group is a box with its name along the top. */
 /* The product's own name, in the colours of its logo. The school's name stays the big one. */
 .ours { padding: .8rem .7rem 0; }
-.ours p { display: flex; align-items: center; gap: .65rem; margin: 0; padding: 0 .45rem .6rem; line-height: 1.2; }
+.ours p { display: flex; align-items: center; gap: .65rem; margin: 0; padding: 0 .45rem; line-height: 1.2; }
 .ours img { flex: none; width: 2.6rem; height: auto; }
 .ours b { display: block; font-size: var(--t-l); color: #031f4c; } .ours i { font-style: normal; color: #026ccd; }
-.ours a { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; padding: .2rem .8rem; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); color: inherit; font-size: var(--t-m); text-decoration: none; }
-.ours a:hover { background: var(--desk); }
-.ours svg { flex: none; }
 aside nav { padding: .8rem .7rem 1rem; }
 aside nav section { margin-bottom: .8rem; padding: .35rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); }
 aside nav h2 { margin-bottom: .25rem; padding: .3rem .6rem; font-size: var(--t-s); font-weight: var(--bold); color: var(--soft); }
@@ -110,7 +107,7 @@ aside nav a.active::before { content: ''; position: absolute; left: 0; top: 24%;
 @media (min-width: 52.01rem) {
   .mini { --menu: 4.6rem; }
   .mini aside nav { padding-inline: .5rem; }
-  .mini aside nav a, .mini .ours :is(p, a) { justify-content: center; padding-inline: 0; }
+  .mini aside nav a, .mini .ours p { justify-content: center; padding-inline: 0; }
   .mini .ours { padding-inline: .5rem; }
   .mini aside nav :is(h2, a > span:last-child), .mini .ours span { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
@@ -218,6 +215,7 @@ dialog h3 { margin-top: 1.4rem; }
 .password { margin: 1rem 0; padding: .8rem; text-align: center; font-size: var(--t-xxl); font-weight: var(--bold); letter-spacing: .06em; background: var(--note); user-select: all; }
 .alone { width: min(27rem, 100% - 2rem); margin: 9vh auto; padding: 2rem 2rem 1.6rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: 0 4px 20px rgb(40 55 85 / .06); }
 .alone h1 { margin-bottom: 1.2rem; }
+.login-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; } .login-links a { display: inline-flex; align-items: center; gap: .4rem; }
 .on-phone { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin-block: .8rem 1rem; padding: .6rem .8rem; background: var(--band); border-radius: var(--r); }
 .on-phone > svg { flex: none; } .on-phone p { flex: 1 1 12rem; margin: 0; }
 .alone .logo { display: block; width: min(15rem, 100%); height: auto; margin: 0 auto 1.6rem; }

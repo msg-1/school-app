@@ -417,7 +417,7 @@ There is no app in the Play Store or the App Store. People add the web app to th
 
 - `/site/install.html`, in three languages, shows a QR code on a computer (it can be printed) and the steps on a phone. The code holds the address that the page was opened from, so it is right on any server.
 - On Android, Chrome gives a button that adds it. Apple allows no such button, so an iPhone gets four steps.
-- In the app, a bar on phones offers the same once, and the account menu keeps it.
+- It is offered where it is needed: on the login page, in a bar on phones until it is closed, in the text that goes with a temporary password, and always in the account menu. Not in the side menu, which is for daily work.
 - It needs HTTPS. Nothing is stored for use without a network: marks and money must never be shown from an old copy.
 
 ## Security and privacy
