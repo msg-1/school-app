@@ -80,7 +80,7 @@ export function Student({ id }: { id: string }) {
         {can && here && <p className="after"><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button></p>}
       </Panel>
       {here && <Panel title="Parent login" note={!s.parent ? 'No phone number' : s.parent.hasLoggedIn ? 'In use' : 'Not used yet'}>
-        <p>{s.parent ? <>The parent logs in with <b>{phoneText(s.phone)}</b>{s.parent.hasLoggedIn ? '.' : ' and the temporary password you gave them.'}</> : 'Add a phone number to create the login.'}</p>
+        <p>{s.parent ? <>The parent logs in with <b>{phoneText(s.parent.phone)}</b>{s.parent.hasLoggedIn ? '.' : ' and the temporary password you gave them.'}</> : 'Add a phone number to create the login.'}</p>
         {can && s.parent && <p className="after"><button onClick={() => setOpen('reset')}>Reset parent’s password</button></p>}
       </Panel>}
       {here && <Panel title="Student login" note={!s.login ? 'No login' : s.login.hasLoggedIn ? 'In use' : 'Not used yet'}>

@@ -3,7 +3,7 @@
 /** Reads rows copied from Excel or a CSV: admission number, first name, last name, phone. */
 export function readRows(text: string) {
   return text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split(l.includes('\t') ? '\t' : ',').map((c) => c.trim().replace(/^"(.*)"$/, '$1')))
-    .filter((c, i) => i > 0 || !/^(adm|s\.? ?no|serial|roll)/i.test(c[0]!))
+    .filter((c, i) => i > 0 || /\d/.test(c[0]!) || !/^(adm|s\.? ?no|serial|roll)/i.test(c[0]!))
     .map(([admissionNo = '', firstName = '', lastName = '', phone = '']) => ({ admissionNo, firstName, lastName, phone }))
 }
 

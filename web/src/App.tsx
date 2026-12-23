@@ -196,6 +196,7 @@ function Shell() {
   }, [me.isPlatformOwner, !me.standsIn, reload])
   return (
     <div className={small ? 'shell mini' : 'shell'}>
+      <a className="skip" href="#main" target="_self">Skip the menu</a>
       <header className="top">
         <button className="menu-button" aria-expanded={open} aria-controls="menu" aria-label="Menu" onClick={() => setOpen(!open)}><Menu /></button>
         <button className="mini-button" aria-pressed={mini} aria-controls="menu" aria-label="Small menu" title={mini ? 'Show the full menu' : 'Make the menu small'} onClick={resize}>{mini ? <PanelLeftOpen /> : <PanelLeftClose />}</button>
@@ -225,7 +226,7 @@ function Shell() {
           ))}
         </nav>
       </aside>
-      <main>
+      <main id="main" tabIndex={-1}>
         <MenuContext value={groups}><Crash at={pathname}><Routes>
           {groups.flatMap((g) => g.items).map((m) => <Route key={m.to} path={m.at ?? m.to} element={<m.page />} />)}
           {can('exams')(me) && <Route path="/exams/papers/:id" element={<Marks />} />}

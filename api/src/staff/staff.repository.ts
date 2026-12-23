@@ -48,7 +48,8 @@ export class StaffRepository {
   }
   /** One staff change at a time per school, so checks such as "is there still a head?" stay true until it is saved. */
   lock(q: Tx) {
-    return q.rows('select id from schools for update')
+    // Not a full lock: logins and every new record point to the school, and must not wait for this or the other way round.
+    return q.rows('select id from schools for no key update')
   }
   /** Anyone else who is the head now. */
   heads(q: Tx, exceptId: string | null) {

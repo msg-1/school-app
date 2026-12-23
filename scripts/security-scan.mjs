@@ -88,11 +88,14 @@ try {
   let out = ''
   try { out = execSync('npm audit --omit=dev --json', { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) }
   catch (e) { out = e.stdout || '' } // npm exits non-zero when it finds something; the report is still on stdout
-  const v = JSON.parse(out).metadata?.vulnerabilities ?? {}
+  const v = JSON.parse(out).metadata?.vulnerabilities
+  if (!v) throw new Error('no answer from npm')
   if (v.critical || v.high) fail.push(`dependencies: ${v.critical || 0} critical and ${v.high || 0} high known vulnerabilities — run \`npm audit --omit=dev\` and update`)
   if (v.moderate || v.low) look.push(`dependencies: ${v.moderate || 0} moderate and ${v.low || 0} low advisories (npm audit --omit=dev)`)
   if (!v.critical && !v.high && !v.moderate && !v.low) look.push('dependencies: npm audit found nothing in what ships to the server')
 } catch {
+  // A check that did not run must not look like one that passed.
+  if (process.env.CI) fail.push('dependencies: npm audit could not run')
   look.push('dependencies: could not run npm audit here (no network?) — run `npm audit --omit=dev` where there is one')
 }
 

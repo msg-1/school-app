@@ -12,8 +12,9 @@ import { Week } from './Timetable'
 export function useChild() {
   const { me } = useMe()
   const [params, setParams] = useSearchParams()
-  const child = me.children.find((c) => c.id === params.get('child')) ?? me.children[0]!
-  const picker = me.children.length > 1 && <Tabs label="Child" value={child.id} onChange={(id) => setParams({ child: id })} options={me.children.map((c) => ({ value: c.id, label: c.name }))} />
+  const asked = params.get('child')
+  const child = me.children.find((c) => c.id === asked) ?? me.children[0]!
+  const picker = asked && asked !== child.id ? <p className="notice">The child in that link is no longer at this school. You see {child.name} instead.</p> : me.children.length > 1 && <Tabs label="Child" value={child.id} onChange={(id) => setParams({ child: id })} options={me.children.map((c) => ({ value: c.id, label: c.name }))} />
   return { child, picker }
 }
 

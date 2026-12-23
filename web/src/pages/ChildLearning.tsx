@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { api, day } from '../api'
-import { Confirm, Page, Problem, Register, useLoad, useToast } from '../ui'
+import { api, type ApiError, day } from '../api'
+import { Confirm, Page, Problem, Register, useLoad, useToast, useUnsaved } from '../ui'
 import { useChild } from './Parent'
 import { CardList } from './Reports'
 import { AnswerSheet } from './Tests'
@@ -28,6 +28,7 @@ export function ChildTest() {
   const [answers, setAnswers] = useState<Record<number, number>>({})
   const [asking, setAsking] = useState(false)
   const toast = useToast()
+  useUnsaved(Object.keys(answers).length > 0 && !!t && !t.answers)
   if (!t) return <Page title="Test"><Problem error={error} />{!error && <p className="wait">Loading…</p>}</Page>
   const blank = t.questions.length - Object.keys(answers).length
   const note = `${t.subject}, for ${child.name}. ${t.questions.length} questions, ${t.marks} marks.`
@@ -48,7 +49,10 @@ export function ChildTest() {
         </fieldset></li>
       ))}</ol>
       <div className="stick page"><span>{t.questions.length - blank} of {t.questions.length} answered</span><button className="main" onClick={() => setAsking(true)}>Hand in</button></div>
-      {asking && <Confirm title="Hand in this test?" action="Hand in" danger={false} onClose={() => setAsking(false)} onYes={async () => { await api('POST', path, { answers: t.questions.map((_: any, i: number) => answers[i] ?? null) }); toast('Test handed in'); setAsking(false); window.scrollTo(0, 0); await reload() }}>
+      {asking && <Confirm title="Hand in this test?" action="Hand in" danger={false} onClose={() => setAsking(false)} onYes={async () => {
+        // Handed in already: the answer to the first try was lost on the way.
+        await api('POST', path, { answers: t.questions.map((_: any, i: number) => answers[i] ?? null) }).catch((e: ApiError) => { if (!['ALREADY_DONE', 'ALREADY_SAVED'].includes(e.code)) throw e })
+        toast('Test handed in'); setAsking(false); window.scrollTo(0, 0); await reload() }}>
         {blank > 0 ? `${blank} ${blank === 1 ? 'question is' : 'questions are'} not answered. ` : ''}You cannot change the answers afterwards.</Confirm>}
     </Page>
   )

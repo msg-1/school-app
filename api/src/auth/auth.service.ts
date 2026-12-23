@@ -24,9 +24,10 @@ export class AuthService {
       throw new AppError(401, 'WRONG_LOGIN', 'The login name or password is wrong.')
     const token = newToken()
     await this.db.tx(null, async (q) => {
-      await this.repo.clearAttempts(q, identifier)
       // A reset that finished while the password was being checked wins.
       if (!(await this.repo.stillUses(q, user.id, user.password_hash))) throw new AppError(401, 'WRONG_LOGIN', 'The login name or password is wrong.')
+      // After the login is held, in the same order as a reset, so that the two never wait for each other.
+      await this.repo.clearAttempts(q, identifier)
       const schools = await this.repo.schools(q, user.id)
       // With several schools, the person picks one after logging in.
       await this.repo.createSession(q, hashToken(token), user.id, schools.length === 1 ? schools[0]!.id : null)

@@ -37,7 +37,7 @@ export function Attendance() {
       {sections.data && !sections.data.length && <div className="empty"><p>You have no sections this year.</p></div>}
       {!!sections.data?.length && (
         <div className="register-bar">
-          <select aria-label="Section" value={batch} onChange={(e) => setParams({ batch: e.target.value }, { replace: true })}>{sections.data.map((b) => <option key={b.id} value={b.id}>{b.section}</option>)}</select>
+          <select aria-label="Section" value={batch} onChange={(e) => setParams({ batch: e.target.value }, { replace: true })}>{r && !sections.data.some((b) => b.id === batch) && <option value={batch}>{r.section}</option>}{sections.data.map((b) => <option key={b.id} value={b.id}>{b.section}</option>)}</select>
           {r?.canTake && <span>
             <input type="date" aria-label="Day" max={r.today} min={r.yearFrom} value={date} onChange={(e) => { if (!e.target.value) return; setDate(e.target.value); setMonth(e.target.value.slice(0, 7)) }} />
             <button className="main" disabled={!r.days.includes(date) || !open(date)} onClick={() => setTaking(date)}>{taken.has(date) ? 'Correct' : 'Take'} {date === r.today ? 'today’s' : `${shortDay(date)}`} attendance</button>
@@ -81,12 +81,14 @@ export function Attendance() {
 function RollCall({ batch, date, perDay, onClose, onDone }: { batch: string; date: string; perDay: number; onClose: () => void; onDone: () => void }) {
   const [number, setNumber] = useState(1)
   const { data, error } = useLoad(`/attendance/${batch}/roll-call?date=${date}&number=${number}`)
-  const [absent, setAbsent] = useState<string[]>([])
-  useEffect(() => { if (data) setAbsent(data.students.filter((s: any) => !s.present).map((s: any) => s.id)) }, [data])
+  // Kept for each session, so that looking at the other one loses nothing.
+  const [taps, setTaps] = useState<Record<number, string[]>>({})
+  const absent: string[] = taps[number] ?? data?.students.filter((s: any) => !s.present).map((s: any) => s.id) ?? []
+  const setAbsent = (ids: string[]) => setTaps({ ...taps, [number]: ids })
   const s = useSave()
   const toast = useToast()
   return (
-    <Dialog title={`${data?.section ?? 'Attendance'}, ${shortDay(date)}`} onClose={onClose}>
+    <Dialog title={`${data?.section ?? 'Attendance'}, ${shortDay(date)}`} unsaved={Object.keys(taps).length > 0} onClose={onClose}>
       {perDay > 1 && <Tabs label="Session" value={number} onChange={setNumber} options={Array.from({ length: perDay }, (_, i) => ({ value: i + 1, label: `Session ${i + 1}` }))} />}
       <Problem error={error} />
       {!data && !error && <p className="wait">Loading…</p>}

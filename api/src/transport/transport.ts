@@ -9,7 +9,7 @@ import { AppError, notFound } from '../common/errors.js'
 import { Needs } from '../common/guard.js'
 import { rupees } from '../common/money.js'
 import { date, id, optionalText, text, Valid } from '../common/validate.js'
-import { notifyFamilies, type Reader } from '../diary/notifications.js'
+import { notify, notifyFamilies, type Reader } from '../diary/notifications.js'
 import { FeesService } from '../fees/fees.service.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { FAMILY, SITS, StudentsRepository } from '../students/students.repository.js'
@@ -82,7 +82,7 @@ export class TransportRepository {
          k.stops, k.places, coalesce(n.morning, 0)::int as morning, coalesce(n.evening, 0)::int as evening
        from routes r left join vehicles v on v.id = r.vehicle_id left join staff d on d.id = v.driver_id
        cross join lateral (select count(*)::int as stops, count(s.lat)::int as places from stops s where s.route_id = r.id and not s.is_removed) k
-       left join lateral (select count(*) filter (where i.direction = 'morning') as morning, count(*) filter (where i.direction = 'evening') as evening from rides i join stops s on s.id = i.stop_id where s.route_id = r.id and (i.to_date is null or i.to_date >= ${TODAY})) n on true
+       left join lateral (select count(distinct i.student_id) filter (where i.direction = 'morning') as morning, count(distinct i.student_id) filter (where i.direction = 'evening') as evening from rides i join stops s on s.id = i.stop_id where s.route_id = r.id and (i.to_date is null or i.to_date >= ${TODAY})) n on true
        where $1::uuid is null or r.id = $1 order by r.name`,
       [id],
     )
@@ -128,6 +128,9 @@ export class TransportRepository {
     ))!.id
   }
   async updateStop(q: Tx, id: string, s: StopInput) {
+    // So that a driver's Undo does not take away a time the office typed.
+    await q.rows(`update trip_stops x set learned_time = false from trips t, stops s where t.id = x.trip_id and s.id = x.stop_id and x.stop_id = $1 and x.learned_time
+      and case t.direction when 'morning' then s.morning_at is distinct from $2::time else s.evening_at is distinct from $3::time end`, [id, s.morningAt, s.eveningAt])
     await q.rows('update stops set name = $2, monthly_paise = $3, one_way_paise = $4, morning_at = $5, evening_at = $6, radius_m = $7 where id = $1', [id, s.name, s.monthlyPaise, s.oneWayPaise, s.morningAt, s.eveningAt, s.radiusM])
     if (s.place === undefined) return
     await q.rows('update stops set lat = $2, lng = $3 where id = $1', [id, s.place?.lat ?? null, s.place?.lng ?? null])
@@ -154,13 +157,13 @@ export class TransportRepository {
     return q.rows(
       `select c.id, ${NAME('c')} as name, c.admission_no, t.name || ' ' || b.name as section, s.name as stop, o.name as route
        from students c ${SITS} left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
-       left join riders r on r.student_id = c.id and r.to_date is null left join stops s on s.id = r.stop_id left join routes o on o.id = s.route_id
+       left join lateral (select x.* from riders x where x.student_id = c.id and (x.to_date is null or x.to_date >= ${TODAY}) order by x.from_date limit 1) r on true left join stops s on s.id = r.stop_id left join routes o on o.id = s.route_id
        where c.exited_on is null and (${NAME('c')} ilike $1 or c.admission_no ilike $1) order by lower(c.first_name), lower(c.last_name), c.id limit 10`,
       [`%${find.replace(/[\\%_]/g, '\\$&')}%`],
     )
   }
   ride(q: Tx, studentId: string) {
-    return q.one(`select r.*, s.name || coalesce(' and ' || h.name, '') as stop, o.name as route from riders r join stops s on s.id = r.stop_id left join stops h on h.id = r.drop_stop_id join routes o on o.id = s.route_id where r.student_id = $1 and r.to_date is null`, [studentId])
+    return q.one(`select r.*, s.name || coalesce(' and ' || h.name, '') as stop, o.name as route from riders r join stops s on s.id = r.stop_id left join stops h on h.id = r.drop_stop_id join routes o on o.id = s.route_id where r.student_id = $1 and (r.to_date is null or r.to_date >= ${TODAY}) order by r.from_date desc limit 1`, [studentId])
   }
   /** Everyone who rides now or will later, once each. */
   riders(q: Tx) {
@@ -178,6 +181,18 @@ export class TransportRepository {
   }
   addRide(q: Tx, schoolId: string, studentId: string, stopId: string, dropStopId: string | null, mode: string, from: string) {
     return q.rows('insert into riders (school_id, student_id, stop_id, drop_stop_id, mode, from_date) values ($1, $2, $3, $4, $5, $6)', [schoolId, studentId, stopId, dropStopId, mode, from])
+  }
+  /** Takes back a ride that has not begun, and lets the one before it go on. */
+  async dropPlanned(q: Tx, id: string, studentId: string, from: string) {
+    await q.rows('delete from riders where id = $1', [id])
+    await q.rows('update riders set to_date = null where student_id = $1 and to_date = $2::date - 1', [studentId, from])
+  }
+  keepOn(q: Tx, id: string) {
+    return q.rows('update riders set to_date = null where id = $1', [id])
+  }
+  /** Whether a bus of this route is on the road now, in any of these ways. */
+  running(q: Tx, routeId: string, ways: readonly string[]) {
+    return q.one(`select id from trips where route_id = $1 and date = ${TODAY} and direction = any($2) and ended_at is null for update`, [routeId, ways])
   }
   /** Ends the ride the day before. A ride that had not begun by then never happened. */
   async endRide(q: Tx, studentId: string, from: string) {
@@ -251,6 +266,8 @@ export class TransportService {
     return this.db.tx(ctx, async (q) => {
       const old = await this.repo.vehicle(q, id)
       if (!old) throw notFound('bus')
+      const promised = await q.one(`select r.name from route_days d join routes r on r.id = d.route_id where d.vehicle_id = $1 and d.date >= ${TODAY} limit 1`, [id])
+      if (promised) throw new AppError(409, 'IN_USE', `${promised.name} uses this bus on a day soon. Change that day first.`)
       await this.inUse('A route uses this bus. Give the route another bus first.', () => q.rows('delete from vehicles where id = $1', [id]))
       await audit(q, ctx, 'removed', 'bus', id, { name: old.name }, null)
     })
@@ -318,6 +335,7 @@ export class TransportService {
   }
   removeStop(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
+      await this.fees.turn(q)
       const s = await this.findStop(q, id)
       await this.repo.lockRoute(q, s.route_id)
       const riders = (await this.repo.ridersAt(q, id)).length
@@ -333,6 +351,7 @@ export class TransportService {
       const r = await this.findRoute(q, routeId)
       const old = await this.repo.stops(q, routeId)
       if (old.length !== ids.length || new Set(ids).size !== ids.length || old.some((s) => !ids.includes(s.id))) throw new AppError(409, 'LIST_CHANGED', 'The stops of this route have changed. Refresh the page.')
+      if (await this.repo.running(q, routeId, WAYS)) throw new AppError(409, 'TRIP_RUNNING', 'This bus is on the road now. Change the order after the trip.')
       await this.repo.setOrder(q, ids)
       await this.repo.clearTimes(q, routeId)
       const name = (id: string) => old.find((s) => s.id === id)!.name
@@ -359,10 +378,16 @@ export class TransportService {
         if (at && !waysOf(await this.repo.runs(q, at.route_id)).includes(way)) throw new AppError(400, 'INVALID_INPUT', `${at.route} does not run in the ${way}.`, { [field]: `${at.route} does not run in the ${way}.` })
       const old = await this.repo.ride(q, studentId)
       if (!stop && !old) throw new AppError(409, 'NO_BUS', `${s.name} does not use the bus.`)
+      // Buses are given by the month, and the month may have begun before the student came.
+      if (b.from < s.joined_on && b.from.slice(0, 7) === s.joined_on.slice(0, 7)) b = { ...b, from: s.joined_on }
       if (b.from < s.joined_on) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { from: `Choose ${s.joined_on} or later.` })
+      const planned = !!old && !old.to_date && old.from_date > (await this.students.today(q))
+      if (planned) await this.repo.dropPlanned(q, old.id, studentId, old.from_date)
+      // A planned end can be moved to another day.
+      else if (old?.to_date && !stop) await this.repo.keepOn(q, old.id)
       await this.repo.endRide(q, studentId, b.from)
       if (stop) await this.repo.addRide(q, ctx.schoolId, studentId, stop.id, home?.id ?? null, b.mode, b.from)
-      await this.fees.syncStudents(q, [studentId], b.from)
+      await this.fees.syncStudents(q, [studentId], planned && old.from_date < b.from ? old.from_date : b.from)
       await audit(q, ctx, stop ? 'changed' : 'ended', 'bus use', studentId, old ? { name: s.name, route: old.route, stop: old.stop, mode: old.mode } : { name: s.name }, stop ? { route: stop.route, stop: stop.name, ...(home && { homeRoute: home.route, homeStop: home.name }), mode: b.mode, from: b.from } : { from: b.from })
     })
   }
@@ -378,8 +403,15 @@ export class TransportService {
       const ways = waysOf(d.trip).filter((x) => waysOf(r.runs).includes(x))
       if (!ways.length) throw new AppError(400, 'INVALID_INPUT', `This route does not run in the ${d.trip}.`, { trip: 'Choose the other trip.' })
       for (const way of ways) await this.repo.setDay(q, ctx.schoolId, routeId, way, d)
+      // The driver's page then says why, and nobody follows a bus that does not come.
+      if (d.isCancelled && d.date === (await this.students.today(q)) && (await this.repo.running(q, routeId, ways))) {
+        await q.rows(`update trips set ended_at = now() where route_id = $1 and date = $2 and direction = any($3) and ended_at is null`, [routeId, d.date, ways])
+        await audit(q, ctx, 'ended', 'bus trip', routeId, null, { route: r.name, reason: 'cancelled by the office' })
+      }
       const news = d.isCancelled ? 'No bus' : [d.delayMinutes && `About ${d.delayMinutes} minutes late`, bus && `Another bus: ${bus.name}${bus.plate && `, ${bus.plate}`}`, !bus && (d.driverId || d.attendantId) && 'Different staff on the bus'].filter(Boolean).join('. ')
       await notifyFamilies(q, ctx.schoolId, await this.repo.families(q, routeId, d.date, ways), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')
+      const crew = await q.rows<{ user_id: string }>('select user_id from staff where id in ($1, $2)', [d.driverId, d.attendantId])
+      await notify(q, ctx.schoolId, crew.map((x) => x.user_id), 'bus_change', randomUUID(), `You are on ${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/bus')
       await audit(q, ctx, 'changed for one day', 'route', routeId, null, { name: r.name, date: d.date, trip: d.trip, change: news, note: d.note })
     })
   }

@@ -2,7 +2,7 @@ import { ArrowLeft, ChevronRight, MessageSquare, SendHorizontal } from 'lucide-r
 import { type FormEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useSearchParams } from 'react-router'
 import { api, clock, day, today } from '../api'
-import { Confirm, Page, Problem, useEvery, useLoad, useMe, useSave, useToast } from '../ui'
+import { Confirm, Page, Problem, useEvery, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
 
 type Message = { id: string; body: string; created_at: string; from_parent: boolean; from_student: boolean; for_student: boolean; audience: 'student' | 'section' | 'school'; sender: string }
 
@@ -17,6 +17,7 @@ export function Chat({ title, note, mine, path, button, ask, placeholder, closed
   const [all, setAll] = useState<Record<string, Message>>({})
   const [more, setMore] = useState<boolean>()
   const [body, setBody] = useState('')
+  useUnsaved(!!body.trim())
   const [asking, setAsking] = useState(false)
   const [both, setBoth] = useState<boolean>()
   const [removing, setRemoving] = useState<Message>()

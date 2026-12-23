@@ -14,6 +14,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - **Every route has one access rule** (`@Needs`, `@AdminOnly`, `@LoggedIn`, `@PlatformOwner`, `@ParentOnly`, `@ParentOrStudent`, `@Public`). A route with none is refused.
 - **The `admin` role is shown as "Head".** A school has one, and `takeOver` in `staff/staff.service.ts` moves it.
 - **Access for one person** (`staff_access`) adds `admin` to `ctx.roles` for a time and sets `ctx.standsIn`. Anything that gives access or changes the head must refuse `standsIn`; `@AdminOnly` already does.
+- **"View" can come with "own"**: `ctx.owns` lists the areas where one of the person's roles covers their own records. Check it, and not only `ctx.access`, before refusing a change.
 - **`"own"` access must be filtered** by `ctx.staffId` in the service.
 - **Family routes (`/my/...`) check the child** through `forChild` in `parents/parents.ts`. A student sees only themselves, and never fees, leave, admission details or notes meant for the parent alone (`for_student` in the diary).
 - **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins (with whoever has the head's access for a time) and the platform owner who opened the school. Parents can fill them in, and then see only that they are saved, because office staff can reset a parent's password.
@@ -26,6 +27,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - **Every change writes an audit row in the same transaction.** Never put passwords or tokens in it.
 - Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted, and the database refuses anything else. They go only with a deleted student (when all are cancelled) or school. Lock the student (`FeesRepository.lock`) before changing their money.
 - Anything that changes a fee structure, a section, an admission or a bus stop calls `FeesRepository.turn` first in its transaction, so that two changes at once cannot miss each other.
+- What is charged for a fee is worked out in `fees/plan.ts`, without the database, and tested alone in `plan.test.ts`. Change the rules there, never in SQL.
 - What a student owes comes only from the `fee_balances` view. After changing a fee structure or a student's section, call `FeesRepository.sync`.
 - A bus's position is compared with its next stops and never saved.
 - Parents and students never get the right answers of a test before its last day is over (`childTest` in `learning/tests.ts`).
@@ -39,7 +41,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | Someone sees too much or too little | `common/permissions.ts`, `common/guard.ts` |
 | A form is rejected | the module's `*.controller.ts` (schemas) |
 | A rule or total is wrong | the module's `*.service.ts` |
-| A student is charged too much or too little | `TO_CHARGE` in `fees/fees.repository.ts` |
+| A student is charged too much or too little | `fees/plan.ts`; for the bus `WANTED_BUS` in `fees/fees.repository.ts` |
 | A grade, percentage or rank is wrong | `exams/marks.ts` |
 | A stop is marked wrongly, or an arrival time is off | `transport/run.ts` |
 | Data is missing or slow | the module's `*.repository.ts` |

@@ -42,7 +42,7 @@ export function plan({ dues, charges, stays, yearStart }: Fee): Plan {
   const linked = (d: Due) => live.filter((c) => c.touched && c.instalmentId === d.id)
   const isWanted = new Set(wanted.map((d) => d.id))
   // What was due before they came to this section stays owed, while the fee still exists here or it came from another section.
-  const stays_ = (c: Charge) => c.touched || (c.dueOn < start && (c.batchId !== now.batchId || dues.length > 0))
+  const stays_ = (c: Charge) => c.touched || (stays.length > 1 && c.dueOn < start && (c.batchId !== now.batchId || dues.length > 0))
   const others = live.filter((c) => !(c.instalmentId && isWanted.has(c.instalmentId)))
   const cancel = others.filter((c) => !stays_(c)).map((c) => c.id)
 

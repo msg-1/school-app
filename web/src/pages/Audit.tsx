@@ -3,7 +3,7 @@ import { api, ApiError, moment } from '../api'
 import { Page, Problem, Register, useLoad } from '../ui'
 
 type Entry = { id: string; action: string; entity: string; entity_id: string; before: any; after: any; created_at: string; who: string; request_id: string }
-const show = (v: unknown): string => (v === null || v === undefined || v === '' ? 'empty' : Array.isArray(v) ? v.join(', ') || 'none' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v))
+const show = (v: unknown): string => (v === null || v === undefined || v === '' ? 'empty' : Array.isArray(v) ? v.map(show).join(', ') || 'none' : typeof v === 'object' ? Object.values(v).map(show).join(' ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v))
 const label = (k: string) => k.replaceAll('_', ' ').replace(/([A-Z])/g, ' $1').toLowerCase()
 
 /** Only what actually changed. */

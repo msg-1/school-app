@@ -49,7 +49,7 @@ The platform owner has full control: the page Schools shows the details of every
 
 They can pause a school, with a reason such as a missing payment. Its people are stopped at once and its records stay. Only its head is told that the payment is missing. Start school again opens it.
 
-Only the platform owner can delete for good, and must type the name first. A student loses everything stored about them, but only after each of their payments is cancelled, so that no money disappears from Accounts unseen. A staff member is removed from their sections, subjects and buses, and what they did stays: salaries become ordinary expenses. The head cannot be deleted before someone else is the head. A diary message leaves the diary and the alerts, and the audit log keeps its text. A school can be deleted only when it is paused, and then every row goes, its audit log too; `deleted_schools` keeps its name, who did it and when. A login that no school uses any more loses its phone, email and password. This is done by functions in migration 012, because the app itself has no right to delete those rows.
+Only the platform owner can delete for good, and must type the name first. A student loses everything stored about them, their alerts and their details in the audit log included. Entries about a whole class, such as attendance and marks, can still hold the name. It is possible only after each of their payments is cancelled, so that no money disappears from Accounts unseen. A staff member is removed from their sections, subjects and buses, and what they did stays: salaries become ordinary expenses. The head cannot be deleted before someone else is the head. A diary message leaves the diary and the alerts, and the audit log keeps its text. A school can be deleted only when it is paused, and then every row goes, its audit log too; `deleted_schools` keeps its name, who did it and when. A login that no school uses any more loses its phone, email and password. This is done by functions in migration 012, because the app itself has no right to delete those rows.
 
 A school has one head, who can see and change everything (the `admin` role in the code). Making someone else the head takes the role from the one before, who must keep another role.
 
@@ -207,6 +207,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - A closed batch is read-only.
 - A student with dues cannot exit.
 - A past student’s details and TC number can still be edited, and they can use the self-update QR code. Their last day changes only by bringing them back and recording the exit again.
+- A corrected joining date moves the first day in the section, and the fees with it.
+- A move planned for a later day can be changed or taken back. Electives are kept.
 - When a past student is brought back, the parent login follows the phone number saved at that time.
 
 ### Transport
@@ -220,6 +222,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Papers that end within 30 days, or have ended, are marked on the vehicle.
 - Tracking works while the driver keeps the page open and the phone unlocked.
 - Only the next two stops can be marked by the phone, so a bus passing near a later stop does not jump ahead. A stop that was missed shows as passed.
+- A trip that ends within 10 minutes with no stop marked was started by mistake: it leaves no trace. When the office cancels a trip on the road, it ends, and the driver’s page says why.
+- When a driver marks a stop, every earlier stop that was not marked shows as passed. Undo takes back all of it.
 - A substitute vehicle without its own driver or attendant keeps the usual ones of the route.
 - The transport manager sets up routes and watches trips. Only the bus’s own crew, or an admin, can run one.
 - A driver or attendant cannot be switched off while they are on a bus.
@@ -272,14 +276,23 @@ Small schools need flexible instalments most. Budget schools in Bengaluru have o
 
 - Every change records who made it, when, and the old value, and can be undone.
 - Fee, grade and attendance rules take effect from a chosen date. Past receipts and report cards never change.
-- A fee is never charged twice in a year. When its due dates or number of instalments change, or the student moves to another section, what was already charged for the same fee counts towards the new one. With the same number of instalments, the first stays the first.
+- A fee is never charged twice in a year. Every charge remembers which part of the year’s fee it was: 6,000 of 24,000 is a quarter of the year. When the fee is renamed, split in another way or changes with the section, the parts already charged stay covered, and only the rest of the year is charged. The rules are in `api/src/fees/plan.ts`.
+- When only the price of later instalments changes, the paid ones keep their old amount.
+- A fee paid once a year in the earlier section covers the same fee in the new section, also when the new one is dearer. The office adds the difference by hand if it wants it.
 - What was due before a student came to a section stays owed, also when they go back to an earlier section or come back to the school.
 - After a receipt or a reduction is cancelled, the student follows the fee structure again. A late fee that only that receipt paid is dropped with it.
 - Whether a late joiner pays for the whole year is settled when they join. A later change of the setting is for those who join after it.
 - After students are moved to next year, changes to this year’s fees no longer reach them.
 - A receipt number is never given twice. A student whose payment was cancelled in a later month cannot be deleted, because both months’ accounts need it.
+- Someone who joins after the report cards are out can still get marks and a card. The head can also take back the card of one student alone.
 - Saving marks changes only the students that were touched. A student who moved keeps the card of their old section, and its marks stay locked.
 - Only the head can change or reset the login of someone who has the head’s access for a time.
+- A person with several roles keeps the rights of each: a class teacher who is also the accountant still manages their own section.
+- A phone number that nobody uses any more gets a new password when a new family or staff member is given it, so the old owner cannot get in.
+- A page that shows one school cannot save in another one that was opened in a second window.
+- A save whose answer was lost can be sent again: the same save counts once.
+- Parents see only that caste, religion and government IDs are saved, not what was saved.
+- Attendance rules follow the day: a new weekly day off leaves past weeks as they were.
 - When too many people wait for the same record, or the database restarts, people see “busy, try again” and nothing is half saved.
 - Before saving, the screen shows what will be affected, such as “42 students, new total ₹11,20,000”.
 - Values are checked, so exam weightages must add up to 100% and grade ranges cannot overlap.

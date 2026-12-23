@@ -95,7 +95,7 @@ function Section({ id, can }: { id: string; can: boolean }) {
       <Panel title="Subjects and teachers" note={open ? `${open} of ${b.subjectList.length} need a teacher` : `${b.subjectList.length} subjects`}><Subjects b={b} can={edits} reload={reload} /></Panel>
       {me.access.students !== 'none' && <Panel title="Students" note={`${b.students ?? ''}`}><SectionStudents b={b} name={name} chooses={chooses} /></Panel>}
       {now && me.access.diary !== 'none' && <DiaryRow note="Announcements to every parent and student here" onOpen={() => setDiary(true)} />}
-      {b.status === 'current' && me.access.attendance !== 'none' && <p className="after"><Link to={`/attendance?batch=${b.id}`}>Open the attendance register</Link></p>}
+      {b.status !== 'future' && me.access.attendance !== 'none' && <p className="after"><Link to={`/attendance?batch=${b.id}`}>Open the attendance register</Link></p>}
     </>
   )
 }

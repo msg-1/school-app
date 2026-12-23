@@ -295,6 +295,7 @@ export class StudentsService {
       // A parent who works here could be an admin, so their password is reset only from the staff list.
       if (g.is_staff && !ctx.isPlatformOwner) throw new AppError(409, 'IS_STAFF', 'This parent also works here. Reset their password on the Staff page.')
       if (await this.staff.isShared(q, g.user_id, ctx.schoolId)) await this.requests.use(q, ctx, g.user_id)
+      else await this.requests.close(q, g.user_id, ctx.schoolId)
       await this.auth.setPassword(q, g.user_id, hash, true)
       await audit(q, ctx, 'password reset', 'parent of student', id, null, { name: s.name })
       return { name: s.name, phone: g.phone, password }

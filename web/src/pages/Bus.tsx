@@ -1,6 +1,6 @@
 import { Phone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, clock, clockOf, day, phoneText } from '../api'
 import { Beside, Confirm, Facts, Page, Problem, Search, type Sort, sorted, Split, useEvery, useLoad, useMe, useSave, useToast } from '../ui'
 import { useChild } from './Parent'
@@ -118,6 +118,7 @@ function Trip({ id }: { id: string }) {
   const [ending, setEnding] = useState(false)
   const s = useSave()
   const toast = useToast()
+  const go = useNavigate()
   useEvery(reload)
   const running = !!t && !t.endedAt && t.canRun
   // An admin looking from the office must not mark stops with the office's place.
@@ -129,6 +130,7 @@ function Trip({ id }: { id: string }) {
   const act = (work: () => Promise<unknown>) => s.run(async () => { await work(); await reload() })
   return (
     <Page title={`${t.route}, ${t.direction}`} note={[t.vehicle, `Started at ${clock(t.startedAt)}`, t.endedAt && `Ended at ${clock(t.endedAt)}`].filter(Boolean).join('. ')} action={me.school!.phone && <a className="button" href={`tel:${me.school!.phone}`}><Phone />Call school</a>}>
+      {t && change(t) && <p className="notice" role="status">{[change(t), t.note].filter(Boolean).join('. ')}</p>}
       {running && (sharing ? <p className="notice" role="status">{SHARING[state]}</p> : <p className="notice">Stops are marked from the driver’s phone. On the bus yourself? <button className="quiet" onClick={() => setShare(true)}>Use this phone’s location</button></p>)}
       {running && t.stops.some((x: any) => !x.hasPlace) && <p className="hint">Tap Reached when the bus stands at each stop. The app saves the place, and marks that stop by itself next time.</p>}
       <Problem error={s.error ?? error} />
@@ -145,7 +147,7 @@ function Trip({ id }: { id: string }) {
       ))}</ol>
       {running && <div className="stick page"><span>{left ? `${left} ${left === 1 ? 'stop' : 'stops'} left` : 'All stops reached'}</span><button className="main" onClick={() => setEnding(true)}>End trip</button></div>}
       {t.endedAt && t.canRun && <button className="after" disabled={s.busy} onClick={() => act(() => api('POST', '/trips', { routeId: t.routeId, direction: t.direction }))}>Ended by mistake? Go on with this trip</button>}
-      {ending && <Confirm title="End this trip?" action="End trip" danger={left > 0} onClose={() => setEnding(false)} onYes={async () => { await api('POST', `/trips/${id}/end`); setEnding(false); toast('Trip ended'); await reload() }}>{left ? `${left} ${left === 1 ? 'stop is' : 'stops are'} not marked yet. ` : ''}Parents stop seeing the bus once the trip ends.</Confirm>}
+      {ending && <Confirm title="End this trip?" action="End trip" danger={left > 0} onClose={() => setEnding(false)} onYes={async () => { const { undone } = await api('POST', `/trips/${id}/end`); setEnding(false); toast(undone ? 'Start taken back' : 'Trip ended'); if (undone) go('/bus'); else await reload() }}>{left ? `${left} ${left === 1 ? 'stop is' : 'stops are'} not marked yet. ` : ''}Parents stop seeing the bus once the trip ends.</Confirm>}
     </Page>
   )
 }
@@ -174,11 +176,12 @@ function Way({ w, later, own }: { w: any; later: boolean; own: boolean }) {
   const mine = w.stops.find((s: any) => s.isMine)
   const running = w.startedAt && !w.endedAt
   const last = w.stops.findLast((s: any) => s.reachedAt)
-  const news = mine?.reachedAt ? `Reached ${w.stop} at ${clock(mine.reachedAt)}`
+  const news = w.isCancelled ? 'No bus today'
+    : mine?.how === 'passed' ? `The bus has passed ${w.stop}`
+    : mine?.reachedAt ? `Reached ${w.stop} at ${clock(mine.reachedAt)}`
     : running && mine?.eta ? `Reaches ${w.stop} at about ${clock(mine.eta)}`
     : running ? 'On the way'
     : w.endedAt ? `Ended at ${clock(w.endedAt)}`
-    : w.isCancelled ? 'No bus today'
     : `Not started${w.usual ? `. Usually at ${w.stop} at ${clockOf(w.usual)}` : ''}`
   const notes = [change({ is_cancelled: w.isCancelled, delay_minutes: w.delayMinutes }), w.note].filter(Boolean)
   return (

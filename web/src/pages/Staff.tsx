@@ -53,7 +53,7 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
   const [deleting, setDeleting] = useState(false)
   const s = useSave()
   const toast = useToast()
-  const { me } = useMe()
+  const { me, reload } = useMe()
   const isAdmin = me.roles.includes('admin') && !me.standsIn
   const text = (k: 'firstName' | 'lastName' | 'qualification' | 'phone' | 'email', label: string, more = {}) => <Text label={label} value={v[k]} error={s.fields[k]} onChange={(x) => set({ ...v, [k]: x })} {...more} />
   const login = v.phone || v.email
@@ -65,6 +65,8 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
       await api('PUT', `/staff/${person.id}`, { ...v, handOver })
       toast('Changes saved')
       onDone()
+      // Whoever changed their own roles, or gave the head's role away, gets another menu.
+      void reload()
     } else {
       const r = await api('POST', '/staff', { ...v, handOver })
       onPassword({ name: v.firstName, login, password: r.temporaryPassword }, r.id)

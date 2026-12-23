@@ -55,8 +55,8 @@ export class TripsRepository {
   learnStart(q: Tx, routeId: string, d: Direction) {
     return q.rows(`update routes set ${d}_at = coalesce(${d}_at, ${now}) where id = $1`, [routeId])
   }
-  trip(q: Tx, id: string) {
-    return q.one(`select t.*, r.name as route, t.date = ${TODAY} as is_today, case t.direction when 'morning' then r.morning_at else r.evening_at end as usual_start from trips t join routes r on r.id = t.route_id where t.id = $1 for update of t`, [id])
+  trip(q: Tx, id: string, hold = true) {
+    return q.one(`select t.*, r.name as route, t.date = ${TODAY} as is_today, case t.direction when 'morning' then r.morning_at else r.evening_at end as usual_start from trips t join routes r on r.id = t.route_id where t.id = $1 ${hold ? 'for update of t' : ''}`, [id])
   }
   /** Stops in the order of this trip: the evening runs backwards. */
   stops(q: Tx, routeId: string, direction: Direction, tripId: string | null) {
@@ -88,6 +88,8 @@ export class TripsRepository {
     return true
   }
   async unreach(q: Tx, tripId: string, stopId: string, d: Direction) {
+    // The stops before it were marked as passed by the same tap, at the same moment.
+    await q.rows(`delete from trip_stops p using trip_stops x where x.trip_id = $1 and x.stop_id = $2 and p.trip_id = x.trip_id and p.stop_id <> x.stop_id and p.how = 'passed' and p.reached_at = x.reached_at`, [tripId, stopId])
     const x = await q.one<{ learned_place: boolean; learned_time: boolean }>('delete from trip_stops where trip_id = $1 and stop_id = $2 returning learned_place, learned_time', [tripId, stopId])
     if (x?.learned_place) await q.rows('update stops set lat = null, lng = null where id = $1', [stopId])
     if (x?.learned_time) await q.rows(`update stops set ${d}_at = null where id = $1`, [stopId])
@@ -95,6 +97,20 @@ export class TripsRepository {
   }
   setMissed(q: Tx, schoolId: string, tripId: string, studentId: string, missed: boolean) {
     return missed ? q.rows('insert into trip_missed values ($1, $2, $3) on conflict do nothing', [schoolId, tripId, studentId]) : q.rows('delete from trip_missed where trip_id = $1 and student_id = $2', [tripId, studentId])
+  }
+  /** Only the start button was wrong: nothing happened on this trip. */
+  startedWrongly(q: Tx, id: string) {
+    return q.one(`select 1 from trips t where id = $1 and started_at > now() - interval '10 minutes' and not exists (select 1 from trip_stops x where x.trip_id = t.id) and not exists (select 1 from trip_missed m where m.trip_id = t.id)`, [id])
+  }
+  async forget(q: Tx, t: Row) {
+    // The usual start was learned from this trip only when it is the same minute.
+    await q.rows(`update routes set ${t.direction}_at = null where id = $1 and ${t.direction}_at = to_char($2::timestamptz at time zone 'Asia/Kolkata', 'HH24:MI')::time`, [t.route_id, t.started_at])
+    await q.rows(`delete from notifications where school_id = current_school() and type = 'bus_start' and ref like $1 || '/%'`, [t.id])
+    await q.rows('delete from trips where id = $1', [t.id])
+  }
+  /** A bus cannot run both ways at once, so a trip nobody ended is over when the other way starts. */
+  endOther(q: Tx, routeId: string, direction: Direction) {
+    return q.rows(`update trips set ended_at = now() where route_id = $1 and date = ${TODAY} and direction <> $2 and ended_at is null`, [routeId, direction])
   }
   end(q: Tx, id: string) {
     return q.one('update trips set ended_at = now() where id = $1 and ended_at is null returning id', [id])
@@ -137,6 +153,7 @@ export class TripsService {
       const r = await this.route(q, ctx, routeId, direction, true)
       if (r.is_cancelled) throw new AppError(409, 'CANCELLED', `The office cancelled the ${direction} bus for today.`)
       if (!r.stops) throw new AppError(409, 'NO_STOPS', 'This route has no stops yet.')
+      await this.repo.endOther(q, routeId, direction)
       const t = await this.repo.start(q, ctx, r, direction)
       if (t.is_new) {
         await this.repo.learnStart(q, routeId, direction)
@@ -166,7 +183,7 @@ export class TripsService {
       const r = await this.route(q, ctx, t.route_id, t.direction, false)
       const canRun = this.canRun(ctx, r)
       return {
-        id, route: t.route, routeId: t.route_id, direction: t.direction, vehicle: t.vehicle, startedAt: t.started_at, endedAt: t.ended_at, canRun, isCrew: this.isCrew(ctx, r),
+        id, route: t.route, routeId: t.route_id, direction: t.direction, vehicle: t.vehicle, startedAt: t.started_at, endedAt: t.ended_at, canRun, isCrew: this.isCrew(ctx, r), is_cancelled: r.is_cancelled, delay_minutes: r.delay_minutes, note: r.note,
         stops: (await this.progress(q, t)).map((s) => ({ ...s, riders: riders.filter((r) => r.stop_id === s.id).map(({ stop_id: _, phone, ...r }) => (canRun ? { ...r, phone } : r)) })),
       }
     })
@@ -203,15 +220,15 @@ export class TripsService {
       if (i < 0) throw notFound('stop')
       const at = p.lat !== undefined && p.lng !== undefined && p.accuracy !== undefined && p.accuracy <= TOO_VAGUE ? { lat: p.lat, lng: p.lng } : null
       if (!(await this.repo.reach(q, ctx.schoolId, id, stopId, t.direction, 'hand', at))) return
-      const skipped = i > 0 && !stops[i - 1]!.reached_at ? stops[i - 1]! : null
-      if (skipped) await this.repo.reach(q, ctx.schoolId, id, skipped.id, t.direction, 'passed', null)
-      await audit(q, ctx, 'reached', 'bus stop', stopId, null, { route: t.route, direction: t.direction, stop: stops[i]!.name, by: 'hand', ...(skipped && { passed: skipped.name }) })
+      const skipped = stops.slice(0, i).filter((s) => !s.reached_at)
+      for (const s of skipped) await this.repo.reach(q, ctx.schoolId, id, s.id, t.direction, 'passed', null)
+      await audit(q, ctx, 'reached', 'bus stop', stopId, null, { route: t.route, direction: t.direction, stop: stops[i]!.name, by: 'hand', ...(skipped.length && { passed: skipped.map((s) => s.name).join(', ') }) })
       await this.tellNext(q, ctx, t, stops, i)
     })
   }
   private async tellNext(q: Tx, ctx: SchoolCtx, t: Row, stops: Row[], i: number) {
     const next = stops[i + 1]
-    if (!next || next.reached_at) return
+    if (!next || stops.slice(i + 1).some((s) => s.reached_at)) return
     const riders = (await this.repo.riders(q, t.route_id, t.direction, t.id, t.date)).filter((r) => r.stop_id === next.id && !r.on_leave && !r.missed)
     await this.tell(q, ctx, riders, 'bus_near', t.id, (n) => `The bus is on its way to ${next.name}, the next stop, for ${n}.`)
   }
@@ -221,7 +238,9 @@ export class TripsService {
       const stops = await this.repo.stops(q, t.route_id, t.direction, id)
       const i = stops.findIndex((s) => s.id === stopId)
       const stop = stops[i]
-      if (!stop || !(await this.repo.unreach(q, id, stopId, t.direction))) throw notFound('stop')
+      if (!stop) throw notFound('stop')
+      // The attendant undid it a moment ago.
+      if (!(await this.repo.unreach(q, id, stopId, t.direction))) return
       // The bus is not on its way to the next stop after all.
       if (stops[i + 1] && !stops[i + 1]!.reached_at) await unnotify(q, 'bus_near', (await this.repo.riders(q, t.route_id, t.direction, id, t.date)).filter((r) => r.stop_id === stops[i + 1]!.id).map((r) => `${id}/${r.id}`))
       await audit(q, ctx, 'undid reached', 'bus stop', stopId, null, { route: t.route, direction: t.direction, stop: stop.name })
@@ -241,11 +260,16 @@ export class TripsService {
   }
   end(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
+      // Ended before, and taken back as a wrong start.
+      if (await q.one(`select 1 from audit_log where entity_id = $1 and action = 'started by mistake' and user_id = $2`, [id, ctx.userId])) return { undone: true }
       const t = await this.trip(q, ctx, id, true, true)
       // Sent again because the first answer was lost.
-      if (t.ended_at) return
-      await this.repo.end(q, id)
-      await audit(q, ctx, 'ended', 'bus trip', id, null, { route: t.route, direction: t.direction })
+      if (t.ended_at) return { undone: false }
+      const undone = !!(await this.repo.startedWrongly(q, id))
+      if (undone) await this.repo.forget(q, t)
+      else await this.repo.end(q, id)
+      await audit(q, ctx, undone ? 'started by mistake' : 'ended', 'bus trip', id, null, { route: t.route, direction: t.direction })
+      return { undone }
     })
   }
 
@@ -256,12 +280,12 @@ export class TripsService {
     const showPhone = forParent && (await this.settings.values(q)).callDriver === 'yes'
     const ways = await Promise.all(rides.map(async (ride) => {
       const r = (await this.repo.today(q, ride.route_id)).find((x) => x.direction === ride.direction)!
-      const t = r.trip && (await this.repo.trip(q, r.trip.id))
+      const t = r.trip && (await this.repo.trip(q, r.trip.id, false))
       return {
         direction: ride.direction as Direction, route: r.name, stop: ride.stop, usual: ride.usual as string | null, vehicle: r.vehicle, plate: r.plate, driver: r.driver, driverPhone: showPhone ? r.driver_phone : null,
         delayMinutes: r.delay_minutes, isCancelled: r.is_cancelled, note: r.note, startedAt: t?.started_at ?? null, endedAt: t?.ended_at ?? null,
         missed: !!t && (await this.repo.riders(q, ride.route_id, ride.direction, t.id, t.date)).some((x) => x.id === studentId && x.missed),
-        stops: t ? (await this.progress(q, t)).map(({ id, name, reachedAt, eta }) => ({ name, reachedAt, eta, isMine: id === ride.stop_id })) : [],
+        stops: t ? (await this.progress(q, t)).map(({ id, name, reachedAt, how, eta }) => ({ name, reachedAt, how, eta, isMine: id === ride.stop_id })) : [],
       }
     }))
     return { from: rides[0]!.is_later ? rides[0]!.from_date : null, ways }
@@ -299,8 +323,8 @@ export class TripsController {
   async missed(@Who() ctx: SchoolCtx, @Param('id') tripId: string, @Param('studentId') studentId: string, @Body(new Valid(Missed)) b: z.infer<typeof Missed>) {
     await this.service.missed(ctx, tripId, studentId, b.missed)
   }
-  @Post(':id/end') @HttpCode(204) @Needs('transport', 'own')
-  async end(@Who() ctx: SchoolCtx, @Param('id') tripId: string) {
-    await this.service.end(ctx, tripId)
+  @Post(':id/end') @Needs('transport', 'own')
+  end(@Who() ctx: SchoolCtx, @Param('id') tripId: string) {
+    return this.service.end(ctx, tripId)
   }
 }

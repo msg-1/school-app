@@ -235,13 +235,15 @@ export function useSave() {
 /** How a form is closed without saving. Set by whatever holds the form. */
 export const Closing = createContext<(() => void) | null>(null)
 
-export function Dialog({ title, onClose, wide, children }: { wide?: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/** With `unsaved`, closing it asks first. */
+export function Dialog({ title, onClose, wide, unsaved, children }: { wide?: boolean; unsaved?: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const leave = () => !unsaved || confirm('Your changes are not saved. Close this?')
   useEffect(() => { if (!ref.current!.open) ref.current!.showModal() }, [])
   return (
-    <dialog ref={ref} className={wide ? 'wide' : undefined} aria-labelledby={id} onClose={onClose}>
-      <header><h2 id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={() => ref.current!.close()}><X /></button></header>
+    <dialog ref={ref} className={wide ? 'wide' : undefined} aria-labelledby={id} onClose={onClose} onCancel={(e) => { if (e.target === ref.current && !leave()) e.preventDefault() }}>
+      <header><h2 id={id}>{title}</h2><button className="icon" aria-label="Close" onClick={() => leave() && ref.current!.close()}><X /></button></header>
       <Closing value={onClose}>{children}</Closing>
     </dialog>
   )

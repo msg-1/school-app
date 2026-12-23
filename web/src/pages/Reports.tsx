@@ -40,11 +40,13 @@ export function Reports() {
   const toast = useToast()
   const which = { batchId: batch, examId: exam === 'year' ? null : exam }
   const pick = (k: string, v: string) => setParams({ batch, exam, [k]: v }, { replace: true })
+  const rest = r?.rows.some((x: any) => !x.publishedAt)
   const gaps = r?.rows.filter((x: any) => x.missing.length && !x.publishedAt).length
   return (
     <Page title="Report cards" note={r && (r.published ? 'Published. Parents can see these.' : 'Not published. Only staff can see these.')} action={r?.rows.length > 0 &&
       <div className="actions"><Link className="button" to={`/reports/print?${query}`}><Printer />Print all</Link>
-        {r.canPublish && (r.published ? <button onClick={() => setAsking('withdraw')}>Take back</button> : <button className="main" disabled={gaps > 0} onClick={() => setAsking('publish')}>Publish</button>)}</div>}>
+        {r.canPublish && r.published && <button onClick={() => setAsking('withdraw')}>Take back</button>}
+        {r.canPublish && rest && (<button className="main" disabled={gaps > 0} onClick={() => setAsking('publish')}>{r.published ? 'Publish the rest' : 'Publish'}</button>)}</div>}>
       <Problem error={exams.error} />
       {exams.data && !sections.length && <div className="empty"><p>Report cards are shown to the class teacher and the office. You do not lead a section this year.</p></div>}
       {sections.length > 0 && <div className="filters">
@@ -52,7 +54,7 @@ export function Reports() {
         <select aria-label="Exam" value={exam} onChange={(e) => pick('exam', e.target.value)}>{list.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="year">Whole year</option></select>
       </div>}
       <Problem error={error} />
-      {gaps > 0 && !r.published && <p className="notice">Marks are missing for {gaps} {gaps === 1 ? 'student' : 'students'}. Publish when they are all in.</p>}
+      {gaps > 0 && <p className="notice">Marks are missing for {gaps} {gaps === 1 ? 'student' : 'students'}. Publish when they are all in.</p>}
       {r && <ul className="results">{r.rows.map((x: any) => (
         <li key={x.id}><b>{x.name}</b>
           <span>{x.missing.length && !x.publishedAt ? <em className="mark">Missing: {x.missing.slice(0, 2).join(', ')}{x.missing.length > 2 && ` and ${x.missing.length - 2} more`}</em> : <>{x.card.percent && `${x.card.percent}% `}<b>{x.card.grade}</b> {x.card.result}</>}</span>
@@ -79,12 +81,12 @@ function Remark({ x, which, onClose, onDone }: { x: any; which: object; onClose:
   )
 }
 
-function TakeBack({ which, onClose, onDone }: { which: object; onClose: () => void; onDone: () => void }) {
+function TakeBack({ which, name, onClose, onDone }: { which: object; name?: string; onClose: () => void; onDone: () => void }) {
   const [reason, set] = useState('')
   const s = useSave()
   const toast = useToast()
   return (
-    <Dialog title="Take back report cards?" onClose={onClose}>
+    <Dialog title={name ? `Take back this card of ${name}?` : 'Take back report cards?'} onClose={onClose}>
       <Form busy={s.busy} error={s.error} save="Take back" onSubmit={() => s.run(async () => { await api('POST', '/reports/withdraw', { ...which, reason }); toast('Report cards taken back'); onDone() })}>
         <p>Parents stop seeing them, and marks can be corrected. Publish again when you are done.</p>
         <Text label="Reason" value={reason} error={s.fields.reason} onChange={set} />
@@ -110,18 +112,25 @@ export function PrintReports() {
 }
 
 /** Published cards of one student, newest first. For staff, or for the parent with `mine`. */
-export function CardList({ cards }: { cards: any[] }) {
+export function CardList({ cards, onTakeBack }: { cards: any[]; onTakeBack?: (c: any) => void }) {
   const [picked, setPicked] = useState('')
   const c = cards.find((x) => x.id === picked) ?? cards[0]
   if (!c) return <div className="empty"><p>No report cards yet. They appear here when the school publishes them.</p></div>
   return <>
-    <div className="filters">{cards.length > 1 && <select aria-label="Report card" value={c.id} onChange={(e) => setPicked(e.target.value)}>{cards.map((x) => <option key={x.id} value={x.id}>{x.data.title}, {x.data.student.year}</option>)}</select>}<Print /></div>
+    <div className="filters">{cards.length > 1 && <select aria-label="Report card" value={c.id} onChange={(e) => setPicked(e.target.value)}>{cards.map((x) => <option key={x.id} value={x.id}>{x.data.title}, {x.data.student.year}</option>)}</select>}{onTakeBack && <button onClick={() => onTakeBack(c)}>Take back this card</button>}<Print /></div>
     <ReportCard c={c.data} />
   </>
 }
 
 export function StudentReports() {
   const { id } = useParams()
-  const { data, error } = useLoad(`/reports/students/${id}`)
-  return <Page title={data ? `${data.name}’s report cards` : 'Report cards'}><Problem error={error} />{data && <CardList cards={data.cards} />}</Page>
+  const { data, error, reload } = useLoad(`/reports/students/${id}`)
+  const { me } = useMe()
+  const [back, setBack] = useState<any>()
+  return (
+    <Page title={data ? `${data.name}’s report cards` : 'Report cards'}><Problem error={error} />
+      {data && <CardList cards={data.cards} onTakeBack={me.access.exams === 'edit' ? setBack : undefined} />}
+      {back && <TakeBack name={data.name} which={{ batchId: back.batch_id, examId: back.exam_id, studentId: id }} onClose={() => setBack(undefined)} onDone={() => { setBack(undefined); void reload() }} />}
+    </Page>
+  )
 }

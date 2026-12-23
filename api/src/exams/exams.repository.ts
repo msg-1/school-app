@@ -166,7 +166,7 @@ export class ExamsRepository {
     return q.rows<{ id: string }>('update report_cards set data = null, published_at = null where student_id = any($1) and year_id = $2 and exam_id is not distinct from $3 and batch_id = $4 and published_at is not null returning id', [students, yearId, examId, batchId])
   }
   published(q: Tx, studentId: string) {
-    return q.rows(`select r.id, r.batch_id, r.published_at, r.data from report_cards r join academic_years y on y.id = r.year_id where r.student_id = $1 and r.published_at is not null order by y.starts_on desc, r.published_at desc`, [studentId])
+    return q.rows(`select r.id, r.batch_id, r.exam_id, r.published_at, r.data from report_cards r join academic_years y on y.id = r.year_id where r.student_id = $1 and r.published_at is not null order by y.starts_on desc, r.published_at desc`, [studentId])
   }
   async today(q: Tx) {
     return (await q.one<{ today: string }>(`select ${TODAY} as today`))!.today

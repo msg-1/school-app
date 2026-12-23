@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, day, today } from '../api'
 import { allot, MODES, newKey, rupees, toPaise, typed } from '../money'
@@ -107,6 +107,8 @@ function Receive({ student, charges, late }: { student: string; charges: Charge[
     setParts(r.parts)
     setLeft(r.left)
   }
+  // Another day can change the late fees. The amount that was typed stays, and is shared out again.
+  useEffect(() => { if (amount !== undefined) fill(amount) }, [v.paidOn])
   const bad = list.find((c) => text[c.id] !== undefined && text[c.id] !== '' && !(toPaise(text[c.id]!) <= c.due_paise))
   return (
     <section><h2>Receive payment</h2>

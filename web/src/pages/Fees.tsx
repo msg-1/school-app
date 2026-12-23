@@ -91,6 +91,11 @@ function EditItem({ sections, item, usual, frame: Frame = Side, onClose, onDone 
   const split = (x: typeof v) => {
     set(x)
     const total = toPaise(x.total)
+    // The same days, each with its share of the new total.
+    if (total > 0 && !x.plan && item && total !== item.total_paise) {
+      let left = total
+      setRows(item.instalments.map((r, i, all) => { const a = i === all.length - 1 ? left : Math.round((total * r.amountPaise) / item.total_paise / 100) * 100; left -= a; return { dueOn: r.dueOn, amount: typed(a) } }))
+    }
     if (total > 0 && x.plan) setRows(plan(x.plan, total, sections[0]!.starts_on, sections[0]!.ends_on).map((r) => ({ dueOn: r.dueOn, amount: typed(r.amountPaise) })))
   }
   const change = (i: number, x: Partial<(typeof rows)[number]>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...x } : r)))

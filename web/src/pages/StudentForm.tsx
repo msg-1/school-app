@@ -1,7 +1,7 @@
 import { ChevronDown, Mic } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { ApiError } from '../api'
-import { Field, Form, Select } from '../ui'
+import { Field, Form, Select, useUnsaved } from '../ui'
 
 export type FormField = { key: string; label: string; group: string; options?: string[]; digits?: number; date?: boolean; private?: boolean; required: boolean }
 type Values = Record<string, string>
@@ -65,6 +65,8 @@ export function StudentForm({ fields, start, busy, error, save, children, extra,
   fields: FormField[]; start: Values; busy: boolean; error: ApiError | null; save: string; children?: ReactNode; extra?: ReactNode; onSave: (body: Values & { details: any }) => void
 }) {
   const [v, set] = useState<Values>(start)
+  const [first] = useState(start)
+  useUnsaved(Object.keys(v).some((k) => (v[k] ?? '') !== (first[k] ?? '')))
   const all = [...BASICS, ...fields]
   const later = (f: FormField) => !!brief && !f.required && f.key !== 'lastName'
   const change = (k: string, x: string) => set((old) => ({ ...old, [k]: x }))

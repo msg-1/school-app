@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
-import { Page, Problem, useLoad, useSave, useToast } from '../ui'
+import { Page, Problem, useLoad, useSave, useToast, useUnsaved } from '../ui'
 
 const was = (s: any): Row => ({ theory: s.status === 'present' ? String(s.theory) : '', internal: s.status === 'present' ? String(s.internal) : '', status: s.status ?? 'present' })
 type Row = { theory: string; internal: string; status: 'present' | 'absent' | 'excused' }
@@ -17,12 +17,7 @@ export function Marks() {
     setChanged(false)
   }, [p])
   // Typing thirty marks and then losing them to a wrong tap would hurt.
-  useEffect(() => {
-    if (!changed) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [changed])
+  useUnsaved(changed)
   const s = useSave()
   const toast = useToast()
   if (!p) return <Page title="Marks"><Problem error={error} />{!error && <p className="wait">Loading…</p>}</Page>
