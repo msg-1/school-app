@@ -14,6 +14,7 @@ export function Login({ onDone, ended }: { onDone: () => Promise<void>; ended?: 
   if (forgot) return <Forgot start={v.identifier} onBack={() => setForgot(false)} />
   return (
     <main className="alone">
+      <img className="logo" src="/logo.webp" alt="AdyaSetu" width="640" height="185" />
       <h1>Log in</h1>
       {ended && <p className="notice" role="status">You were logged out, because your login ended or your password was changed. Log in again to go on.</p>}
       <Form busy={s.busy} error={s.error} save="Log in" onSubmit={() => s.run(async () => { 

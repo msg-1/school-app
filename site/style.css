@@ -40,7 +40,9 @@ button:hover, .button:hover { background: var(--desk); }
 .in, main { width: min(75rem, 100% - 2.5rem); margin-inline: auto; }
 .top .in { display: flex; align-items: center; gap: 1rem; min-height: 4.5rem; }
 .brand { display: flex; align-items: center; gap: .7rem; margin-right: auto; text-decoration: none; line-height: 1.25; }
-.brand img { border-radius: .4rem; }
+.brand img { flex: none; }
+.brand b { color: #031f4c; }
+.brand b i { color: #026ccd; font-style: normal; }
 .brand b { display: block; font-size: 1.15rem; }
 .top nav { white-space: nowrap; display: flex; align-items: center; gap: .3rem; }
 .top nav > a:not(.button) { display: grid; align-items: center; min-height: 2.75rem; padding: 0 .8rem; border-radius: .6rem; text-decoration: none; font-weight: 500; }

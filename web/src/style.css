@@ -209,6 +209,7 @@ dialog h3 { margin-top: 1.4rem; }
 .password { margin: 1rem 0; padding: .8rem; text-align: center; font-size: var(--t-xxl); font-weight: var(--bold); letter-spacing: .06em; background: var(--note); user-select: all; }
 .alone { width: min(27rem, 100% - 2rem); margin: 9vh auto; padding: 2rem 2rem 1.6rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: 0 4px 20px rgb(40 55 85 / .06); }
 .alone h1 { margin-bottom: 1.2rem; }
+.alone .logo { display: block; width: min(15rem, 100%); height: auto; margin: 0 auto 1.6rem; }
 .alone > .hint { margin-top: 1rem; }
 .choices { display: grid; gap: .6rem; }
 .choices button { justify-content: flex-start; }

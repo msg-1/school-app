@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import * as icons from 'lucide-react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { APP_URL, CONTACT, CONTACT_IS_REAL, LANGUAGES, NAME } from './config.mjs'
+import { APP_URL, CONTACT, CONTACT_IS_REAL, LANGUAGES, NAME, NAME_PARTS } from './config.mjs'
 import { GUIDES, TOPICS, WHERE } from './topics.mjs'
 
 const here = (p) => new URL(p, import.meta.url)
@@ -32,7 +32,8 @@ function page(lang, file, { title, active, body, wide, phone }) {
 <title>${safe(title)} | ${safe(NAME)}</title>
 <meta name="description" content="${safe(x.home.p)}">
 ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${to(l)}">`).join('\n')}
-<link rel="icon" href="${up}assets/icon.svg">
+<link rel="icon" href="${up}assets/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="${up}assets/apple-touch-icon.png">
 <link rel="stylesheet" href="${up}assets/style.css">
 <script src="${up}assets/who.js"></script>
 <script src="${up}assets/site.js" defer></script>
@@ -40,7 +41,7 @@ ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${t
 <body${wide ? ' class="wide"' : ''}${phone ? ' data-auto="phone"' : ''}>
 <a class="skip" href="#main">${x.ui.skip}</a>
 <header class="top"><div class="in">
-<a class="brand" href="${own}index.html"><img src="${up}assets/icon.svg" alt="" width="38" height="38"><span><b>${safe(NAME)}</b><small>${x.ui.tagline}</small></span></a>
+<a class="brand" href="${own}index.html"><img src="${up}assets/symbol.webp" alt="" width="46" height="37"><span><b>${safe(NAME_PARTS[0])}<i>${safe(NAME_PARTS[1])}</i></b><small>${x.ui.tagline}</small></span></a>
 <button class="menu" aria-expanded="false" aria-controls="nav">${icon('Menu')}<span>${x.ui.menu}</span></button>
 <nav id="nav">${nav.map(([f, t]) => `<a href="${own}${f}"${f === active ? ' aria-current="page"' : ''}>${t}</a>`).join('')}<a class="public" href="${own}contact.html"${active === 'contact.html' ? ' aria-current="page"' : ''}>${x.ui.contact}</a>
 <a class="button main public" href="${own}demo.html">${x.ui.book}</a><a class="button go" href="${safe(APP_URL)}">${x.ui.app}${icon('ArrowUpRight')}</a>
@@ -50,7 +51,7 @@ ${Object.keys(texts).map((l) => `<link rel="alternate" hreflang="${l}" href="${t
 ${body({ x, up, own, pic: (f) => `${up}assets/pictures/${f}` })}
 </main>${['index.html', 'about.html', 'guide.html'].includes(file) ? `\n${invite(x, own)}` : ''}
 <footer><div class="in">
-<div><b>${safe(NAME)}</b><p>${x.ui.tagline}. ${x.ui.footer}</p><p>© ${new Date().getFullYear()} ${safe(NAME)}</p></div>
+<div><img class="logo" src="${up}assets/logo.webp" alt="${safe(NAME)}" width="190" height="55" loading="lazy"><p>${x.ui.tagline}. ${x.ui.footer}</p><p>© ${new Date().getFullYear()} ${safe(NAME)}</p></div>
 <div><b>${x.ui.pages}</b>${nav.map(([f, t]) => `<a href="${own}${f}">${t}</a>`).join('')}<a href="${safe(APP_URL)}">${x.ui.app}</a></div>
 <div class="public"><b>${x.ui.contact}</b><a href="tel:${CONTACT.phone.replaceAll(' ', '')}">${CONTACT.phone}</a><a href="mailto:${CONTACT.email}">${CONTACT.email}</a><a href="${own}contact.html">${x.contact.formH}</a><a href="${own}demo.html">${x.ui.book}</a></div>
 <div><b>${x.ui.guides}</b>${Object.keys(GUIDES).map((g) => `<a href="${own}guides/${g}.html">${x.roles[g].name}</a>`).join('')}</div>
@@ -188,7 +189,7 @@ ${t.note ? `<p class="tip important">${icon('TriangleAlert')}<span><b>${x.ui.not
 rmSync(DIST, { recursive: true, force: true })
 mkdirSync(new URL('assets/fonts/', DIST), { recursive: true })
 for (const f of ['style.css', 'site.js', 'who.js']) cpSync(here(`./${f}`), new URL(`assets/${f}`, DIST))
-cpSync(here('../web/public/icon.svg'), new URL('assets/icon.svg', DIST))
+for (const f of ['favicon.ico', 'apple-touch-icon.png', 'symbol.webp', 'logo.webp']) cpSync(here(`../web/public/${f}`), new URL(`assets/${f}`, DIST))
 cpSync(here('./pictures/'), new URL('assets/pictures/', DIST), { recursive: true })
 const font = (name) => cpSync(new URL(import.meta.resolve(name)), new URL(`assets/fonts/${name.split('/').at(-1)}`, DIST))
 for (const part of ['latin', 'latin-ext']) font(`@fontsource-variable/inter/files/inter-${part}-wght-normal.woff2`)
