@@ -44,7 +44,7 @@ test('a one-time link works for one of several people who send it at once', asyn
   const c = await classroom(w, w.a, 'LINK', ['Mia'])
   const { path } = await ok(w.a.admin('POST', `/students/${c.ids[0]}/link`))
   const [field] = (await (await fetch(`${w.base}/api${path.replace('/update/', '/update-link/')}`)).json()).fields.filter((f: any) => !f.options && f.type !== 'date')
-  const send = () => fetch(`${w.base}/api${path.replace('/update/', '/update-link/')}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ values: { [field.key]: 'Test' } }) }).then((r) => r.status)
+  const send = () => fetch(`${w.base}/api${path.replace('/update/', '/update-link/')}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ values: { [field.key]: 'mia@test.test' } }) }).then((r) => r.status)
   assert.deepEqual((await Promise.all([send(), send(), send(), send()])).sort(), [204, 404, 404, 404])
 })
 

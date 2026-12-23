@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { type Row, TODAY, type Tx } from '../common/db.js'
+import { COUNTS } from '../attendance/attendance.repository.js'
 import { TAKES } from '../learning/tests.js'
 
 export type MarkInput = { studentId: string; status: string; theory: number; internal: number }
@@ -135,7 +136,7 @@ export class ExamsRepository {
   attendance(q: Tx, studentIds: string[], from: string, to: string) {
     return q.rows<{ student_id: string; present: number; held: number }>(
       `select student_id, sum(came)::float8 as present, count(*)::int as held from (
-         select m.student_id, s.date, avg(m.is_present::int) as came from attendance_marks m join attendance_sessions s on s.id = m.session_id where m.student_id = any($1) and s.date between $2 and $3 group by 1, 2) d group by 1`,
+         select m.student_id, s.date, avg(m.is_present::int) as came from attendance_marks m join attendance_sessions s on s.id = m.session_id where m.student_id = any($1) and s.date between $2 and $3 and ${COUNTS} group by 1, 2) d group by 1`,
       [studentIds, from, to],
     )
   }

@@ -27,6 +27,8 @@ The website with the picture guides, in English, Telugu and Hindi, is at http://
 
 While changing screens, keep `npm start` running and use `npm run dev -w web` in a second terminal.
 
+`npm run security` checks the packages and the code for known holes, secrets and unsafe patterns.
+
 `npm test` creates its own database and removes it afterwards. Set `TEST_DATABASE_URL` if yours is not `postgres://postgres:postgres@localhost:5432/postgres`.
 
 ## The website and its guides

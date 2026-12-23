@@ -26,8 +26,8 @@ export const scoreOf = (questions: Key[], answers: (number | null)[]) => questio
 
 /** Everyone does a normal subject. Only those who chose it do an elective. `e` is the enrolment and `j` the subject. */
 export const TAKES = `(not j.is_elective or exists (select 1 from student_electives v where v.enrolment_id = e.id and v.subject_id = j.id))`
-/** In the section now, or until the year's last day when already moved to next year. */
-const HERE = `(e.to_date is null or e.to_date = (select y.ends_on from batches h join academic_years y on y.id = h.year_id where h.id = e.batch_id))`
+/** In the section now, also when already placed in another from a later day, or until the year's last day. */
+const HERE = `(e.to_date is null or e.to_date >= ${TODAY} or e.to_date = (select y.ends_on from batches h join academic_years y on y.id = h.year_id where h.id = e.batch_id))`
 
 @Injectable()
 export class TestsRepository {

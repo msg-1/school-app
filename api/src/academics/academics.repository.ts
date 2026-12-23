@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { NAMES, type Row, type Tx } from '../common/db.js'
+import { NAMES, type Row, TODAY, type Tx } from '../common/db.js'
 
 /** The parts of the structure that share the same rename and delete steps. Names are fixed here, never taken from a request. */
 export type Part = 'courses' | 'standards' | 'subjects'
@@ -93,7 +93,7 @@ export class AcademicsRepository {
     return q.rows(
       `select b.id, b.name, b.standard_id, t.name as standard, t.other_names, c.name as course, ${NAMES('c')} as course_names, b.year_id, y.name as year, y.status, b.class_teacher_id,
               trim(s.first_name || ' ' || s.last_name) as class_teacher,
-              (select count(*)::int from enrolments e where e.batch_id = b.id and e.to_date is null) as students,
+              (select count(*)::int from enrolments e where e.batch_id = b.id and (e.to_date is null or e.to_date >= ${TODAY} and exists (select 1 from enrolments n where n.student_id = e.student_id and n.to_date is null))) as students,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id) as subjects,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id and x.teacher_id is null) as without_teacher
        from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id

@@ -99,9 +99,9 @@ export class StudentsController {
   async changeExit(@Who() ctx: SchoolCtx, @Param('id') studentId: string, @Body(new Valid(Exit)) b: z.infer<typeof Exit>) {
     await this.service.changeExit(ctx, studentId, b.on, b.tcNo, b.reason)
   }
-  @Post(':id/return') @HttpCode(204) @Needs('students', 'edit')
-  async bringBack(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {
-    await this.service.bringBack(ctx, studentId)
+  @Post(':id/return') @Needs('students', 'edit')
+  bringBack(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {
+    return this.service.bringBack(ctx, studentId)
   }
   @Post(':id/reset-password') @Needs('students', 'edit')
   reset(@Who() ctx: SchoolCtx, @Param('id') studentId: string) {

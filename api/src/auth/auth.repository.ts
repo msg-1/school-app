@@ -1,6 +1,7 @@
 import { SHOWN } from '../diary/notifications.js'
 import { Injectable } from '@nestjs/common'
 import type { Tx } from '../common/db.js'
+import { SITS } from '../students/students.repository.js'
 import { SESSION_DAYS } from '../common/session.js'
 
 @Injectable()
@@ -62,7 +63,7 @@ export class AuthRepository {
   children(q: Tx, guardianId: string | null, studentId: string | null) {
     return q.rows(
       `select c.id, trim(c.first_name || ' ' || c.last_name) as name, t.name || ' ' || b.name as section
-       from students c left join enrolments e on e.student_id = c.id and e.to_date is null
+       from students c ${SITS}
        left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
        where (c.id = $2 or c.id in (select l.student_id from guardian_students l where l.guardian_id = $1)) and c.exited_on is null order by c.first_name`,
       [guardianId, studentId],

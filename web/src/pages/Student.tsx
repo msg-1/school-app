@@ -75,7 +75,8 @@ export function Student({ id }: { id: string }) {
         <p className="after"><button className="main" onClick={() => setOpen('link')}><QrCode />Make QR code</button></p>
       </Panel>}
       <Panel title={here ? 'Section' : 'Sections they were in'} note={here ? (s.section ?? 'None yet') : undefined}>
-        {s.history.length ? <Facts rows={s.history.map((h: any) => [`${h.section}, ${h.year}`, `${day(h.from_date)} to ${h.to_date ? day(h.to_date) : 'now'}`])} /> : <p className="faint">No section yet.</p>}
+        {s.history.length ? <Facts rows={s.history.map((h: any) => [`${h.section}, ${h.year}`, h.from_date > today() ? `From ${day(h.from_date)}` : `${day(h.from_date)} to ${h.to_date ? day(h.to_date) : 'now'}`])} /> : <p className="faint">No section yet.</p>}
+        {here && s.next && <p>Moves to <b>{s.next.section}</b> on {day(s.next.from)}.</p>}
         {can && here && <p className="after"><button onClick={() => setOpen('section')}>{s.section ? 'Change section' : 'Choose section'}</button></p>}
       </Panel>
       {here && <Panel title="Parent login" note={!s.parent ? 'No phone number' : s.parent.hasLoggedIn ? 'In use' : 'Not used yet'}>
@@ -101,7 +102,7 @@ export function Student({ id }: { id: string }) {
       {open === 'section' && <ChangeSection s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Section saved'); close() }} />}
       {open === 'exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast(`${s.name} is now in Alumni`); go(`/alumni/${s.id}`) }} />}
       {open === 'change-exit' && <Exit s={s} onClose={() => setOpen(undefined)} onDone={() => { toast('Exit details saved'); close() }} />}
-      {open === 'return' && <Confirm title={`Bring ${s.name} back?`} action="Bring back" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { await api('POST', `/students/${s.id}/return`); toast('Choose a section for them next'); close() }}>Use this when an exit was recorded by mistake or they rejoin. The exit details are cleared, but stay in the audit log.</Confirm>}
+      {open === 'return' && <Confirm title={`Bring ${s.name} back?`} action="Bring back" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { const { password } = await api('POST', `/students/${s.id}/return`); toast('Choose a section for them next'); setPassword(password); close() }}>Use this when an exit was recorded by mistake or they rejoin. The exit details are cleared, but stay in the audit log.</Confirm>}
       {open === 'reset' && <Confirm title="Reset parent’s password?" action="Reset password" danger={false} onClose={() => setOpen(undefined)} onYes={async () => { try { setPassword(await api('POST', `/students/${s.id}/reset-password`)); setOpen(undefined) } catch (e) { if ((e as ApiError).code !== 'NEEDS_APPROVAL') throw e; setOpen('ask') } }}>They are logged out everywhere and get a temporary password.</Confirm>}
       {open === 'ask' && <AskOwner path={`/students/${s.id}`} onClose={() => setOpen(undefined)} />}
       {open === 'login' && <Confirm title={s.login ? 'Reset student’s password?' : `Create a login for ${s.name}?`} action={s.login ? 'Reset password' : 'Create login'} danger={false} onClose={() => setOpen(undefined)} onYes={async () => { setOwn(await api('POST', `/students/${s.id}/login`)); setOpen(undefined) }}>{s.login ? 'They are logged out everywhere and get a temporary password.' : 'They get a login name and a temporary password, and choose their own password when they first log in.'}</Confirm>}
@@ -120,7 +121,7 @@ function Review({ s, onDone }: { s: any; onDone: () => Promise<void> }) {
   return (
     <section className="review"><h2>Details to review</h2>
       <p>Sent {s.pending.byLogin ? 'by the parent after logging in' : 'through the link you shared'}, {moment(s.pending.submitted_at)}. Nothing changes until you accept.</p>
-      <Facts rows={s.pending.changes.map((c: any) => [c.label, c.to])} />
+      <Facts rows={s.pending.changes.map((c: any) => [c.label, c.from && c.from !== c.to ? <>{c.to} <small>(now: {c.from})</small></> : c.to])} />
       {s.pending.hidden && <p className="hint">Some details are private, so the head must review these.</p>}
       <Problem error={save.error} />
       {!s.pending.hidden && <p className="actions after"><button className="main" disabled={save.busy} onClick={() => answer(true)}>Accept</button><button disabled={save.busy} onClick={() => answer(false)}>Reject</button></p>}
@@ -131,7 +132,7 @@ function Review({ s, onDone }: { s: any; onDone: () => Promise<void> }) {
 /** `s` needs only who they are and where they are now. */
 export function ChangeSection({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
   const [v, set] = useState({ batchId: '', from: s.section ? today() : s.joined_on })
-  const sections = useSections(true).filter((b) => b.id !== s.batch_id)
+  const sections = useSections(true).filter((b) => b.id !== (s.next?.batchId ?? s.batch_id))
   const save = useSave()
   return (
     <Dialog title={s.section ? 'Change section' : 'Choose section'} onClose={onClose}>

@@ -117,6 +117,29 @@ describe('fees', () => {
     await ok(head('POST', `/payments/${p.id}/reverse`, { reason: 'Wrong child' }))
     assert.deepEqual([await due(payer), await due(other)], [26000, 26000])
   })
+  test('a late fee is dropped with its cancelled receipt, and can be taken again', async () => {
+    const c = await room('F9', ['Slow'])
+    await add(c.batchId, [{ dueOn: `${Y}-06-10`, amountPaise: 1000 * RS }])
+    for (const [k, v] of [['lateFee', 'day'], ['lateFeeAmount', 7], ['lateFeeGrace', 3], ['lateFeeMax', 40]]) await ok(head('PUT', `/settings/${k}`, { value: v }))
+    for (let i = 0; i < 2; i++) {
+      const [x] = (await account(c.ids[0]!)).charges
+      const p = await ok(head('POST', '/payments', { studentId: c.ids[0], amountPaise: 1040 * RS, mode: 'cash', paidOn: today, requestKey: randomUUID(), lateFor: [x.id], parts: [{ chargeId: x.id, amountPaise: 1000 * RS }] }))
+      assert.equal(await due(c.ids[0]!), 0)
+      await ok(head('POST', `/payments/${p.id}/reverse`, { reason: 'Wrong child' }))
+      assert.equal(await due(c.ids[0]!), 1000)
+    }
+    await ok(head('PUT', '/settings/lateFee', { value: 'none' }))
+  })
+  test('a new rule for late joiners does not bill those who joined before', async () => {
+    const c = await classroom(w, w.a, 'F8', ['Early'])
+    await add(c.batchId, four())
+    const before = await due(c.ids[0]!)
+    await ok(head('PUT', '/settings/joinMidYear', { value: 'all' }))
+    await add(c.batchId, [{ dueOn: today, amountPaise: 10 * RS }], 'Swimming')
+    const { id } = await ok(head('POST', '/students', { firstName: 'Late', phone: '9300000077', admissionNo: 'F8-2', joinedOn: today, batchId: c.batchId }))
+    await ok(head('PUT', '/settings/joinMidYear', { value: 'rest' }))
+    assert.deepEqual([await due(c.ids[0]!), await due(id)], [before + 10, 24010])
+  })
   test('a receipt number is never given twice, and an expense sent again with another amount is refused', async () => {
     const c = await room('F7', ['Gone', 'Next'])
     await add(c.batchId, four())
@@ -220,5 +243,72 @@ describe('access', () => {
     await ok(head('PUT', '/settings/maxDiscount', { value: 5 }))
     assert.deepEqual([(await value()).value, (await value()).scheduled], [5, []])
     await ok(head('PUT', '/settings/maxDiscount', { value: was }))
+  })
+})
+
+describe('daily work', () => {
+  const day = (n: number) => new Date(Date.parse(today) + n * 86_400_000).toISOString().slice(0, 10)
+  const alerts = async (as: Client, text: string) => (await ok(as('GET', '/notifications'))).filter((n: any) => n.body.includes(text))
+
+  test('someone who comes back belongs to the parent whose number is saved now', async () => {
+    const c = await classroom(w, w.a, 'D1', ['Kit'])
+    const [kit] = c.ids as [string]
+    const s = await ok(head('GET', `/students/${kit}`))
+    await ok(head('PUT', '/settings/exitNeedsFees', { value: 'no' }))
+    await ok(head('POST', `/students/${kit}/exit`, { on: today, tcNo: '2', reason: 'Mistake' }))
+    await ok(head('PUT', '/settings/exitNeedsFees', { value: 'yes' }))
+    await ok(head('PUT', `/students/${kit}`, { firstName: 'Kit', phone: '9611122233', admissionNo: s.admission_no, joinedOn: s.joined_on }))
+    const { password } = await ok(head('POST', `/students/${kit}/return`))
+    assert.equal(password.phone, '+919611122233')
+    assert.equal((await ok(head('GET', `/students/${kit}`))).section, null)
+    await ok(head('POST', `/students/${kit}/section`, { batchId: c.batchId, from: day(1) }))
+    assert.notEqual((await c.parent('GET', `/my/${kit}/details`)).status, 200)
+    assert.equal((await ok(head('GET', `/students/${kit}`))).parent.phone, '+919611122233')
+  })
+  test('someone placed in a later section stays in this one until that day', async () => {
+    const [c, b] = [await classroom(w, w.a, 'D2', ['Lea']), await classroom(w, w.a, 'D3', ['Mo'])]
+    const [lea] = c.ids as [string]
+    const here = async () => { const s = await ok(head('GET', `/students/${lea}`)); return [s.section, s.next?.section] }
+    const was = (await here())[0]
+    await ok(head('POST', `/students/${lea}/section`, { batchId: b.batchId, from: day(1) }))
+    const s = await ok(head('GET', `/students/${lea}`))
+    assert.deepEqual([s.section, s.next.from], [was, day(1)])
+    assert.equal((await ok(c.parent('GET', '/auth/me'))).children[0].section, was)
+    await ok(c.teacher.as('POST', '/diary', { studentId: lea, body: 'For Lea' }))
+    assert.equal((await b.teacher.as('POST', '/diary', { studentId: lea, body: 'Not yet' })).status, 404)
+    await ok(head('POST', '/diary', { batchId: c.batchId, body: 'Old room' }))
+    await ok(head('POST', '/diary', { batchId: b.batchId, body: 'New room' }))
+    assert.deepEqual([(await alerts(c.parent, 'Old room')).length, (await alerts(c.parent, 'New room')).length], [1, 0])
+    assert.equal((await alerts(c.parent, 'Old room'))[0].link, `/my/diary?child=${lea}`)
+    // Taken back before the day, and chosen again.
+    assert.deepEqual(await code(head('POST', `/students/${lea}/section`, { batchId: b.batchId, from: day(1) })), [409, 'SAME_SECTION'])
+    await ok(head('POST', `/students/${lea}/section`, { batchId: c.batchId, from: day(1) }))
+    assert.deepEqual((await here())[0], was)
+  })
+  test('a holiday added later takes the day out of the count, and its marks return with the day', async () => {
+    const c = await classroom(w, w.a, 'D4', ['Nia', 'Oz'])
+    const [nia] = c.ids as [string]
+    await w.db.query('update enrolments set from_date = $2 where batch_id = $1', [c.batchId, w.a.year.starts_on])
+    await ok(head('PUT', '/settings/weeklyOff', { value: [] }))
+    const take = (absent: string[], listed?: string[]) => head('PUT', `/attendance/${c.batchId}/roll-call`, { date: today, number: 1, absent, listed })
+    assert.deepEqual(await code(take([], [nia])), [409, 'LIST_CHANGED'])
+    await ok(take([nia], c.ids))
+    const seen = async () => (await ok(c.parent('GET', `/my/${nia}/attendance?month=${today.slice(0, 7)}`))).marks[today]
+    assert.equal(await seen(), 'absent')
+    await ok(head('POST', '/holidays', { reason: 'Rain', from: today, to: today }))
+    assert.equal(await seen(), undefined)
+    const h = (await ok(head('GET', '/holidays')))
+    await ok(head('DELETE', `/holidays/${(h.list ?? h.holidays ?? h).find((x: any) => x.reason === 'Rain').id}`))
+    assert.equal(await seen(), 'absent')
+  })
+  test('details sent twice are kept together, and a wrong email is refused at once', async () => {
+    const c = await classroom(w, w.a, 'D5', ['Pia'])
+    const send = (values: any) => c.parent('POST', `/my/${c.ids[0]}/details`, { values })
+    assert.equal((await send({ email: 'not an email' })).status, 400)
+    await ok(send({ address: '1 Road' }))
+    await ok(send({ email: 'pia@test.test' }))
+    await ok(head('POST', `/students/${c.ids[0]}/review`, { accept: true }))
+    const s = await ok(head('GET', `/students/${c.ids[0]}`))
+    assert.deepEqual([s.address, s.email], ['1 Road', 'pia@test.test'])
   })
 })

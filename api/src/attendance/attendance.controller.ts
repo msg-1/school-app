@@ -7,7 +7,7 @@ import { AttendanceService } from './attendance.service.js'
 
 const Month = z.object({ month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month.') })
 const Session = z.object({ date, number: z.coerce.number().int().min(1).max(4).default(1) })
-const Take = Session.extend({ absent: z.array(id).max(500) })
+const Take = Session.extend({ absent: z.array(id).max(500), /** Everyone the teacher saw on the list. */ listed: z.array(id).max(500).optional() })
 const Day = z.object({ date: date.optional() })
 const StaffDay = z.object({
   date,
@@ -36,7 +36,7 @@ export class AttendanceController {
   }
   @Put('attendance/:batchId/roll-call') @HttpCode(204) @Needs('attendance', 'own')
   async take(@Who() ctx: SchoolCtx, @Param('batchId') batchId: string, @Body(new Valid(Take)) b: z.infer<typeof Take>) {
-    await this.service.take(ctx, batchId, b.date, b.number, b.absent)
+    await this.service.take(ctx, batchId, b.date, b.number, b.absent, b.listed)
   }
 
   @Get('staff-attendance') @Needs('staff_attendance', 'view')

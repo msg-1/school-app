@@ -6,8 +6,8 @@ import { AppError, notFound } from '../common/errors.js'
 import { Needs } from '../common/guard.js'
 import { type Access, accessFor, type Area, type Override, type Role } from '../common/permissions.js'
 import { id, text, Valid } from '../common/validate.js'
-import { FAMILY, StudentsRepository, taughtBy } from '../students/students.repository.js'
-import { notify } from './notifications.js'
+import { FAMILY, SITS, StudentsRepository, taughtBy } from '../students/students.repository.js'
+import { notifyFamilies, type Reader } from './notifications.js'
 
 export const Message = z.object({ body: text('a message', 2000) })
 const Send = Message.extend({ batchId: id.nullish(), studentId: id.nullish(), forStudent: z.boolean().default(false) }).refine((m) => !(m.batchId && m.studentId) && !(m.forStudent && !m.studentId))
@@ -44,7 +44,7 @@ export class DiaryRepository {
   conversations(q: Tx, staffId: string | null) {
     return q.rows(
       `select * from (select distinct on (m.student_id) m.student_id as id, m.id as message_id, trim(c.first_name || ' ' || c.last_name) as name, t.name || ' ' || b.name as section, m.body, m.from_parent, m.from_student, m.created_at
-         from diary_messages m join students c on c.id = m.student_id left join enrolments e on e.student_id = c.id and e.to_date is null
+         from diary_messages m join students c on c.id = m.student_id ${SITS}
          left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
          where $1::uuid is null or e.batch_id in ${taughtBy('$1')} order by m.student_id, m.id desc) x order by message_id desc limit 100`,
       [staffId],
@@ -61,19 +61,19 @@ export class DiaryRepository {
     return (await q.one<{ id: string }>('insert into diary_messages (school_id, batch_id, student_id, sender_id, from_parent, from_student, for_student, body) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id', [schoolId, m.batchId ?? null, m.studentId ?? null, senderId, from === 'parent', from === 'student', !!m.forStudent, m.body]))!.id
   }
   /** Parents and students of everyone studying now, or of one section. */
-  async families(q: Tx, batchId: string | null) {
-    return (await q.rows<{ user_id: string }>(
-      `select distinct f.user_id from ${FAMILY} f join students c on c.id = f.student_id and c.exited_on is null
-       left join enrolments e on e.student_id = c.id and e.to_date is null where $1::uuid is null or e.batch_id = $1`,
+  families(q: Tx, batchId: string | null) {
+    return q.rows<Reader>(
+      `select distinct on (f.user_id) f.user_id, c.id as student_id from ${FAMILY} f join students c on c.id = f.student_id and c.exited_on is null
+       ${SITS} where $1::uuid is null or e.batch_id = $1`,
       [batchId],
-    )).map((r) => r.user_id)
+    )
   }
   /** The class teacher, or the head when there is none or when the teacher cannot open that part. */
   async officeFor(q: Tx, studentId: string, area: Area) {
     const [teacher] = await q.rows<{ user_id: string; roles: Role[]; full: boolean; areas: Partial<Access> }>(
       `select s.user_id, array(select r.role from staff_roles r where r.staff_id = s.id) as roles, s.id in (select staff_id from acting_heads) as full,
          coalesce((select a.areas from staff_access a where a.staff_id = s.id and not a.is_full and a.starts_at <= now() and coalesce(a.ends_at, 'infinity') > now()), '{}') as areas
-       from enrolments e join batches b on b.id = e.batch_id join staff s on s.id = b.class_teacher_id and s.is_active where e.student_id = $1 and e.to_date is null`, [studentId])
+       from students c ${SITS} join batches b on b.id = e.batch_id join staff s on s.id = b.class_teacher_id and s.is_active where c.id = $1`, [studentId])
     if (teacher && (teacher.full || accessFor(teacher.roles, await q.rows<Override>('select role, area, access from role_permissions'), null, teacher.areas)[area] !== 'none')) return [teacher.user_id]
     return (await q.rows<{ user_id: string }>('select user_id from acting_heads')).map((r) => r.user_id)
   }
@@ -97,12 +97,12 @@ export class DiaryService {
   }
   send(ctx: SchoolCtx, m: z.infer<typeof Send>) {
     return this.db.tx(ctx, async (q) => {
-      let to: string[]
+      let to: Reader[]
       let title: string
       if (m.studentId) {
         const s = await this.student(q, ctx, m.studentId)
         if (s.exited_on) throw new AppError(409, 'HAS_LEFT', `${s.name} has left the school.`)
-        to = (m.forStudent ? await this.students.familyOf(q, [m.studentId]) : await this.students.parentsOf(q, [m.studentId])).map((p) => p.user_id)
+        to = (m.forStudent ? await this.students.familyOf(q, [m.studentId]) : await this.students.parentsOf(q, [m.studentId])) as Reader[]
         title = `Note about ${s.name}`
       } else if (m.batchId) {
         title = `Note to ${(await this.section(q, ctx, m.batchId)).section}`
@@ -114,7 +114,7 @@ export class DiaryService {
       }
       // The message itself is the record: it can never be edited or deleted, so it needs no audit entry.
       const messageId = await this.repo.add(q, ctx.schoolId, m, ctx.userId, 'school')
-      await notify(q, ctx.schoolId, to, 'diary', messageId, `${title}: ${m.body}`, m.studentId ? `/my/diary?child=${m.studentId}` : '/my/diary')
+      await notifyFamilies(q, ctx.schoolId, to, 'diary', messageId, `${title}: ${m.body}`, '/my/diary')
       return { id: messageId, sentTo: to.length }
     })
   }

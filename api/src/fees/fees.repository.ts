@@ -12,13 +12,13 @@ const UNTOUCHED = `not exists (select 1 from fee_reductions x where x.student_fe
 const COUNTS_FROM = `case when e.from_date <= y.starts_on then '-infinity'::date else date_trunc('month', e.from_date)::date end`
 
 /**
- * The fees of the section each student ($1) is in now. $2 is true when late joiners pay for the whole year.
+ * The fees of the section each student ($1) is in now. Whether a late joiner pays for the whole year (`whole_year`) was settled when they joined.
  * `wanted` leaves out what was due before their first month (`start`). A fee with one instalment always counts.
  */
 const FEES = `all_fees as (
   select e.student_id, b.year_id, b.id as batch_id, n.id as instalment_id, i.name, n.amount_paise, s.single,
     case when s.single and e.from_date > y.starts_on then greatest(n.due_on, e.from_date) else n.due_on end as due_on,
-    case when s.single or ($2 and not exists (select 1 from enrolments o join batches ob on ob.id = o.batch_id where o.student_id = c.id and ob.year_id = b.year_id and o.from_date < e.from_date))
+    case when s.single or (e.whole_year and not exists (select 1 from enrolments o join batches ob on ob.id = o.batch_id where o.student_id = c.id and ob.year_id = b.year_id and o.from_date < e.from_date))
       then '-infinity'::date else ${COUNTS_FROM} end as start
   from enrolments e join students c on c.id = e.student_id and c.exited_on is null
   join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id
@@ -97,6 +97,8 @@ export class FeesRepository {
   async sync(q: Tx, studentIds: string[], rules: { joinMidYear: string; busPartMonth: string }, busFrom: string | null = null) {
     const wholeYear = rules.joinMidYear === 'all'
     await this.lock(q, studentIds)
+    // The school's rule for late joiners is written down once. Changing it later never bills those who are already here.
+    await q.rows('update enrolments set whole_year = $2 where student_id = any($1) and to_date is null and whole_year is null', [studentIds, wholeYear])
     // Charges due before the student came to this section stay, from here or from an earlier one, while the fee itself still applies. Dues from earlier years are never touched.
     await q.rows(
       `with ${FEES}
@@ -106,7 +108,7 @@ export class FeesRepository {
          and (f.batch_id = b.id or f.due_on >= ${COUNTS_FROM})
          and not exists (select 1 from all_fees w where w.student_id = f.student_id and w.instalment_id = f.instalment_id and (w.due_on >= w.start or f.due_on < w.start))
          and ${UNTOUCHED}`,
-      [studentIds, wholeYear],
+      [studentIds],
     )
     // Someone moved up by mistake and put back owes nothing for the coming year.
     await q.rows(
@@ -119,7 +121,7 @@ export class FeesRepository {
       `with ${TO_CHARGE}
        update student_fees f set is_cancelled = true from to_charge w
        where w.student_id = f.student_id and w.instalment_id = f.instalment_id and w.amount = 0 and not f.is_cancelled and ${UNTOUCHED}`,
-      [studentIds, wholeYear],
+      [studentIds],
     )
     await q.rows(
       `with ${TO_CHARGE}
@@ -127,7 +129,7 @@ export class FeesRepository {
        select current_school(), w.student_id, w.year_id, w.batch_id, w.instalment_id, w.name, w.due_on, w.amount from to_charge w where w.amount > 0
        on conflict (student_id, instalment_id) do update set name = excluded.name, due_on = excluded.due_on, amount_paise = excluded.amount_paise, batch_id = excluded.batch_id, is_cancelled = false
        where ${UNTOUCHED}`,
-      [studentIds, wholeYear],
+      [studentIds],
     )
     await q.rows(
       `with wanted as (${WANTED_BUS})
@@ -234,7 +236,9 @@ export class FeesRepository {
   async addLate(q: Tx, forId: string, dueOn: string, amount: number) {
     return (await q.one<{ id: string }>(
       `insert into student_fees (school_id, student_id, year_id, batch_id, late_for, name, due_on, amount_paise)
-       select school_id, student_id, year_id, batch_id, id, 'Late fee: ' || name, $2, $3 from student_fees where id = $1 returning id`,
+       select school_id, student_id, year_id, batch_id, id, 'Late fee: ' || name, $2, $3 from student_fees where id = $1
+       on conflict (late_for) do update set name = excluded.name, due_on = excluded.due_on, amount_paise = excluded.amount_paise, is_cancelled = false where student_fees.is_cancelled
+       returning id`,
       [forId, dueOn, amount],
     ))!.id
   }

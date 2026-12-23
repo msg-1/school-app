@@ -13,6 +13,7 @@ import { SettingsService } from '../settings/settings.service.js'
 import { StaffRepository } from '../staff/staff.repository.js'
 import { StaffService } from '../staff/staff.service.js'
 import { FIELDS, type FormField, formFields, readDetails } from './fields.js'
+import { email } from '../common/validate.js'
 import { type Search, StudentsRepository } from './students.repository.js'
 
 export type StudentInput = {
@@ -186,26 +187,27 @@ export class StudentsService {
   changeSection(ctx: SchoolCtx, id: string, batchId: string, from: string) {
     return this.db.tx(ctx, async (q) => {
       await this.fees.turn(q)
-      let s = await this.present(q, id)
-      if (s.batch_id === batchId) throw new AppError(409, 'SAME_SECTION', 'They are already in this section.')
+      const s = await this.present(q, id)
+      let at = await this.repo.place(q, id)
+      if (at?.batch_id === batchId) throw new AppError(409, 'SAME_SECTION', 'They are already in this section.')
       const batch = await this.openBatch(q, ctx, batchId)
-      const now = s.batch_id ? await this.repo.batch(q, s.batch_id) : null
+      const now = at && (await this.repo.batch(q, at.batch_id))
       if (now?.status === 'current' && batch.status === 'future') throw new AppError(409, 'NEXT_YEAR', 'This section is of the next year. Use Move to next year, so that this year stays complete.')
       if (now?.status === 'future' && batch.status === 'current') {
         // They were moved up by mistake. This year's place opens again as it was, and the change goes on from there.
-        await this.repo.undoMoveUp(q, s.enrolment_id)
-        s = await this.present(q, id)
+        await this.repo.undoMoveUp(q, at!.id)
+        at = await this.repo.place(q, id)
       }
       const start = this.firstDay(batch, from)
-      if (s.batch_id !== batchId && (await this.repo.markedOnOrAfter(q, id, start))) throw new AppError(409, 'ALREADY_MARKED', 'Attendance is already saved for that day. Choose a later day.')
-      if (s.batch_id === batchId) { /* back where they were */ }
-      else if (s.enrolment_id && start <= s.section_from) await this.repo.moveEnrolment(q, s.enrolment_id, batchId)
+      if (at?.batch_id !== batchId && (await this.repo.markedOnOrAfter(q, id, start))) throw new AppError(409, 'ALREADY_MARKED', 'Attendance is already saved for that day. Choose a later day.')
+      if (at?.batch_id === batchId) { /* back where they were */ }
+      else if (at && start <= at.from_date) await this.repo.moveEnrolment(q, at.id, batchId)
       else {
-        if (s.enrolment_id) await this.repo.closeEnrolment(q, id, dayBefore(start))
+        if (at) await this.repo.closeEnrolment(q, id, dayBefore(start))
         await this.repo.enrol(q, ctx.schoolId, id, batchId, start)
       }
       await this.charge(q, [id])
-      await audit(q, ctx, 'changed', 'student section', id, { name: s.name, section: s.section }, { section: batch.section, from: start })
+      await audit(q, ctx, 'changed', 'student section', id, { name: s.name, section: s.next?.section ?? s.section }, { section: batch.section, from: start })
     })
   }
 
@@ -216,7 +218,8 @@ export class StudentsService {
       const today = await this.repo.today(q)
       if (on > today) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { on: 'This day has not come yet.' })
       // Someone already moved to next year may still leave before it begins.
-      const since = s.section_from && s.section_from <= today ? s.section_from : s.joined_on
+      const at = await this.repo.place(q, id)
+      const since = at && at.from_date <= today ? at.from_date : s.joined_on
       if (on < since) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { on: `Choose ${since} or later.` })
       await this.fees.lock(q, [id])
       await this.fees.dropAfter(q, id, on)
@@ -243,14 +246,19 @@ export class StudentsService {
       await audit(q, ctx, 'corrected the exit of', 'student', id, { name: s.name, left: s.exited_on, tcNo: s.tc_no, reason: s.exit_reason }, { left: on, tcNo, reason })
     })
   }
-  /** Undoes an exit made by mistake. The student then needs a section again. */
-  bringBack(ctx: SchoolCtx, id: string) {
+  /** Undoes an exit made by mistake. The student then needs a section again. The phone may have been changed meanwhile, so the parent login follows it. */
+  async bringBack(ctx: SchoolCtx, id: string) {
+    const password = temporaryPassword()
+    const hash = await hashPassword(password)
     return this.db.tx(ctx, async (q) => {
       await this.fees.turn(q)
       const s = await this.repo.find(q, id)
       if (!s?.exited_on) throw notFound('past student')
       await this.repo.setExit(q, id, null, '', '')
+      const u = s.phone ? await this.staffService.findOrAddUser(q, { phone: s.phone, email: null }, hash) : null
+      await this.repo.setGuardian(q, ctx.schoolId, id, u?.userId ?? null)
       await audit(q, ctx, 'brought back', 'student', id, { left: s.exited_on, tcNo: s.tc_no, reason: s.exit_reason }, { name: s.name })
+      return { password: u?.isNew ? { name: s.name, phone: s.phone, password } : null }
     })
   }
 
@@ -377,6 +385,8 @@ export class StudentsService {
   }
   async submit(q: Tx, s: Row, input: Record<string, unknown>, userId: string | null) {
     const { values, errors } = readDetails(await this.missing(q, s), input, false)
+    const mail = email.safeParse(values.email ?? '')
+    if (!mail.success) errors.email = mail.error.issues[0]!.message
     if (Object.keys(errors).length) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', errors)
     const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v))
     if (!Object.keys(filled).length) throw new AppError(400, 'INVALID_INPUT', 'Fill in at least one field.')

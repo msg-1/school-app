@@ -9,7 +9,14 @@ export const taughtBy = (param: string) =>
 export const FAMILY = `(select l.student_id, g.user_id from guardian_students l join guardians g on g.id = l.guardian_id
   union all select id, user_id from students where login_on)`
 
-const FROM = `from students c left join enrolments e on e.student_id = c.id and e.to_date is null
+/**
+ * `e` is where student `c` sits today. Someone already placed in a later section, or in next year, stays in this one until that day.
+ * The open enrolment (`to_date is null`) is where they go next: fees, moving up and changes of section work with that one.
+ */
+export const SITS = `left join lateral (select x.* from enrolments x where x.student_id = c.id and (x.to_date is null or x.to_date >= ${TODAY})
+    and exists (select 1 from enrolments n where n.student_id = c.id and n.to_date is null) order by x.from_date limit 1) e on true`
+
+const FROM = `from students c ${SITS}
   left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id left join courses o on o.id = t.course_id left join academic_years y on y.id = b.year_id`
 const NAME = `trim(c.first_name || ' ' || c.last_name)`
 
@@ -28,7 +35,7 @@ export class StudentsRepository {
   async list(q: Tx, s: Search, size: number) {
     const where = `where ($1::uuid is null or e.batch_id in ${taughtBy('$1')})
       and ($2 = '' or ${NAME} ilike $3 or c.admission_no ilike $3 or c.phone like $3)
-      and ($4::uuid is null or e.batch_id = $4)
+      and ($4::uuid is null or e.batch_id = $4 or exists (select 1 from enrolments n where n.student_id = c.id and n.to_date is null and n.batch_id = $4))
       and case $5 when 'past' then c.exited_on is not null when 'review' then exists (select 1 from profile_updates p where p.student_id = c.id and p.status = 'pending') else c.exited_on is null end`
     // % and _ typed by a person are plain letters, not wildcards.
     const params = [s.staffId, s.find, `%${s.find.replace(/[\\%_]/g, '\\$&')}%`, s.batchId, s.state]
@@ -50,9 +57,17 @@ export class StudentsRepository {
   }
   find(q: Tx, id: string, staffId: string | null = null) {
     return q.one(
-      `select c.*, ${NAME} as name, e.id as enrolment_id, e.batch_id, e.from_date as section_from, t.name || ' ' || b.name as section, y.name as year, b.class_teacher_id
-       ${FROM} where c.id = $1 and ($2::uuid is null or e.batch_id in ${taughtBy('$2')})`,
+      `select c.*, ${NAME} as name, e.batch_id, t.name || ' ' || b.name as section, y.name as year, b.class_teacher_id,
+         case when n.id <> e.id then jsonb_build_object('batchId', n.batch_id, 'section', nt.name || ' ' || nb.name, 'from', n.from_date) end as next
+       ${FROM} left join enrolments n on n.student_id = c.id and n.to_date is null left join batches nb on nb.id = n.batch_id left join standards nt on nt.id = nb.standard_id where c.id = $1 and ($2::uuid is null or e.batch_id in ${taughtBy('$2')})`,
       [id, staffId],
+    )
+  }
+  /** The open enrolment: their section now, or the one they are already placed in. */
+  place(q: Tx, id: string) {
+    return q.one(
+      `select e.id, e.batch_id, e.from_date, t.name || ' ' || b.name as section from enrolments e join batches b on b.id = e.batch_id join standards t on t.id = b.standard_id where e.student_id = $1 and e.to_date is null`,
+      [id],
     )
   }
   history(q: Tx, id: string) {
@@ -189,7 +204,7 @@ export class StudentsRepository {
   async submit(q: Tx, schoolId: string, studentId: string, changes: Row, userId: string | null) {
     await q.rows(
       `insert into profile_updates (school_id, student_id, changes, submitted_by) values ($1, $2, $3, $4)
-       on conflict (student_id) where status = 'pending' do update set changes = excluded.changes, submitted_by = excluded.submitted_by, submitted_at = now()`,
+       on conflict (student_id) where status = 'pending' do update set changes = profile_updates.changes || excluded.changes, submitted_by = excluded.submitted_by, submitted_at = now()`,
       [schoolId, studentId, JSON.stringify(changes), userId],
     )
   }

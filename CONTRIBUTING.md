@@ -21,8 +21,11 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - **The platform owner opens one school at a time** (`session_context`), with the head's access. Never let them read several schools in one query, and keep their name in the audit log.
 - **Deleting people, diary messages or a school** is for the platform owner alone, through the functions in migration 012. A new table with a `student_id` or `school_id` is cleared by them without more work. One that points to `staff` needs a line in `delete_staff`.
 - **New tables with a `school_id`** get row security, and foreign keys that include `school_id`. The isolation test must cover them.
+- **Where a student sits today** is `SITS` in `students.repository.ts`. The open enrolment (`to_date is null`) may be a later section or next year; only fees, promotion and section changes use it.
+- **A new `security definer` function** ends with `set search_path = public, pg_temp`. A test refuses it otherwise.
 - **Every change writes an audit row in the same transaction.** Never put passwords or tokens in it.
 - Money is whole paise in `bigint` columns, never a decimal. Payments are reversed, never edited or deleted, and the database refuses anything else. They go only with a deleted student (when all are cancelled) or school. Lock the student (`FeesRepository.lock`) before changing their money.
+- Anything that changes a fee structure, a section, an admission or a bus stop calls `FeesRepository.turn` first in its transaction, so that two changes at once cannot miss each other.
 - What a student owes comes only from the `fee_balances` view. After changing a fee structure or a student's section, call `FeesRepository.sync`.
 - A bus's position is compared with its next stops and never saved.
 - Parents and students never get the right answers of a test before its last day is over (`childTest` in `learning/tests.ts`).
@@ -49,6 +52,6 @@ Add its name to `BOARDS` and its classes to `TEMPLATES` in `api/src/academics/te
 Add one entry to `api/src/settings/registry.ts`. School settings, history and undo pick it up.
 
 ## Commands
-`npm run build`, `npm test` (needs PostgreSQL, see `README.md`), `npm run migrate`, `npm run demo`
+`npm run build`, `npm test` (needs PostgreSQL, see `README.md`), `npm run security` (looks for harmful packages, secrets and unsafe code), `npm run migrate`, `npm run demo` (only into an empty database)
 
 Write interface text in plain, short sentences that a school clerk understands.

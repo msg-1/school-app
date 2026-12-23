@@ -34,7 +34,7 @@ export function Marks() {
   const half = (r: Row) => r.status === 'present' && typed(r) && ((p.theory_max > 0 && r.theory === '') || (p.internal_max > 0 && r.internal === ''))
   const list = p.list.filter((x: any) => rows[x.id])
   const wrong = list.some((x: any) => half(rows[x.id]!) || bad(rows[x.id]!.theory, p.theory_max) || bad(rows[x.id]!.internal, p.internal_max))
-  const left = list.filter((x: any) => !typed(rows[x.id]!) && !x.earlier).length
+  const left = list.filter((x: any) => !typed(rows[x.id]!) && !x.earlier && !x.locked).length
   const set = (k: string, r: Partial<Row>) => { setChanged(true); setRows({ ...rows, [k]: { ...rows[k]!, ...r } }) }
   const box = (x: any, k: 'theory' | 'internal', max: number, label: string) => max > 0 && (
     <input inputMode="decimal" aria-label={`${x.name}, ${label} out of ${max}`} aria-invalid={bad(rows[x.id]![k], max) || (half(rows[x.id]!) && rows[x.id]![k] === '')} disabled={!p.can_enter || x.locked || rows[x.id]!.status !== 'present'} value={rows[x.id]![k]} onChange={(e) => set(x.id, { [k]: e.target.value.trim() })} />

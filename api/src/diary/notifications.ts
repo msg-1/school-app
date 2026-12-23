@@ -10,6 +10,14 @@ export const notify = (q: Tx, schoolId: string, userIds: string[], type: string,
      on conflict (user_id, type, ref) do nothing`,
     [schoolId, userIds, type, ref, body.slice(0, 200), link],
   )
+export type Reader = { user_id: string; student_id: string }
+/** The same, where each person's link opens their own child. */
+export const notifyFamilies = (q: Tx, schoolId: string, to: Reader[], type: string, ref: string, body: string, page: string) =>
+  q.rows(
+    `insert into notifications (school_id, user_id, type, ref, body, link) select distinct on (u) $1::uuid, u, $4, $5, $6, $7 || '?child=' || c from unnest($2::uuid[], $3::uuid[]) x (u, c)
+     on conflict (user_id, type, ref) do nothing`,
+    [schoolId, to.map((x) => x.user_id), to.map((x) => x.student_id), type, ref, body.slice(0, 200), page],
+  )
 export const unnotify = (q: Tx, type: string, refs: string[]) => q.rows('delete from notifications where type = $1 and ref = any($2)', [type, refs])
 
 /** Alerts of a part of the app that the school switched off are hidden, not deleted. */

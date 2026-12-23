@@ -104,7 +104,7 @@ function RollCall({ batch, date, perDay, onClose, onDone }: { batch: string; dat
         </ul>
         <Problem error={s.error} />
         <footer className="stick"><span>{data.students.length - absent.length} present, {absent.length} absent</span>
-          <button className="main" disabled={s.busy} onClick={() => s.run(async () => { await api('PUT', `/attendance/${batch}/roll-call`, { date, number, absent }); toast('Attendance saved'); onDone() })}>{s.busy ? 'Saving…' : 'Save attendance'}</button></footer>
+          <button className="main" disabled={s.busy} onClick={() => s.run(async () => { await api('PUT', `/attendance/${batch}/roll-call`, { date, number, absent, listed: data.students.map((c: any) => c.id) }); toast('Attendance saved'); onDone() })}>{s.busy ? 'Saving…' : 'Save attendance'}</button></footer>
         <p className="hint">Parents of absent students get an alert in their app, unless they sent a leave notice.</p>
       </>}
     </Dialog>

@@ -81,13 +81,13 @@ export class AttendanceService {
     })
   }
 
-  take(ctx: SchoolCtx, batchId: string, date: string, number: number, absent: string[]) {
+  take(ctx: SchoolCtx, batchId: string, date: string, number: number, absent: string[], listed?: string[]) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.check(q, ctx, batchId, date, number)
       const students = await this.repo.enrolled(q, batchId, date, date)
       if (!students.length) throw new AppError(409, 'NO_STUDENTS', 'Nobody was in this section on that day.')
       const known = new Set(students.map((s) => s.id))
-      if (absent.some((id) => !known.has(id))) throw new AppError(409, 'LIST_CHANGED', 'The student list has changed. Close this and open it again.')
+      if (absent.some((id) => !known.has(id)) || (listed && (listed.length !== known.size || listed.some((id) => !known.has(id))))) throw new AppError(409, 'LIST_CHANGED', 'The student list has changed. Close this and open it again.')
       const marks = students.map((s) => ({ id: s.id as string, present: !absent.includes(s.id) }))
       const old = (await this.repo.sessions(q, batchId, date, date)).find((s) => s.number === number)
       const before = old ? await this.repo.sessionMarks(q, old.id) : []

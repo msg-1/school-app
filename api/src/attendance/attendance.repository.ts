@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common'
 import { type Row, TODAY, type Tx } from '../common/db.js'
 
+/** A day that became a holiday after attendance was taken no longer counts. The marks stay, and count again when the holiday is removed. `s` is the session. */
+export const COUNTS = `not exists (select 1 from holidays h where s.date between h.from_date and h.to_date)`
+
 export type StaffMark = { staffId: string; status: string; remarks: string }
 
 @Injectable()
@@ -42,14 +45,14 @@ export class AttendanceRepository {
   marks(q: Tx, batchId: string, from: string, to: string) {
     return q.rows<{ student_id: string; date: string; present: number; held: number }>(
       `select m.student_id, s.date, count(*) filter (where m.is_present)::int as present, count(*)::int as held
-       from attendance_marks m join attendance_sessions s on s.id = m.session_id where s.batch_id = $1 and s.date between $2 and $3 group by 1, 2`,
+       from attendance_marks m join attendance_sessions s on s.id = m.session_id where s.batch_id = $1 and s.date between $2 and $3 and ${COUNTS} group by 1, 2`,
       [batchId, from, to],
     )
   }
   studentMarks(q: Tx, studentId: string, from: string, to: string) {
     return q.rows<{ date: string; present: number; held: number }>(
       `select s.date, count(*) filter (where m.is_present)::int as present, count(*)::int as held
-       from attendance_marks m join attendance_sessions s on s.id = m.session_id where m.student_id = $1 and s.date between $2 and $3 group by 1`,
+       from attendance_marks m join attendance_sessions s on s.id = m.session_id where m.student_id = $1 and s.date between $2 and $3 and ${COUNTS} group by 1`,
       [studentId, from, to],
     )
   }
@@ -75,7 +78,8 @@ export class AttendanceRepository {
   summary(q: Tx, date: string, staffId: string | null) {
     return q.rows(
       `with day as (
-         select s.batch_id, m.student_id, bool_or(m.is_present) as came from attendance_sessions s join attendance_marks m on m.session_id = s.id where s.date = $1 group by 1, 2)
+         select s.batch_id, m.student_id, bool_or(m.is_present) as came from attendance_sessions s join attendance_marks m on m.session_id = s.id where s.date = $1
+           and exists (select 1 from enrolments e where e.batch_id = s.batch_id and e.student_id = m.student_id and $1 between e.from_date and coalesce(e.to_date, 'infinity')) group by 1, 2)
        select b.id, t.name || ' ' || b.name as section,
          (select count(distinct e.student_id)::int from enrolments e where e.batch_id = b.id and e.from_date <= $1 and (e.to_date is null or e.to_date >= $1)) as students,
          (select count(*)::int from attendance_sessions s where s.batch_id = b.id and s.date = $1) as taken,

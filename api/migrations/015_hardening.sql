@@ -44,3 +44,9 @@ insert into receipt_numbers select school_id, max(seq) from payments group by 1;
 alter table receipt_numbers enable row level security;
 create policy one_school on receipt_numbers using (school_id = current_school()) with check (school_id = current_school());
 grant select, insert, update on receipt_numbers to school_app;
+
+-- Whether someone who joined late pays for the whole year, as the school's setting was on that day. Filled in when their fees are first worked out.
+alter table enrolments add whole_year boolean;
+
+-- Finding where one student sits today.
+create index on enrolments (student_id);

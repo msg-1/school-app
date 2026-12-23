@@ -194,6 +194,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - A student present in any session counts as present for that day.
 - Staff are marked P, H, A or L. On a holiday nobody is marked unless they came.
 - Teachers mark today only. The head can correct past dates, and each correction is logged.
+- A day that is made a holiday after attendance was taken no longer counts. Its marks are kept, and count again when the holiday is removed.
+- Someone already placed in another section or in next year stays in today’s section, for their teacher, diary, timetable and tests, until that day comes.
 - Days before joining or after leaving show “Not enrolled”.
 
 ### Batches and year end
@@ -205,6 +207,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - A closed batch is read-only.
 - A student with dues cannot exit.
 - A past student’s details and TC number can still be edited, and they can use the self-update QR code. Their last day changes only by bringing them back and recording the exit again.
+- When a past student is brought back, the parent login follows the phone number saved at that time.
 
 ### Transport
 
@@ -217,6 +220,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - Papers that end within 30 days, or have ended, are marked on the vehicle.
 - Tracking works while the driver keeps the page open and the phone unlocked.
 - Only the next two stops can be marked by the phone, so a bus passing near a later stop does not jump ahead. A stop that was missed shows as passed.
+- A substitute vehicle without its own driver or attendant keeps the usual ones of the route.
 - The transport manager sets up routes and watches trips. Only the bus’s own crew, or an admin, can run one.
 - A driver or attendant cannot be switched off while they are on a bus.
 
@@ -268,6 +272,15 @@ Small schools need flexible instalments most. Budget schools in Bengaluru have o
 
 - Every change records who made it, when, and the old value, and can be undone.
 - Fee, grade and attendance rules take effect from a chosen date. Past receipts and report cards never change.
+- A fee is never charged twice in a year. When its due dates or number of instalments change, or the student moves to another section, what was already charged for the same fee counts towards the new one. With the same number of instalments, the first stays the first.
+- What was due before a student came to a section stays owed, also when they go back to an earlier section or come back to the school.
+- After a receipt or a reduction is cancelled, the student follows the fee structure again. A late fee that only that receipt paid is dropped with it.
+- Whether a late joiner pays for the whole year is settled when they join. A later change of the setting is for those who join after it.
+- After students are moved to next year, changes to this year’s fees no longer reach them.
+- A receipt number is never given twice. A student whose payment was cancelled in a later month cannot be deleted, because both months’ accounts need it.
+- Saving marks changes only the students that were touched. A student who moved keeps the card of their old section, and its marks stay locked.
+- Only the head can change or reset the login of someone who has the head’s access for a time.
+- When too many people wait for the same record, or the database restarts, people see “busy, try again” and nothing is half saved.
 - Before saving, the screen shows what will be affected, such as “42 students, new total ₹11,20,000”.
 - Values are checked, so exam weightages must add up to 100% and grade ranges cannot overlap.
 - Every setting has a working default, so a school can start without opening the screen.

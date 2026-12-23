@@ -9,10 +9,10 @@ import { AppError, notFound } from '../common/errors.js'
 import { Needs } from '../common/guard.js'
 import { rupees } from '../common/money.js'
 import { date, id, optionalText, text, Valid } from '../common/validate.js'
-import { notify } from '../diary/notifications.js'
+import { notifyFamilies, type Reader } from '../diary/notifications.js'
 import { FeesService } from '../fees/fees.service.js'
 import { SettingsService } from '../settings/settings.service.js'
-import { FAMILY, StudentsRepository } from '../students/students.repository.js'
+import { FAMILY, SITS, StudentsRepository } from '../students/students.repository.js'
 
 const someone = id.nullish().transform((v) => v ?? null)
 const time = z.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time.')]).nullish().transform((v) => v || null)
@@ -153,7 +153,7 @@ export class TransportRepository {
   students(q: Tx, find: string) {
     return q.rows(
       `select c.id, ${NAME('c')} as name, c.admission_no, t.name || ' ' || b.name as section, s.name as stop, o.name as route
-       from students c left join enrolments e on e.student_id = c.id and e.to_date is null left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
+       from students c ${SITS} left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
        left join riders r on r.student_id = c.id and r.to_date is null left join stops s on s.id = r.stop_id left join routes o on o.id = s.route_id
        where c.exited_on is null and (${NAME('c')} ilike $1 or c.admission_no ilike $1) order by lower(c.first_name), lower(c.last_name), c.id limit 10`,
       [`%${find.replace(/[\\%_]/g, '\\$&')}%`],
@@ -168,7 +168,7 @@ export class TransportRepository {
       `select r.id, c.id as student_id, ${NAME('c')} as name, c.admission_no, t.name || ' ' || b.name as section, r.mode, r.from_date, r.to_date, r.stop_id, r.drop_stop_id, s.route_id, o.name as route, s.name as stop, h.route_id as drop_route_id, p.name as drop_route, h.name as drop_stop,
          case r.mode when 'both' then greatest(s.monthly_paise, h.monthly_paise) else s.one_way_paise end as fee_paise
        from riders r join students c on c.id = r.student_id join stops s on s.id = r.stop_id join routes o on o.id = s.route_id left join stops h on h.id = r.drop_stop_id left join routes p on p.id = h.route_id
-       left join enrolments e on e.student_id = c.id and e.to_date is null left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
+       ${SITS} left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
        where r.to_date is null or r.to_date >= ${TODAY} order by lower(c.first_name), lower(c.last_name), r.from_date`,
     )
   }
@@ -204,11 +204,11 @@ export class TransportRepository {
     return (await q.rows('delete from route_days where route_id = $1 and date = $2 and direction = any($3) returning direction', [routeId, day, ways])).length > 0
   }
   /** Parents and students of these trips on a day, each once. */
-  async families(q: Tx, routeId: string, day: string, ways: string[]) {
-    return (await q.rows<{ user_id: string }>(
-      `select distinct f.user_id from rides r join stops s on s.id = r.stop_id join ${FAMILY} f on f.student_id = r.student_id where s.route_id = $1 and r.direction = any($3) and ${RIDES('r', '$2::date')}`,
+  families(q: Tx, routeId: string, day: string, ways: string[]) {
+    return q.rows<Reader>(
+      `select distinct on (f.user_id) f.user_id, f.student_id from rides r join stops s on s.id = r.stop_id join ${FAMILY} f on f.student_id = r.student_id where s.route_id = $1 and r.direction = any($3) and ${RIDES('r', '$2::date')}`,
       [routeId, day, ways],
-    )).map((r) => r.user_id)
+    )
   }
 }
 
@@ -379,7 +379,7 @@ export class TransportService {
       if (!ways.length) throw new AppError(400, 'INVALID_INPUT', `This route does not run in the ${d.trip}.`, { trip: 'Choose the other trip.' })
       for (const way of ways) await this.repo.setDay(q, ctx.schoolId, routeId, way, d)
       const news = d.isCancelled ? 'No bus' : [d.delayMinutes && `About ${d.delayMinutes} minutes late`, bus && `Another bus: ${bus.name}${bus.plate && `, ${bus.plate}`}`, !bus && (d.driverId || d.attendantId) && 'Different staff on the bus'].filter(Boolean).join('. ')
-      await notify(q, ctx.schoolId, await this.repo.families(q, routeId, d.date, ways), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')
+      await notifyFamilies(q, ctx.schoolId, await this.repo.families(q, routeId, d.date, ways), 'bus_change', randomUUID(), `${r.name}, ${nice(d.date)}${only(d.trip)}: ${news}.${d.note && ` ${d.note}`}`, '/my/bus')
       await audit(q, ctx, 'changed for one day', 'route', routeId, null, { name: r.name, date: d.date, trip: d.trip, change: news, note: d.note })
     })
   }
@@ -387,7 +387,7 @@ export class TransportService {
     return this.db.tx(ctx, async (q) => {
       const r = await this.findRoute(q, routeId)
       if (!(await this.repo.removeDay(q, routeId, day, waysOf(t)))) throw notFound('change')
-      await notify(q, ctx.schoolId, await this.repo.families(q, routeId, day, waysOf(t)), 'bus_change', randomUUID(), `${r.name}, ${nice(day)}${only(t)}: back to normal.`, '/my/bus')
+      await notifyFamilies(q, ctx.schoolId, await this.repo.families(q, routeId, day, waysOf(t)), 'bus_change', randomUUID(), `${r.name}, ${nice(day)}${only(t)}: back to normal.`, '/my/bus')
       await audit(q, ctx, 'back to normal', 'route', routeId, null, { name: r.name, date: day, trip: t })
     })
   }

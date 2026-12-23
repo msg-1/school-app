@@ -37,7 +37,8 @@ export class TripsRepository {
          (select jsonb_build_object('id', t.id, 'startedAt', t.started_at, 'endedAt', t.ended_at, 'reached', (select count(*) from trip_stops x where x.trip_id = t.id),
            'last', (select s.name from trip_stops x join stops s on s.id = x.stop_id where x.trip_id = t.id order by x.reached_at desc, x.how = 'passed' limit 1)) from trips t where t.route_id = r.id and t.date = ${TODAY} and t.direction = w.direction) as trip
        from routes r cross join (values ('morning'), ('evening')) w (direction) left join route_days d on d.route_id = r.id and d.date = ${TODAY} and d.direction = w.direction left join vehicles v on v.id = coalesce(d.vehicle_id, r.vehicle_id)
-       cross join lateral (select coalesce(d.driver_id, v.driver_id) as driver_id, coalesce(d.attendant_id, v.attendant_id) as attendant_id) c
+       left join vehicles w0 on w0.id = r.vehicle_id
+       cross join lateral (select coalesce(d.driver_id, v.driver_id, w0.driver_id) as driver_id, coalesce(d.attendant_id, v.attendant_id, w0.attendant_id) as attendant_id) c
        left join staff p on p.id = c.driver_id left join users u on u.id = p.user_id left join staff a on a.id = c.attendant_id
        where ($1::uuid is null or r.id = $1) and r.runs in ('both', w.direction) order by r.name, w.direction desc`,
       [routeId],
@@ -151,11 +152,11 @@ export class TripsService {
     for (const r of riders) if (parents.has(r.id)) await notify(q, ctx.schoolId, parents.get(r.id)!.map((p) => p.user_id), type, `${ref}/${r.id}`, body(r.name), `/my/bus?child=${r.id}`)
   }
 
-  private async trip(q: Tx, ctx: SchoolCtx, id: string, run: boolean) {
+  private async trip(q: Tx, ctx: SchoolCtx, id: string, run: boolean, over = false) {
     const t = await this.repo.trip(q, id)
     if (!t || !t.is_today) throw notFound('trip')
     await this.route(q, ctx, t.route_id, t.direction, run)
-    if (run && t.ended_at) throw new AppError(409, 'TRIP_OVER', 'This trip has ended.')
+    if (run && t.ended_at && !over) throw new AppError(409, 'TRIP_OVER', 'This trip has ended.')
     return t
   }
   get(ctx: SchoolCtx, id: string) {
@@ -202,7 +203,9 @@ export class TripsService {
       if (i < 0) throw notFound('stop')
       const at = p.lat !== undefined && p.lng !== undefined && p.accuracy !== undefined && p.accuracy <= TOO_VAGUE ? { lat: p.lat, lng: p.lng } : null
       if (!(await this.repo.reach(q, ctx.schoolId, id, stopId, t.direction, 'hand', at))) return
-      await audit(q, ctx, 'reached', 'bus stop', stopId, null, { route: t.route, direction: t.direction, stop: stops[i]!.name, by: 'hand' })
+      const skipped = i > 0 && !stops[i - 1]!.reached_at ? stops[i - 1]! : null
+      if (skipped) await this.repo.reach(q, ctx.schoolId, id, skipped.id, t.direction, 'passed', null)
+      await audit(q, ctx, 'reached', 'bus stop', stopId, null, { route: t.route, direction: t.direction, stop: stops[i]!.name, by: 'hand', ...(skipped && { passed: skipped.name }) })
       await this.tellNext(q, ctx, t, stops, i)
     })
   }
@@ -215,8 +218,12 @@ export class TripsService {
   unreach(ctx: SchoolCtx, id: string, stopId: string) {
     return this.db.tx(ctx, async (q) => {
       const t = await this.trip(q, ctx, id, true)
-      const stop = (await this.repo.stops(q, t.route_id, t.direction, id)).find((s) => s.id === stopId)
+      const stops = await this.repo.stops(q, t.route_id, t.direction, id)
+      const i = stops.findIndex((s) => s.id === stopId)
+      const stop = stops[i]
       if (!stop || !(await this.repo.unreach(q, id, stopId, t.direction))) throw notFound('stop')
+      // The bus is not on its way to the next stop after all.
+      if (stops[i + 1] && !stops[i + 1]!.reached_at) await unnotify(q, 'bus_near', (await this.repo.riders(q, t.route_id, t.direction, id, t.date)).filter((r) => r.stop_id === stops[i + 1]!.id).map((r) => `${id}/${r.id}`))
       await audit(q, ctx, 'undid reached', 'bus stop', stopId, null, { route: t.route, direction: t.direction, stop: stop.name })
     })
   }
@@ -234,7 +241,9 @@ export class TripsService {
   }
   end(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
-      const t = await this.trip(q, ctx, id, true)
+      const t = await this.trip(q, ctx, id, true, true)
+      // Sent again because the first answer was lost.
+      if (t.ended_at) return
       await this.repo.end(q, id)
       await audit(q, ctx, 'ended', 'bus trip', id, null, { route: t.route, direction: t.direction })
     })
