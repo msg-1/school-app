@@ -1,4 +1,4 @@
-# School app
+# AdyaSetu
 
 Web app that runs a school: admissions, attendance, fees, teaching and buses. Many schools share one install.
 The design is in `docs/spec.md`. Read the section for the module you are changing before you start.

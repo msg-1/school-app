@@ -1,6 +1,6 @@
-# School app
+# AdyaSetu
 
-Runs a school's admissions, attendance, fees, teaching and buses. One install serves many schools, each with its data kept apart. The name is temporary.
+Runs a school's admissions, attendance, fees, teaching and buses. One install serves many schools, each with its data kept apart.
 
 **Built so far (stages 2 to 6):** login, roles and permissions, school setup, sections, staff, holidays, school rules with history and undo, and the audit log. Students, admissions, alumni, student and staff attendance, timetable, diary, alerts, the parent portal, student logins and the picture guides. Fee structures, payments and receipts, discounts, fees due, accounts, salaries and moving students to the next year. Syllabus and question bank, online tests, exams, marks and report cards. Buses, routes, stops and bus fees, the driver’s screen, and live bus progress for parents.
 
@@ -35,7 +35,7 @@ While changing screens, keep `npm start` running and use `npm run dev -w web` in
 `npm test` creates its own database and removes it afterwards. Set `TEST_DATABASE_URL` if yours is not `postgres://postgres:postgres@localhost:5432/postgres`.
 
 ## The website and its guides
-`site/` makes plain HTML files in `site/dist`. The app shows them at `/site/`, and they can also stand on any web host: build them with `APP_URL=https://app.example.com npm run build -w site`. The product’s name is in `site/config.mjs`. So are the phone number, email and address that visitors see: **they are placeholders until you change them**, and the build says so.
+`site/` makes plain HTML files in `site/dist`. The app shows them at `/site/`, and they can also stand on any web host: build them with `APP_URL=https://app.example.com npm run build -w site`. The product’s name is in `site/config.mjs`. So are the phone number, email and address that visitors see: **the phone number and the address are placeholders until you change them**, and the build says so.
 
 Contact us and Book a live demo are for visitors. On the guide pages, people who are logged in to the app do not see them. What visitors send is saved in this app's database, and the platform owner reads it under Enquiries. No email is sent. These two forms work only when the website is on the same address as the app, at `/site/`. The days and times for a demo are in `DEMO` in `api/src/enquiries/enquiries.ts`.
 

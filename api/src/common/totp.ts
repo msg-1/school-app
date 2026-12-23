@@ -18,4 +18,4 @@ export function stepOf(secret: string, code: string, last: number, now = Date.no
   return [at, at - 1, at + 1].find((s) => s > last && timingSafeEqual(Buffer.from(codeAt(secret, s)), Buffer.from(code.padEnd(6).slice(0, 6)))) ?? null
 }
 /** What the QR code holds. */
-export const otpLink = (secret: string, who: string) => `otpauth://totp/${encodeURIComponent(`School app:${who}`)}?secret=${secret}&issuer=${encodeURIComponent('School app')}`
+export const otpLink = (secret: string, who: string) => `otpauth://totp/${encodeURIComponent(`AdyaSetu:${who}`)}?secret=${secret}&issuer=${encodeURIComponent('AdyaSetu')}`

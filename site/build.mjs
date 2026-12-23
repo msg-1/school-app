@@ -202,4 +202,4 @@ for (const lang of Object.keys(texts)) {
   for (const g of Object.keys(GUIDES)) page(lang, `guides/${g}.html`, { title: `${texts[lang].roles[g].name} ${texts[lang].ui.handbook}`, active: 'guide.html', body: role(g), wide: true, phone: g === 'driver' })
 }
 console.log(`Website made in site/dist, in ${Object.keys(texts).length} languages.`)
-if (!CONTACT_IS_REAL) console.warn('The phone number, email and address on the website are placeholders. Change CONTACT in site/config.mjs before the public sees it.')
+if (!CONTACT_IS_REAL) console.warn('The phone number or the address on the website is still a placeholder. Change CONTACT in site/config.mjs before the public sees it.')

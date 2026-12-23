@@ -6,4 +6,4 @@ const app = await createApp()
 // Better to stop here, with the reason, than to show pages that cannot load anything.
 await app.get(Db).ready()
 await app.listen(port)
-console.log(`School app is running on port ${port}`)
+console.log(`AdyaSetu is running on port ${port}`)

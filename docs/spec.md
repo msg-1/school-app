@@ -1,4 +1,4 @@
-# School app build spec
+# AdyaSetu build spec
 
 Dec 22, 2026 · @K Mahesh Shiva Goud
 
@@ -462,6 +462,6 @@ Every policy question now has a default that the school can change in School set
 
 **Still to confirm**
 
-- [ ] What is the product called? The working name is “School app”.
+- [x] What is the product called? **AdyaSetu** (chosen on 23 December 2026). The repository is still called school-app.
 - [ ] Do the teacher, accountant, transport, driver and parent screens match how staff really work? The trial school will confirm it.
 - [ ] Do the starting packs suit real schools? The trial school in stage 7 will show this.
