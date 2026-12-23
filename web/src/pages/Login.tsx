@@ -1,19 +1,31 @@
 import { useState } from 'react'
-import { api } from '../api'
+import { renderSVG } from 'uqr'
+import { api, type ApiError } from '../api'
 import { Form, Page, Text, useMe, useSave, useToast } from '../ui'
 import { useNavigate } from 'react-router'
 
-export function Login({ onDone }: { onDone: () => Promise<void> }) {
-  const [v, set] = useState({ identifier: '', password: '' })
+/** `ended`: they were logged in on this page a moment ago. */
+export function Login({ onDone, ended }: { onDone: () => Promise<void>; ended?: boolean }) {
+  const [v, set] = useState({ identifier: '', password: '', code: '' })
+  // Asked for only when this login has the second step.
+  const [coded, setCoded] = useState(false)
   const s = useSave()
   const [forgot, setForgot] = useState(false)
   if (forgot) return <Forgot start={v.identifier} onBack={() => setForgot(false)} />
   return (
     <main className="alone">
       <h1>Log in</h1>
-      <Form busy={s.busy} error={s.error} save="Log in" onSubmit={() => s.run(async () => { await api('POST', '/auth/login', v); await onDone() })}>
+      {ended && <p className="notice" role="status">You were logged out, because your login ended or your password was changed. Log in again to go on.</p>}
+      <Form busy={s.busy} error={s.error} save="Log in" onSubmit={() => s.run(async () => { 
+        try { await api('POST', '/auth/login', { identifier: v.identifier, password: v.password, ...(coded && { code: v.code }) }) } catch (e) {
+          if ((e as ApiError).code !== 'CODE_NEEDED') throw e
+          return setCoded(true)
+        }
+        await onDone()
+      })}>
         <Text label="Phone, email or student login" autoComplete="username" autoCapitalize="none" value={v.identifier} error={s.fields.identifier} onChange={(identifier) => set({ ...v, identifier })} autoFocus />
         <Text label="Password" type="password" autoComplete="current-password" value={v.password} error={s.fields.password} onChange={(password) => set({ ...v, password })} />
+        {coded && <Text label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={v.code} error={s.fields.code} help="Six digits, new every 30 seconds." onChange={(code) => set({ ...v, code })} autoFocus />}
       </Form>
       <p className="after"><button className="quiet" onClick={() => setForgot(true)}>Forgot your password?</button></p>
     </main>
@@ -89,5 +101,37 @@ export function ChooseSchool() {
       </div>
       {s.error && <p className="problem" role="alert">{s.error.message}</p>}
     </main>
+  )
+}
+
+/** For the platform owner, who can open every school: a password alone is not enough. */
+export function SecondStep() {
+  const { me, reload } = useMe()
+  const [v, set] = useState({ password: '', code: '' })
+  const [made, setMade] = useState<{ secret: string; link: string }>()
+  const s = useSave()
+  const toast = useToast()
+  const password = <Text label="Your password" type="password" autoComplete="current-password" value={v.password} error={s.fields.password} onChange={(password) => set({ ...v, password })} />
+  const code = <Text label="Code from the app" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={v.code} error={s.fields.code} help="Six digits, new every 30 seconds." onChange={(code) => set({ ...v, code })} />
+  const done = async (words: string) => { toast(words); setMade(undefined); set({ password: '', code: '' }); await reload() }
+  return (
+    <Page title="Second login step" note={me.secondStep ? 'On. Your phone gives you a code each time you log in.' : 'Off. Only your password protects every school.'}>
+      <div className="narrow">
+        {me.secondStep ? <Form busy={s.busy} error={s.error} save="Turn off" onSubmit={() => s.run(async () => { await api('DELETE', '/auth/second-step', v); await done('Second step turned off') })}>
+          <p>To change to a new phone, turn this off here, then turn it on again with the new phone.</p>
+          {password}{code}
+        </Form> : !made ? <Form busy={s.busy} error={s.error} save="Continue" onSubmit={() => s.run(async () => setMade(await api('POST', '/auth/second-step', { password: v.password })))}>
+          <p>You need a free authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator. It works without a network and costs nothing.</p>
+          {password}
+        </Form> : <Form busy={s.busy} error={s.error} save="Turn on" onSubmit={() => s.run(async () => { await api('POST', '/auth/second-step/confirm', { ...v, secret: made.secret }); await done('Second step turned on') })}>
+          <p>1. In the app on your phone, add an account and scan this.</p>
+          <div className="qr" role="img" aria-label="QR code for the authenticator app" dangerouslySetInnerHTML={{ __html: renderSVG(made.link) }} />
+          <p className="hint">Cannot scan it? Type this key: <b>{made.secret.match(/.{4}/g)!.join(' ')}</b></p>
+          <p>2. Enter the code that the app shows.</p>
+          {code}
+          <p className="notice">If you lose the phone, whoever runs the server can set a new password for you, which also turns this off.</p>
+        </Form>}
+      </div>
+    </Page>
   )
 }

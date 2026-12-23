@@ -1,0 +1,5 @@
+# HTTPS for the app. Caddy gets and renews the certificate by itself, for free. DOMAIN is set in .env.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

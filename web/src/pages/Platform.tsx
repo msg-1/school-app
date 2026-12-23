@@ -1,6 +1,6 @@
 import { DoorOpen } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api, moment, phoneText } from '../api'
 import { Alone, Confirm, Facts, Form, Page, Problem, Search, DeleteForGood, Dialog, Select, type Sort, sorted, Split, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
 
@@ -19,11 +19,13 @@ export function Platform() {
   const [sort, setSort] = useState<Sort>('az')
   const [state, setState] = useState('')
   const [made, setMade] = useState<Made>()
+  const { me } = useMe()
   const go = useNavigate()
   const words = find.trim().toLowerCase()
   const rows = sorted(data?.filter((s) => s.name.toLowerCase().includes(words) && (!state || s.is_on === (state === 'active'))), sort, (s) => s.name)
   return (
     <Page title="Schools" note={data && `${data.filter((s) => s.is_on).length} active, ${data.filter((s) => !s.is_on).length} paused`}>
+      {!me.secondStep && <p className="notice">Your login opens every school, and only a password protects it. <Link to="/second-step">Turn on the second login step</Link></p>}
       <Split id={id} base="/platform" all="All schools" add="Add school" rows={rows} error={error} reload={reload}
         filters={<>
           <Search label="Name of the school" value={find} onChange={setFind} sorts={['az', 'za']} sort={sort} onSort={setSort} />

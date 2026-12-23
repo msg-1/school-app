@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Post, Put } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Post, Put, Req } from '@nestjs/common'
+import type { Request } from 'express'
 import { z } from 'zod'
 import { type Ctx, Who } from '../common/context.js'
 import { Db, TODAY, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { PlatformOwner, Public } from '../common/guard.js'
+import { PerAddress } from '../common/limits.js'
 import { date, email, optionalText, phone, text, Valid } from '../common/validate.js'
 
 /** When a live demo can be booked, in India's time. Change it here; the website asks for it. */
@@ -121,12 +123,14 @@ export class EnquiriesService {
 @Controller()
 export class EnquiriesController {
   constructor(private service: EnquiriesService) {}
+  private sent = new PerAddress(20, 60)
   @Get('public/demo-times') @Public()
   slots() {
     return this.service.slots()
   }
   @Post('public/enquiries') @HttpCode(204) @Public()
-  async send(@Body(new Valid(Enquiry)) b: EnquiryInput) {
+  async send(@Body(new Valid(Enquiry)) b: EnquiryInput, @Req() req: Request) {
+    this.sent.use(req)
     await this.service.send(b)
   }
   @Get('platform/enquiries') @PlatformOwner()

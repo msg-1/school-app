@@ -64,6 +64,16 @@ describe('fees', () => {
     await move(c.ids[0]!, b)
     assert.equal(await due(c.ids[0]!), 0)
   })
+  test('moving to a costlier section tells the office which fees are charged for less than a full year', async () => {
+    const c = await room('F2C', ['Mover', 'Stayer'])
+    const b = await section('F2D')
+    await add(c.batchId, [{ dueOn: w.a.year.starts_on, amountPaise: 1000 * RS }], 'Yearly')
+    await add(b, [{ dueOn: w.a.year.starts_on, amountPaise: 1500 * RS }], 'Yearly')
+    await add(b, four(), 'Same')
+    await add(c.batchId, four(), 'Same')
+    assert.deepEqual((await move(c.ids[0]!, b)).differences, [{ name: 'Yearly', charged: 1000 * RS, full: 1500 * RS }])
+    assert.deepEqual((await move(c.ids[0]!, c.batchId)).differences, [])
+  })
   test('going back to the earlier section, or coming back to school, keeps the unpaid dues', async () => {
     const c = await room('F3', ['Back', 'Left'])
     const b = await section('F3B')

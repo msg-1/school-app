@@ -136,6 +136,16 @@ export class FeesRepository {
         `insert into student_fees (school_id, student_id, year_id, batch_id, instalment_id, part, name, due_on, amount_paise, of_paise, covers)
          select current_school(), x."studentId", x."yearId", x."batchId", x."instalmentId", x.part, x.name, x."dueOn", x.amount, x."of", x.covers from jsonb_to_recordset($1::jsonb) x ${cols}`, json(added))
   }
+  /** Fees of the section that this student is charged less for than someone who was there all year. The office decides whether to add the rest. */
+  differences(q: Tx, studentId: string) {
+    return q.rows<{ name: string; charged: number; full: number }>(
+      `select i.name, c.charged, t.full from enrolments e join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id join fee_items i on i.batch_id = b.id and i.applies = 'all'
+       cross join lateral (select sum(n.amount_paise)::bigint as full from fee_instalments n where n.item_id = i.id) t
+       cross join lateral (select coalesce(sum(f.amount_paise), 0)::bigint as charged from student_fees f where f.student_id = e.student_id and f.year_id = b.year_id and not f.is_cancelled and f.late_for is null and f.bus_month is null and lower(f.name) = lower(i.name)) c
+       where e.student_id = $1 and e.to_date is null and c.charged < t.full
+         and exists (select 1 from enrolments o join batches ob on ob.id = o.batch_id where o.student_id = e.student_id and ob.year_id = b.year_id and o.from_date < e.from_date and o.batch_id <> e.batch_id)
+       order by i.name`, [studentId])
+  }
   /** When a student leaves, fees due after their last day are dropped unless something was already paid. */
   dropAfter(q: Tx, studentId: string, lastDay: string) {
     return q.rows(`update student_fees f set is_cancelled = true where f.student_id = $1 and f.due_on > $2 and not f.is_cancelled and case when f.bus_month is null then ${UNTOUCHED} else ${UNPAID} end`, [studentId, lastDay])

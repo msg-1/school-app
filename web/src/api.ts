@@ -56,6 +56,8 @@ export type Me = {
   mustChangePassword: boolean
   tourSeen: boolean
   isPlatformOwner: boolean
+  /** The platform owner also enters a code from their phone at login. */
+  secondStep: boolean
   /** Set when their school is paused. */
   paused: { name: string; unpaid: boolean } | null
   /** What waits for the platform owner. */

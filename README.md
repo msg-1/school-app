@@ -4,7 +4,7 @@ Runs a school's admissions, attendance, fees, teaching and buses. One install se
 
 **Built so far (stages 2 to 6):** login, roles and permissions, school setup, sections, staff, holidays, school rules with history and undo, and the audit log. Students, admissions, alumni, student and staff attendance, timetable, diary, alerts, the parent portal, student logins and the picture guides. Fee structures, payments and receipts, discounts, fees due, accounts, salaries and moving students to the next year. Syllabus and question bank, online tests, exams, marks and report cards. Buses, routes, stops and bus fees, the driver’s screen, and live bus progress for parents.
 
-**Next (stage 7):** launch: security review, backups, hosting and one trial school. The full plan is in [docs/spec.md](docs/spec.md).
+**Next (stage 7):** launch: an outside security test, hosting and one trial school. Backups, HTTPS and the server setup are ready and tested. The full plan is in [docs/spec.md](docs/spec.md).
 
 ## Try it on your computer
 You need Node 22 and Docker.
@@ -41,11 +41,35 @@ Contact us and Book a live demo are for visitors. On the guide pages, people who
 - `pictures.mjs`: photographs the running app with the made-up school. After a screen changes, start the app on a fresh demo and run `npm run pictures -w site`, or only some topics with `npm run pictures -w site -- fees receipt`. It needs Chrome.
 
 ## Run it on a server
-```sh
-cp .env.example .env      # fill in both passwords
-docker compose up -d --build
-docker compose run --rm create-owner you@example.com   # run it again if you forget the password
-```
-The app listens on `127.0.0.1:3000`. Login works only over HTTPS, so put a proxy such as Caddy in front.
+You need a Linux server with Docker, and a domain whose DNS has an `A` record for the server (and no `AAAA` record: with IPv6, Docker hides who is calling, and the limits on wrong passwords would count everybody together).
 
-Before real student data goes in, set up daily backups and test restoring one, and limit login requests per address at the proxy.
+```sh
+cp .env.example .env      # fill in all four
+docker compose --profile https up -d --build
+docker compose run --rm create-owner you@example.com   # run it again if you forget the password or lose the phone
+```
+Open `https://your-domain`, log in, choose your password, and turn on the **second login step** from your account menu. Your login opens every school.
+
+- Caddy gets the HTTPS certificate by itself, for free. If another HTTPS proxy already runs on the server, leave out `--profile https` and send it to `127.0.0.1:3000`. It must pass on the `Host` name and set `X-Forwarded-For`. Login works only over HTTPS.
+- `https://your-domain/api/health` answers 200 while the app and its database work. Let a free uptime service ask it every few minutes, so that you hear of a stop before a school does.
+- To update: `git pull`, take a backup, then the `up` line again.
+
+### Backups
+Every night at 2 an encrypted copy is saved in `backups/`, and the newest 30 are kept.
+
+```sh
+docker compose exec backup /backup.sh now       # a copy now
+docker compose exec backup /backup.sh check     # restores the newest one beside the real database, and counts
+docker compose logs backup                      # shows each copy, or BACKUP FAILED
+```
+**Two things only you can do.** Copy `backups/` to another place every day, because a fire, a theft or a deleted server takes the copies with it. And keep `BACKUP_PASSWORD` somewhere outside the server: without it nobody can open them. Run `check` once a month.
+
+To put a copy back, also on a new server after the steps above:
+```sh
+docker compose stop app
+docker compose exec backup /backup.sh restore /backups/school-20260101-020000.dump.enc
+docker compose --profile https up -d
+```
+The database from before is kept under another name. It holds real data, so remove it once all is well.
+
+`bash scripts/server-check.sh` tries all of this on an empty install. GitHub runs it after every push, and opens every page in Safari's engine at the size of an iPhone (`scripts/phone-check.mjs`).

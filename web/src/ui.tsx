@@ -372,7 +372,7 @@ export function TemporaryPassword({ name, login, password, onClose }: { name: st
     <Dialog title={password ? 'Give this password to them' : 'They can log in now'} onClose={onClose}>
       {password ? (
         <>
-          <p>{name} logs in with <b>{login}</b> and this temporary password, then chooses their own. The app does not send it. Tell them, or copy it into a message. It is shown only once.</p>
+          <p>{name} logs in with <b>{login}</b> and this temporary password, then chooses their own. The app does not send it. Tell them, or copy it into a message. It is shown only once and works for 30 days.</p>
           <p className="password">{password}</p>
         </>
       ) : <p>{name} already has a login from another school. They use <b>{login}</b> and their usual password.</p>}

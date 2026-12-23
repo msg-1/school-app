@@ -203,7 +203,9 @@ describe('attendance', () => {
     assert.match((await ok(t('GET', '/notifications')))[0].body, /Ana is on leave/)
     const roll = await ok(t('GET', `/attendance/${c.batchId}/roll-call?date=${today}`))
     assert.deepEqual(roll.students.map((s: any) => [s.name, s.present, s.leave]), [['Ana', false, 'Fever'], ['Ben', true, null], ['Cy', true, null]])
+    assert.equal((await c.parent('POST', `/my/${ana}/leave`, { from: today, to: today, reason: 'Fever' })).body.code, 'ALREADY_SENT')
     await ok(c.parent('POST', `/my/${ana}/leave/${leave.id}/cancel`))
+    assert.match((await ok(t('GET', '/notifications')))[0].body, /Ana comes to school after all/)
     await ok(t('PUT', `/attendance/${c.batchId}/roll-call`, { date: today, absent: [ana, ben] }))
     const alerts = async () => (await ok(c.parent('GET', '/notifications'))).filter((n: any) => n.type === 'absence').length
     assert.equal(await alerts(), 1)

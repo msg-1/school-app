@@ -71,6 +71,8 @@ export class ParentsService {
     return this.forChild(ctx, id, 'attendance', async (q, child) => {
       if (l.from < (await this.attendance.today(q))) throw new AppError(400, 'INVALID_INPUT', 'Choose today or a later day.', { from: 'This day is over.' })
       if (Date.parse(l.to) - Date.parse(l.from) > 60 * 86_400_000) throw new AppError(400, 'INVALID_INPUT', 'For more than 60 days, speak to the school.', { to: 'This is more than 60 days.' })
+      // Both parents may send it, each from their own phone.
+      if ((await this.attendance.leaveNotices(q, id)).some((x) => x.from_date === l.from && x.to_date === l.to)) throw new AppError(409, 'ALREADY_SENT', 'Leave for these days was already sent.')
       const row = await this.attendance.addLeave(q, ctx.schoolId, id, l, ctx.userId)
       const when = l.from === l.to ? nice(l.from) : `${nice(l.from)} to ${nice(l.to)}`
       await notify(q, ctx.schoolId, await this.diary.officeFor(q, id, 'attendance'), 'leave', row!.id, `${child.name} is on leave: ${when}. ${l.reason}`, child.batch_id ? `/attendance?batch=${child.batch_id}` : '/attendance')
@@ -78,9 +80,13 @@ export class ParentsService {
     })
   }
   cancelLeave(ctx: FamilyCtx, id: string, leaveId: string) {
-    return this.forChild(ctx, id, 'attendance', async (q) => {
-      if (!(await this.attendance.cancelLeave(q, id, leaveId))) throw notFound('leave notice')
+    return this.forChild(ctx, id, 'attendance', async (q, child) => {
+      const l = (await this.attendance.cancelLeave(q, id, leaveId)) as Row | undefined
+      if (!l) throw notFound('leave notice')
       await unnotify(q, 'leave', [leaveId])
+      // Attendance may be taken already, with the child away.
+      const when = l.from_date === l.to_date ? nice(l.from_date) : `${nice(l.from_date)} to ${nice(l.to_date)}`
+      await notify(q, ctx.schoolId, await this.diary.officeFor(q, id, 'attendance'), 'leave', `${leaveId}/cancelled/${id}`, `${child.name} comes to school after all. The leave for ${when} was cancelled.`, child.batch_id ? `/attendance?batch=${child.batch_id}` : '/attendance')
     })
   }
 

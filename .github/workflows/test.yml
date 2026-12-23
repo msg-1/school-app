@@ -21,3 +21,40 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run security
+  # The setup of a real server: containers, HTTPS, the first login, a backup and putting it back.
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for name in POSTGRES_PASSWORD APP_DB_PASSWORD BACKUP_PASSWORD; do echo "$name=$(openssl rand -hex 24)"; done > .env
+          echo DOMAIN=localhost >> .env
+      - run: docker compose --profile https up -d --build
+      - run: bash scripts/server-check.sh
+      - if: failure()
+        run: docker compose --profile https logs --tail 60
+  # Every page as every kind of person, in Safari's engine at the size of an iPhone.
+  phone:
+    runs-on: ubuntu-latest
+    env:
+      OWNER_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      APP_DB_PASSWORD: test
+      DATABASE_URL: postgres://school_app:test@localhost:5432/postgres
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright-core install --with-deps webkit
+      - run: npm run migrate && npm run demo
+      - run: |
+          npm start > server.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf http://localhost:3000/api/health; do sleep 1; done'
+          node scripts/phone-check.mjs || { tail -40 server.log; exit 1; }

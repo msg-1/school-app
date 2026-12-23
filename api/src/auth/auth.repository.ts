@@ -4,35 +4,51 @@ import type { Tx } from '../common/db.js'
 import { SITS } from '../students/students.repository.js'
 import { SESSION_DAYS } from '../common/session.js'
 
+/** How long a temporary password waits to be used. */
+const TEMPORARY_DAYS = 14
+
 @Injectable()
 export class AuthRepository {
   findLogin(q: Tx, identifier: string) {
-    return q.one<{ id: string; password_hash: string }>('select id, password_hash from users where email = $1 or phone = $1 or username = $1', [identifier])
+    return q.one<{ id: string; password_hash: string; totp_secret: string | null; totp_last: number; is_old: boolean }>(`select id, password_hash, totp_secret, totp_last, must_change_password and temporary_since < now() - interval '${TEMPORARY_DAYS} days' as is_old from users where email = $1 or phone = $1 or username = $1`, [identifier])
   }
   passwordHash(q: Tx, userId: string) {
-    return q.one<{ password_hash: string }>('select password_hash from users where id = $1', [userId])
+    return q.one<{ password_hash: string; totp_secret: string | null; totp_last: number }>('select password_hash, totp_secret, totp_last from users where id = $1', [userId])
   }
   /** Holds the login, so that a check of its password and a reset cannot cross. */
   async stillUses(q: Tx, userId: string, hash: string) {
     return (await q.one<{ password_hash: string }>('select password_hash from users where id = $1 for update', [userId]))?.password_hash === hash
   }
-  /** Counts this try before the password is checked, so many tries at once cannot slip through. True when locked. */
-  async countAttempt(q: Tx, identifier: string) {
+  /** False when this code, or a later one, was used already. */
+  async useCode(q: Tx, userId: string, step: number) {
+    return (await q.rows('update users set totp_last = $2 where id = $1 and totp_last < $2 returning id', [userId, step])).length > 0
+  }
+  /** Other devices log in again, now with a code. */
+  async setSecondStep(q: Tx, userId: string, secret: string, step: number, keepSession: string) {
+    if (!(await q.rows('update users set totp_secret = $2, totp_last = $3 where id = $1 and totp_secret is null returning id', [userId, secret, step])).length) return false
+    await q.rows('delete from sessions where user_id = $1 and token_hash <> $2', [userId, keepSession])
+    return true
+  }
+  stopSecondStep(q: Tx, userId: string) {
+    return q.rows('update users set totp_secret = null where id = $1', [userId])
+  }
+  /** Counts this try before the password is checked, so many tries at once cannot slip through. True when locked. The first `free` tries are never held up. */
+  async countAttempt(q: Tx, identifier: string, free: number) {
     await q.rows(`delete from login_attempts where last_at < now() - interval '1 day'`)
     await q.rows('insert into login_attempts (identifier, failures) values ($1, 0) on conflict do nothing', [identifier])
     const a = await q.one<{ locked: boolean | null }>('select locked_until > now() as locked from login_attempts where identifier = $1 for update', [identifier])
     if (a?.locked) return true
-    // From the fifth wrong try: 1 minute, then 2, 4, 8 and at most 15.
+    // After the last free try: 1 minute, then 2, 4, 8 and at most 15.
     await q.rows(
       `update login_attempts set failures = failures + 1, last_at = now(),
-         locked_until = case when failures >= 4 then now() + least(15, power(2, least(failures, 20) - 4)) * interval '1 minute' end
+         locked_until = case when failures >= $2::int - 1 then now() + least(15, power(2, least(failures - $2::int + 1, 10))) * interval '1 minute' end
        where identifier = $1`,
-      [identifier],
+      [identifier, free],
     )
     return false
   }
   clearAttempts(q: Tx, identifier: string) {
-    return q.rows('delete from login_attempts where identifier = $1', [identifier])
+    return q.rows(`delete from login_attempts where split_part(identifier, '|', 1) = $1`, [identifier])
   }
   schools(q: Tx, userId: string) {
     return q.rows<{ id: string; name: string }>('select * from user_schools($1)', [userId])
@@ -57,9 +73,9 @@ export class AuthRepository {
   }
   /** Ends every other session, so a stolen login stops working. */
   async setPassword(q: Tx, userId: string, hash: string, temporary: boolean, keepSession = '') {
-    await q.rows('update users set password_hash = $2, must_change_password = $3 where id = $1', [userId, hash, temporary])
+    await q.rows('update users set password_hash = $2, must_change_password = $3, temporary_since = now() where id = $1', [userId, hash, temporary])
     // Whoever forgot the password has often tried too many times. The new one must work at once.
-    if (temporary) await q.rows('delete from login_attempts a using users u where u.id = $1 and a.identifier in (u.phone, u.email, u.username)', [userId])
+    if (temporary) await q.rows('delete from login_attempts a using users u where u.id = $1 and split_part(a.identifier, \'|\', 1) in (u.phone, u.email, u.username)', [userId])
     await q.rows('delete from sessions where user_id = $1 and token_hash <> $2', [userId, keepSession])
   }
   endSessions(q: Tx, userId: string) {
@@ -96,7 +112,7 @@ export class AuthRepository {
   }
   person(q: Tx, userId: string) {
     return q.one(
-      `select u.email, u.phone, u.tour_seen, s.first_name, s.last_name
+      `select u.email, u.phone, u.tour_seen, u.totp_secret is not null as second_step, s.first_name, s.last_name
        from users u left join staff s on s.user_id = u.id where u.id = $1`,
       [userId],
     )

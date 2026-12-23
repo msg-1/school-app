@@ -1,7 +1,13 @@
+# Keeps the log files from filling the disk.
+x-log: &log
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
 services:
   db:
     image: postgres:16
     restart: unless-stopped
+    logging: *log
     environment:
       POSTGRES_DB: school
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set it in .env}
@@ -21,12 +27,44 @@ services:
   app:
     build: .
     restart: unless-stopped
+    logging: *log
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      start_period: 20s
     environment:
       DATABASE_URL: postgres://school_app:${APP_DB_PASSWORD}@db:5432/school
-    # Only this computer can reach it. Put an HTTPS proxy in front: login cookies need HTTPS.
+    # Only this computer can reach it. People come in through the HTTPS proxy: login cookies need HTTPS.
     ports: ["127.0.0.1:3000:3000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+  # Starts with: docker compose --profile https up -d. Leave it out when another HTTPS proxy stands in front. That one must pass on the Host name and X-Forwarded-For.
+  proxy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    logging: *log
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on:
+      app: { condition: service_healthy }
+  # An encrypted copy every night, in ./backups. Copy that folder to another place too: a fire or theft takes both.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    logging: *log
+    command: ["bash", "/backup.sh", "daily"]
+    environment:
+      TZ: Asia/Kolkata
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:?Set it in .env}
+    volumes: ["./scripts/backup.sh:/backup.sh:ro", "./backups:/backups"]
+    depends_on:
+      db: { condition: service_healthy }
   # Run once: docker compose run --rm create-owner you@example.com
   create-owner:
     build: .
@@ -35,3 +73,4 @@ services:
     environment: *owner
 volumes:
   data:
+  caddy:

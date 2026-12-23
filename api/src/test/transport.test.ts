@@ -339,6 +339,8 @@ test('a whole day on the road', async () => {
   // Two stops marked at once: the last one is where the bus is, not the one it passed.
   await ok(d('DELETE', `${eve}/stops/${b.stops[0]}`))
   for (const s of [b.stops[1], b.stops[2]]) await ok(d('DELETE', `${eve}/stops/${s}`))
+  assert.deepEqual((await ok(d('POST', `${eve}/position`, at(1)))).reached, [], 'undone while the bus still stands there')
+  await w.db.query(`update audit_log set created_at = created_at - interval '4 minutes' where entity = 'bus stop' and action = 'undid reached'`)
   assert.deepEqual((await ok(d('POST', `${eve}/position`, at(1)))).reached, ['Park', 'Mill'])
   assert.equal((await ok(d('GET', '/trips')))[0].ways.find((x: any) => x.direction === 'evening').trip.last, 'Mill')
 })

@@ -130,6 +130,7 @@ textarea { padding-block: .6rem; resize: vertical; line-height: 1.45; }
 main section { margin-top: 2.2rem; }
 main section > h2 { margin-bottom: .6rem; }
 .narrow { max-width: 38rem; }
+.narrow form > p:has(+ .field) { margin-bottom: .9rem; }
 .filters { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
 .filters { align-items: center; }
 .filters input { flex: 1 1 16rem; max-width: 26rem; }

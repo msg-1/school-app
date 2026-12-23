@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { renderSVG } from 'uqr'
 import { api, type ApiError, day, moment, phoneText, today } from '../api'
+import { rupees } from '../money'
 import { AskOwner, Confirm, DeleteForGood, Dialog, Facts, Form, Panel, Problem, Select, Side, TemporaryPassword, Text, useLoad, useMe, useSave, useToast } from '../ui'
 import { Conversation, DiaryRow, useDiary } from './Diary'
 import { FeeAccount } from './StudentFees'
@@ -134,11 +135,21 @@ export function ChangeSection({ s, onClose, onDone }: { s: any; onClose: () => v
   const [v, set] = useState({ batchId: '', from: s.section ? today() : s.joined_on })
   const sections = useSections('students', true).filter((b) => b.id !== (s.next?.batchId ?? s.batch_id))
   const save = useSave()
+  const [less, setLess] = useState<{ name: string; charged: number; full: number }[]>()
+  if (less)
+    return (
+      <Dialog title="Section saved. Check the fees" onClose={onDone}>
+        <p>{s.name ?? 'This student'} is charged less than the full yearly fee of the new section:</p>
+        <Facts rows={less.map((f) => [f.name, `${rupees(f.charged)} of ${rupees(f.full)}`])} />
+        <p className="hint after">What was due or paid in the earlier section keeps its price. To charge the difference, add a fee for chosen students under Fee structures, and choose it for this student.</p>
+        <footer><button className="main" onClick={onDone}>Done</button></footer>
+      </Dialog>
+    )
   return (
     <Dialog title={s.section ? 'Change section' : 'Choose section'} onClose={onClose}>
-      <Form busy={save.busy} error={save.error} save="Save section" onSubmit={() => save.run(async () => { await api('POST', `/students/${s.id}/section`, v); onDone() })}>
+      <Form busy={save.busy} error={save.error} save="Save section" onSubmit={() => save.run(async () => { const { differences } = await api('POST', `/students/${s.id}/section`, v); if (differences.length) setLess(differences); else onDone() })}>
         <Select label="Section" blank="Choose a section" value={v.batchId} error={save.fields.batchId} onChange={(batchId) => set({ ...v, batchId })} options={sections.map((b) => ({ value: b.id, label: `${b.standard} ${b.name}${b.status === 'future' ? `, ${b.year}` : ''}` }))} />
-        <Text label="First day there" type="date" value={v.from} error={save.fields.from} help={s.section ? `Attendance before this day stays with ${s.section}. Electives must be chosen again.` : undefined} onChange={(from) => set({ ...v, from })} />
+        <Text label="First day there" type="date" value={v.from} error={save.fields.from} help={s.section ? `Attendance before this day stays with ${s.section}. Electives must be chosen again, unless they were in the new section before.` : undefined} onChange={(from) => set({ ...v, from })} />
       </Form>
     </Dialog>
   )

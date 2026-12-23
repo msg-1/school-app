@@ -202,6 +202,8 @@ export class TripsService {
       const stops = await this.repo.stops(q, t.route_id, t.direction, id)
       const i = arrivedAt(p, stops.map((s) => ({ lat: s.lat, lng: s.lng, radius: s.radius, reached: !!s.reached_at })), (await this.settings.values(q)).stopRadius)
       if (i < 0) return { reached: [] }
+      // Undone a moment ago while the bus still stands there: the driver knows better than the phone.
+      if (await q.one(`select 1 from audit_log where entity = 'bus stop' and entity_id = $1 and action = 'undid reached' and created_at > greatest($2, now() - interval '3 minutes')`, [stops[i]!.id, t.started_at])) return { reached: [] }
       // A stop just before that was not noticed has been passed.
       const skipped = i > 0 && !stops[i - 1]!.reached_at ? [stops[i - 1]!] : []
       for (const s of skipped) await this.repo.reach(q, ctx.schoolId, id, s.id, t.direction, 'passed', null)

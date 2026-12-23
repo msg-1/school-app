@@ -23,6 +23,7 @@ import type { AppRequest } from './common/context.js'
 import { Db } from './common/db.js'
 import { ErrorFilter } from './common/errors.js'
 import { AccessGuard } from './common/guard.js'
+import { HealthController } from './common/health.js'
 import { DiaryController, DiaryRepository, DiaryService } from './diary/diary.js'
 import { NotificationsController, NotificationsService } from './diary/notifications.js'
 import { ExamsController, ReportsController } from './exams/exams.controller.js'
@@ -56,7 +57,7 @@ import { TripsController, TripsRepository, TripsService } from './transport/trip
 import { TimetableController, TimetableRepository, TimetableService } from './timetable/timetable.js'
 
 export const CONTROLLERS = [
-  AuthController, ForgotController, RequestsController, PlatformController, PlatformLoginsController, DeleteController, ProblemsController, EnquiriesController, SettingsController, PersonalController, AcademicsController, StaffController, HolidaysController, AuditController,
+  HealthController, AuthController, ForgotController, RequestsController, PlatformController, PlatformLoginsController, DeleteController, ProblemsController, EnquiriesController, SettingsController, PersonalController, AcademicsController, StaffController, HolidaysController, AuditController,
   StudentsController, UpdateLinkController, AttendanceController, TimetableController, DiaryController, NotificationsController, ParentsController,
   FeesController, AccountsController, PromotionController, SyllabusController, TestsController, ExamsController, ReportsController, TransportController, TripsController,
 ]
@@ -77,7 +78,10 @@ export class AppModule {}
 
 export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] })
-  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }))
+  // The HTTPS proxy stands on this computer or in its private network, and tells the visitor's own address. Nobody else is believed.
+  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal'])
+  // Other sites under the same main address may still use plain http, so the HTTPS rule is for this one alone.
+  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } }, strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: false } }))
   app.use((req: AppRequest, res: Response, next: NextFunction) => {
     req.requestId = randomUUID().slice(0, 8)
     res.setHeader('X-Request-Id', req.requestId)

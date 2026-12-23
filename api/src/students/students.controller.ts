@@ -89,9 +89,9 @@ export class StudentsController {
   update(@Who() ctx: SchoolCtx, @Param('id') studentId: string, @Body(new Valid(Change)) b: z.infer<typeof Change>) {
     return this.service.update(ctx, studentId, b)
   }
-  @Post(':id/section') @HttpCode(204) @Needs('students', 'edit')
-  async section(@Who() ctx: SchoolCtx, @Param('id') studentId: string, @Body(new Valid(Section)) b: z.infer<typeof Section>) {
-    await this.service.changeSection(ctx, studentId, b.batchId, b.from)
+  @Post(':id/section') @Needs('students', 'edit')
+  section(@Who() ctx: SchoolCtx, @Param('id') studentId: string, @Body(new Valid(Section)) b: z.infer<typeof Section>) {
+    return this.service.changeSection(ctx, studentId, b.batchId, b.from)
   }
   @Post(':id/exit') @HttpCode(204) @Needs('students', 'edit')
   async exit(@Who() ctx: SchoolCtx, @Param('id') studentId: string, @Body(new Valid(Exit)) b: z.infer<typeof Exit>) {

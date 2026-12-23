@@ -1,8 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Body, Controller, HttpCode, Injectable, Post } from '@nestjs/common'
+import { Body, Controller, HttpCode, Injectable, Post, Req } from '@nestjs/common'
+import type { Request } from 'express'
 import { z } from 'zod'
 import { Db, enter, type Tx } from '../common/db.js'
 import { Public } from '../common/guard.js'
+import { PerAddress } from '../common/limits.js'
 import { loginName, text, Valid } from '../common/validate.js'
 import { DiaryRepository } from '../diary/diary.js'
 import { notify } from '../diary/notifications.js'
@@ -26,7 +28,7 @@ export class ForgotService {
 
   /** Takes as long, and answers the same, whether or not somebody has this login. */
   async ask(typed: string) {
-    // shortcut: one alert a day for each login, add a per-address limit at the proxy before public launch.
+    // One alert a day for each login.
     await Promise.all([this.db.tx({ schoolId: null, isPlatformOwner: true }, (q) => this.tell(q, loginName(typed))), sleep(400)])
   }
 
@@ -68,9 +70,11 @@ export class ForgotService {
 
 @Controller('public/forgot-password')
 export class ForgotController {
+  private asked = new PerAddress(20, 15)
   constructor(private service: ForgotService) {}
   @Post() @HttpCode(204) @Public()
-  async ask(@Body(new Valid(Forgot)) b: z.infer<typeof Forgot>) {
+  async ask(@Body(new Valid(Forgot)) b: z.infer<typeof Forgot>, @Req() req: Request) {
+    this.asked.use(req)
     await this.service.ask(b.login)
   }
 }

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, showSchool, ApiError, type Area, type Me, moment, ROLE_NAMES } from './api'
@@ -10,7 +10,7 @@ import { Attendance } from './pages/Attendance'
 import { AttendanceSummary } from './pages/AttendanceSummary'
 import { Audit } from './pages/Audit'
 import { Buses, ChildBus } from './pages/Bus'
-import { ChangePassword, ChooseSchool, Login } from './pages/Login'
+import { ChangePassword, ChooseSchool, Login, SecondStep } from './pages/Login'
 import { ChildReports, ChildTest, ChildTests } from './pages/ChildLearning'
 import { Classes } from './pages/Classes'
 import { Diary } from './pages/Diary'
@@ -145,7 +145,7 @@ export function App() {
   if (link) return <UpdateLink token={link} />
   if (error) return <main className="alone"><Problem error={error} /><button onClick={reload}>Try again</button></main>
   if (me === undefined) return null
-  if (!me) return <Login onDone={reload} />
+  if (!me) return <Login onDone={reload} ended={known.current} />
   return (
     <MeContext value={{ me, reload }}>
       <ToastArea>
@@ -213,6 +213,7 @@ function Shell() {
           {me.school && <a href={guideUrl(me, pathname)} target="_blank" rel="noreferrer"><BookOpen />Guide</a>}
           {me.staffId && <button onClick={() => setReporting(true)}><LifeBuoy />Report a problem</button>}
           <Link to="/password"><KeyRound />Change password</Link>
+          {me.isPlatformOwner && <Link to="/second-step"><ShieldCheck />Second login step</Link>}
           <button onClick={() => api('POST', '/auth/logout').finally(() => location.assign('/'))}><LogOut />Log out</button>
         </div>
       </header>
@@ -240,6 +241,7 @@ function Shell() {
           {me.children.length > 0 && !me.isStudent && <Route path="/my/receipts/:id" element={<Receipt mine />} />}
           {me.school && <Route path="/alerts" element={<Alerts />} />}
           <Route path="/password" element={<ChangePassword />} />
+          {me.isPlatformOwner && <Route path="/second-step" element={<SecondStep />} />}
           <Route path="/choose-school" element={<ChooseSchool />} />
           <Route path="*" element={start ? <Navigate to={start} replace /> : <p className="empty">{!me.paused ? 'Nothing is open to you here now. Ask your school office.' : me.paused.unpaid ? `${me.paused.name} is paused because its payment has not been received. Please contact us. Your records are safe, and everything opens again after the payment.` : `${me.paused.name} is paused for now. Ask your school office.`}</p>} />
         </Routes></Crash></MenuContext>

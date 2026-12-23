@@ -398,18 +398,19 @@ Every module uses the same five kinds of class, so a fault is looked for in the 
 The app holds children’s records, so these rules apply to every feature from stage 2.
 
 - Every request is checked for login, role, school, and ownership of the record.
-- Passwords are stored as Argon2 hashes. Repeated failed logins are slowed down, and a reset ends all open sessions.
+- Passwords are stored as Argon2 hashes. Repeated failed logins are slowed down, per name and per internet address, and a reset ends all open sessions. A temporary password works for 30 days.
+- The platform owner, who can open every school, can add a second login step: a code from an authenticator app.
 - Login uses secure cookies that page scripts cannot read.
 - All input is validated on the server, and file uploads are limited by type and size.
 - Parent update links are random, expire after 48 hours, and show only the fields that need filling.
 - A bus’s live position is never saved or shown. Parents of that route see which stops it has reached, and only during a trip.
 - Caste and religion are optional and visible only to admins and the child’s own parents.
-- Backups run daily, are encrypted, and are restored as a test before launch.
+- Backups run every night and are encrypted. Restoring one is tried after every change to the code.
 - Passwords and keys stay out of the repository, and logs contain no personal details.
 - Test data is made up; no real student record is used.
 - A lawyer reviews consent, retention and deletion for children’s data before launch.
 
-* Parent consent is recorded with its date and purpose, and can be withdrawn.
+* **Not built yet:** parent consent is recorded with its date and purpose, and can be withdrawn. The wording must come from the lawyer first.
 * Bus tracking runs only during trips. India’s data protection rules allow [school transport to track children for safety during travel to and from school](https://www.dpdpa.com/schedule/schedule4.html).
 
 ## Build stages

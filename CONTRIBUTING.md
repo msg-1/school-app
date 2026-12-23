@@ -47,6 +47,9 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | Data is missing or slow | the module's `*.repository.ts` |
 Every error shows a request ID. Search the server log and the `audit_log` table for it. Failures are also on the platform owner's page Problems (`platform/problems.ts`, `web/src/Crash.tsx`). An expected refusal must be an `AppError`, or it counts as a failure. Never put what someone typed into the message of another error.
 
+## Logins
+Wrong passwords are counted in `login_attempts` (per name and address, and per name) and, in memory, per address (`common/limits.ts`). The platform owner can add a second step (`common/totp.ts`); a code works once. `req.ip` is right only behind one of our own proxies (`trust proxy` in `app.ts`). A temporary password works for 30 days.
+
 ## A new ready-made board
 Add its name to `BOARDS` and its classes to `TEMPLATES` in `api/src/academics/templates.ts`. School settings shows it.
 

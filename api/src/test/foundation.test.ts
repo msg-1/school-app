@@ -110,6 +110,7 @@ describe('roles', () => {
   const buses = ['admin', 'transport_manager']
   const crew = ['admin', 'transport_manager', 'driver', 'attendant']
   const ROUTES: Record<string, string[] | 'open'> = {
+    'GET /health': 'open', 'POST /auth/second-step': [], 'POST /auth/second-step/confirm': [], 'DELETE /auth/second-step': [],
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
     'POST /problems': 'open', 'POST /problems/screen': 'open', 'GET /platform/problems': [], 'PUT /platform/problems/:id': [],
     'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [], 'GET /platform/schools/:id': [], 'PUT /platform/schools/:id': [], 'DELETE /platform/schools/:id': [], 'DELETE /platform/students/:id': [], 'DELETE /platform/staff/:id': [], 'DELETE /platform/messages/:id': [], 'POST /platform/schools/:id/open': [], 'POST /platform/schools/leave': [], 'GET /platform/password-requests': [], 'POST /platform/password-requests': [],
@@ -183,7 +184,7 @@ describe('roles', () => {
   test('nothing works without logging in', async () => {
     const nobody = await client(w.base)
     for (const [route, allowed] of Object.entries(ROUTES)) {
-      if (route === 'POST /auth/login' || route.includes('/update-link') || route.includes(' /public/')) continue
+      if (['POST /auth/login', 'GET /health'].includes(route) || route.includes('/update-link') || route.includes(' /public/')) continue
       const [method, path] = route.split(' ') as [string, string]
       assert.equal((await nobody(method, path.replace(/:\w+/g, NOWHERE), method === 'GET' ? undefined : {})).status, 401, `${route} ${allowed}`)
     }

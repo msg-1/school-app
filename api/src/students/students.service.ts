@@ -231,6 +231,7 @@ export class StudentsService {
       }
       await this.charge(q, [id])
       await audit(q, ctx, 'changed', 'student section', id, { name: s.name, section: s.next?.section ?? s.section }, { section: batch.section, from: (await this.repo.place(q, id))!.from_date })
+      return { differences: ctx.access.fees === 'none' ? [] : await this.fees.differences(q, id) }
     })
   }
 

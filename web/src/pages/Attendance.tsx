@@ -71,6 +71,7 @@ export function Attendance() {
           </table>
         </div>
         <ul className="key after" aria-label="What the marks mean">{Object.entries(MARKS).map(([k, [letter, words]]) => <li key={k} className={k}><abbr aria-hidden>{letter}</abbr>{words}</li>)}<li className="off"><i />Holiday or day off</li><li className="away"><abbr aria-hidden>–</abbr>Not in this section then</li></ul>
+        {r.sessions.some((x: any) => x.cover) && <p className="hint after">Taken by someone other than the class teacher: {[...new Set(r.sessions.filter((x: any) => x.cover).map((x: any) => `${shortDay(x.date)} by ${x.by}`))].join(', ')}.</p>}
         <p className="hint after">{r.low > 0 && `Highlighted students are below ${r.low}% this month.`}{missed > 0 && ` ${missed} past school ${missed === 1 ? 'day has' : 'days have'} no attendance.`}</p>
       </> : <div className="empty"><p>No students in this section in {monthName(month)}.</p></div>)}
       {taking && <RollCall batch={batch} date={taking} perDay={r.sessionsPerDay} onClose={() => setTaking(undefined)} onDone={() => { setTaking(undefined); void reload() }} />}
