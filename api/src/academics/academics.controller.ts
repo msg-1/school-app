@@ -24,11 +24,13 @@ const Subject = z.object({
 /** Kept with one comma and a space between names, since headings split on that. */
 const otherNames = optionalText(120).transform((v) => v.split(/[,/]/).map((x) => x.trim()).filter(Boolean).join(', '))
 const Named = z.object({ name: text('a name', 80), otherNames })
+const passMark = z.int('Enter a whole number.').min(0).max(100, 'The highest is 100.')
+const Own = Named.extend({ pass: passMark.nullable().default(null) })
 const Class = Named.extend({
   subjects: z.array(Subject).max(40).default([]),
   removed: z.array(id).max(40).default([]),
 })
-const Boards = z.object({ add: z.array(z.string()).max(50).default([]), stop: z.array(id).max(50).default([]), resume: z.array(id).max(50).default([]) })
+const Boards = z.object({ add: z.array(z.string()).max(50).default([]), stop: z.array(id).max(50).default([]), resume: z.array(id).max(50).default([]), /** By the key of a new board, or the id of one that is there. */ pass: z.record(z.string().max(60), passMark).default({}) })
 const Batch = z.object({ name: text('a section name', 40), standardId: id, yearId: id, classTeacherId: optionalId })
 const BatchChange = z.object({ name: text('a section name', 40), classTeacherId: optionalId })
 const Teacher = z.object({ teacherId: optionalId })
@@ -72,8 +74,8 @@ export class AcademicsController {
     await this.service.setBoards(ctx, b)
   }
   @Post('structure/courses') @Needs('school', 'edit')
-  addCourse(@Who() ctx: SchoolCtx, @Body(new Valid(Named)) b: z.infer<typeof Named>) {
-    return this.service.addCourse(ctx, b.name, b.otherNames)
+  addCourse(@Who() ctx: SchoolCtx, @Body(new Valid(Own)) b: z.infer<typeof Own>) {
+    return this.service.addCourse(ctx, b.name, b.otherNames, b.pass)
   }
   @Put('structure/courses/:id') @HttpCode(204) @Needs('school', 'edit')
   async changeCourse(@Who() ctx: SchoolCtx, @Param('id') courseId: string, @Body(new Valid(Named)) b: z.infer<typeof Named>) {

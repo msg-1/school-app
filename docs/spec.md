@@ -239,6 +239,8 @@ These are in School settings, under Rules and Who can do what. The head opens th
 The year months and the highest discount are in School preferences.
 
 ### Exam rules of each board
+The pass mark of a board is shown when it is added, and the school can change it there at any time. The order is: the subject's own, then the board's, then the usual one from School settings, Exams.
+
 Ready-made subjects carry the rules of their board (`academics/templates.ts`), and `judge` in `exams/marks.ts` applies them. A school can change each one under Classes and subjects. Checked in December 2026 against these papers. **Look at them again each year.**
 
 | Classes | Rule | From |

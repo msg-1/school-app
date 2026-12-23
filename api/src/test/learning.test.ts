@@ -343,4 +343,21 @@ test('an ICSE Class 10, from the ready-made board to the report card', async () 
   await ok(save({ gradeOnly: true }))
   const after = (await ok(head('GET', `/reports?batch=${c.batchId}&exam=${e.id}`))).rows[0].card.subjects.find((x: any) => x.name === 'Hindi')
   assert.deepEqual([after.cells, after.percent, after.grade], [['', '', ''], '', 'C2'])
+
+  // The school's own pass mark for the board, and back to the usual one.
+  const board = async () => (await ok(head('GET', '/structure'))).courses.find((x: any) => x.id === course.id)
+  const pass = (value: unknown) => head('PUT', '/structure/courses', { pass: { [course.id]: value } })
+  const outcome = async () => (await ok(head('GET', `/reports?batch=${c.batchId}&exam=${e.id}`))).rows[0].card.result
+  assert.deepEqual([(await board()).usual_pass, (await board()).pass_percent], [33, null])
+  await ok(pass(51))
+  assert.deepEqual([(await board()).pass_percent, await outcome()], [51, 'Needs improvement'], 'English has 50')
+  assert.deepEqual([(await pass(101)).status, (await pass(33.5)).status, (await pass(-1)).status], [400, 400, 400])
+  assert.equal((await w.a.admin('PUT', '/structure/courses', { pass: { [course.id]: 1 } })).status, 404, 'not the board of another school')
+  await ok(pass(33))
+  assert.deepEqual([(await board()).pass_percent, await outcome()], [null, 'Pass'])
+  // While adding: a ready-made one, and one of their own.
+  await ok(head('PUT', '/structure/courses', { add: ['state-secondary'], pass: { 'state-secondary': 40 } }))
+  await ok(head('POST', '/structure/courses', { name: 'Cambridge', otherNames: '', pass: 45 }))
+  const { courses } = await ok(head('GET', '/structure'))
+  assert.deepEqual(['State Board High School', 'Cambridge'].map((n) => { const x = courses.find((y: any) => y.name === n); return [x.usual_pass, x.pass_percent] }), [[35, 40], [33, 45]])
 })

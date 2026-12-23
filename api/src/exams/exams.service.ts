@@ -181,7 +181,7 @@ export class ExamsService {
     const s = await this.settings.values(q)
     const rules = rulesOf(b.template_key)
     const keys = RULE_KEYS[rules]
-    const [grades, pass, five, shows] = [s[keys.grades] as Band[], s[keys.pass] as number, 'need' in keys && s[keys.need] === 'five', s.reportShows as string[]]
+    const [grades, pass, five, shows] = [s[keys.grades] as Band[], (b.pass_percent ?? s[keys.pass]) as number, 'need' in keys && s[keys.need] === 'five', s.reportShows as string[]]
     const members = await this.repo.members(q, b.id)
     const ids = members.map((m) => m.id as string)
     const marks = new Map((await this.repo.marksOf(q, ids, exams.map((x) => x.id), b.id)).map((m) => [`${m.student_id}/${m.exam_id}/${m.subject_id}`, m]))

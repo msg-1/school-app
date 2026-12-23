@@ -52,7 +52,7 @@ export class AcademicsRepository {
   }
 
   courses(q: Tx) {
-    return q.rows(`select c.id, c.name, c.other_names, c.template_key, y.name as last_year, y.starts_on as last_year_starts from courses c left join academic_years y on y.id = c.last_year_id order by c.position, c.name`)
+    return q.rows(`select c.id, c.name, c.other_names, c.template_key, c.pass_percent, y.name as last_year, y.starts_on as last_year_starts from courses c left join academic_years y on y.id = c.last_year_id order by c.position, c.name`)
   }
   standards(q: Tx) {
     return q.rows('select id, course_id, name, other_names from standards order by position, name')
@@ -77,6 +77,9 @@ export class AcademicsRepository {
   }
   updateSubject(q: Tx, id: string, s: Row, position: number) {
     return q.rows('update subjects set name = $2, is_elective = $3, position = $4, pass_percent = $5, pass_on = $6, grade_only = $7, part_of = $8, theory_max = $9, internal_max = $10 where id = $1', [id, s.name, s.elective, position, s.pass, s.passOn, s.gradeOnly, s.partOf, s.theoryMax, s.internalMax])
+  }
+  setPass(q: Tx, courseId: string, percent: number | null) {
+    return q.rows('update courses set pass_percent = $2 where id = $1', [courseId, percent])
   }
   /** With no year, the board runs again. Otherwise no section can be made for a later year. */
   setLastYear(q: Tx, courseId: string, yearId: string | null) {

@@ -100,7 +100,8 @@ function Boards() {
   const { data, error, reload } = useLoad('/structure')
   const years = useLoad<any[]>('/years')
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
-  const [own, setOwn] = useState({ name: '', otherNames: '' })
+  const [marks, setMarks] = useState<Record<string, string>>({})
+  const [own, setOwn] = useState<{ name: string; otherNames: string; pass?: string }>({ name: '', otherNames: '' })
   const [picked, setPicked] = useState<string>()
   const s = useSave()
   const add = useSave()
@@ -111,6 +112,12 @@ function Boards() {
   const is = (x: any) => ticks[x.id ?? x.key] ?? was(x)
   const changed = (list?: any[]) => list?.filter((x) => is(x) !== was(x)) ?? []
   const [courses, ready] = [changed(data?.courses), changed(data?.templates)]
+  // What was typed, or the board's own pass mark, or the usual one.
+  const saved = (x: any) => String(x.pass_percent ?? x.usual_pass)
+  const mark = (x: any) => marks[x.id ?? x.key] ?? saved(x)
+  const marked = [...(data?.courses ?? []), ...(data?.templates ?? [])].filter((x: any) => is(x) && mark(x) !== saved(x))
+  const wrong = marked.some((x) => !/^\d+$/.test(mark(x)) || Number(mark(x)) > 100)
+  const changes = new Set([...courses, ...ready, ...marked]).size
   const size = (x: any) => `${count(x.classes.length ?? x.classes, 'class', 'classes')}, ${count(x.subjects ?? x.classes.reduce((n: number, k: any) => n + k.subjects.length, 0), 'subject')}`
   // A school's own boards have no board name, so they stand under a heading of their own.
   const OWN = 'Your own'
@@ -120,6 +127,7 @@ function Boards() {
   const board = picked && boards.includes(picked) ? picked : boards.find((b) => under(b).some(was)) ?? boards[0]
   const row = (x: any) => (
     <li key={x.id ?? x.key} className={is(x) ? 'on' : ''}><label><input type="checkbox" disabled={!can} checked={is(x)} onChange={(e) => setTicks({ ...ticks, [x.id ?? x.key]: e.target.checked })} /><span><b>{names(x)}</b> <small>({size(x)})</small></span></label>
+      {is(x) && <label className="pass-mark">Pass mark <input inputMode="numeric" disabled={!can} aria-label={`Pass mark for ${x.name}, in percent`} aria-invalid={!/^\d+$/.test(mark(x)) || Number(mark(x)) > 100} value={mark(x)} onChange={(e) => setMarks({ ...marks, [x.id ?? x.key]: e.target.value.trim() })} /> %</label>}
       {x.key ? is(x) && <em className="badge stops">Added when you save</em> : is(x) ? <span className={x.template_key ? 'badge added' : 'badge own'}>{x.template_key ? 'Added' : 'Your own'}</span> : <em className="badge stops">Stops after {x.last_year ?? year ?? 'this year'}</em>}</li>
   )
   return (
@@ -128,6 +136,7 @@ function Boards() {
       <p className="hint">The parts of your school, such as Primary, State Board or Science.</p>
       <ul className="explain">
         <li><b>Ready-made:</b> tick one and save. Its classes and usual subjects are set up for you.</li>
+        <li><b>Pass mark:</b> it starts with the board’s own. Change it if your school uses another one. A subject with its own pass mark keeps it. Grades are under <Link to="/school/exams">Exams</Link>.</li>
         <li><b>Your own:</b> add it below the list, then add its classes and subjects. You can rename any board in <Link to="/structure">Academic structure</Link>.</li>
         <li><b>Stopping:</b> untick one and save. Its sections go on until the end of this year. No sections can be made under it for later years.</li>
       </ul>
@@ -140,18 +149,21 @@ function Boards() {
         <ul className="courses">{under(board).map(row)}</ul>
       </>}
       <Problem error={s.error} />
-      {can && courses.length + ready.length > 0 && <SaveBar changes={courses.length + ready.length} busy={s.busy} onCancel={() => setTicks({})} onSave={() => s.run(async () => {
-        await api('PUT', '/structure/courses', { add: ready.map((x) => x.key), stop: courses.filter((x) => !is(x)).map((x) => x.id), resume: courses.filter(is).map((x) => x.id) })
+      {wrong && <p className="notice after">A pass mark is a whole number from 0 to 100.</p>}
+      {can && changes > 0 && <SaveBar changes={changes} busy={s.busy || wrong} onCancel={() => { setTicks({}); setMarks({}) }} onSave={() => s.run(async () => {
+        await api('PUT', '/structure/courses', { add: ready.map((x) => x.key), stop: courses.filter((x) => !is(x)).map((x) => x.id), resume: courses.filter(is).map((x) => x.id), pass: Object.fromEntries(marked.map((x) => [x.id ?? x.key, Number(mark(x))])) })
         toast('Boards saved')
         await reload()
         setTicks({})
+        setMarks({})
       })} />}
       {can && <div className="add-own"><h3><CirclePlus />Add your own board or stream</h3>
         <p className="hint">For a board that is not above, such as IB, Cambridge or another state.</p>
-        <Form busy={add.busy} error={add.error} save="Add" disabled={!own.name.trim()} onSubmit={() => add.run(async () => { await api('POST', '/structure/courses', own); toast(`${own.name} added. Now add its classes.`); setOwn({ name: '', otherNames: '' }); await reload(); setPicked(OWN) })}>
+        <Form busy={add.busy} error={add.error} save="Add" disabled={!own.name.trim()} onSubmit={() => add.run(async () => { await api('POST', '/structure/courses', { ...own, pass: own.pass?.trim() ? Number(own.pass) : null }); toast(`${own.name} added. Now add its classes.`); setOwn({ name: '', otherNames: '' }); await reload(); setPicked(OWN) })}>
           <div className="pair">
             <Text label="Name" placeholder="Cambridge" value={own.name} error={add.fields.name} onChange={(name) => setOwn({ ...own, name })} />
             <Text label="Other names" value={own.otherNames} error={add.fields.otherNames} help="Put a comma between names." onChange={(otherNames) => setOwn({ ...own, otherNames })} />
+            <Text label="Pass mark (%)" inputMode="numeric" value={own.pass ?? String(data?.usual_pass ?? '')} error={add.fields.pass} help="You can change it later." onChange={(pass) => setOwn({ ...own, pass })} />
           </div>
         </Form></div>}
     </section>

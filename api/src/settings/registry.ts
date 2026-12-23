@@ -79,7 +79,7 @@ export const RULE_KEYS = {
 } as const satisfies Record<Rules, { pass: string; grades: string; need?: string }>
 const NEED = [{ value: 'five', label: 'Five subjects, with English' }, { value: 'all', label: 'Every subject' }]
 const needFor = (rules: Rules, board: string): SettingDef => ({ group: 'Exams', rules, label: `Needed to pass: ${board}`, help: 'Papers of one subject, such as Physics, Chemistry and Biology in Science, count together.', input: { kind: 'choice', options: NEED }, check: textOf(NEED), start: 'five' })
-const passFor = (rules: Rules, board: string, start: number, note = ''): SettingDef => ({ group: 'Exams', rules, label: `Pass mark: ${board}`, help: `Theory and internal together, in each subject.${note}`, input: { kind: 'number', options: [], unit: '%' }, check: number(100), start })
+const passFor = (rules: Rules, board: string, start: number, note = ''): SettingDef => ({ group: 'Exams', rules, label: `Pass mark: ${board}`, help: `The usual one. A board can have its own, set under Boards and streams.${note}`, input: { kind: 'number', options: [], unit: '%' }, check: number(100), start })
 const gradesFor = (rules: Rules, board: string, start: { name: string; from: number }[], note = ''): SettingDef => ({
   group: 'Exams', rules, label: `Grades: ${board}`, help: `Percentages are rounded to a whole number first. Report cards already published keep their grades.${note}`, input: { kind: 'bands', options: [] },
   check: z.array(z.object({ name: z.string().trim().min(1).max(12), from: number(100) })).min(1).max(20)

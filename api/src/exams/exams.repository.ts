@@ -111,7 +111,7 @@ export class ExamsRepository {
 
   batch(q: Tx, id: string) {
     return q.one(
-      `select b.id, b.class_teacher_id, b.year_id, c.template_key, t.name || ' ' || b.name as section, y.name as year, y.status, y.starts_on, y.ends_on, trim(s.first_name || ' ' || s.last_name) as class_teacher
+      `select b.id, b.class_teacher_id, b.year_id, c.template_key, c.pass_percent, t.name || ' ' || b.name as section, y.name as year, y.status, y.starts_on, y.ends_on, trim(s.first_name || ' ' || s.last_name) as class_teacher
        from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id join academic_years y on y.id = b.year_id left join staff s on s.id = b.class_teacher_id where b.id = $1`, [id])
   }
   members(q: Tx, batchId: string) {

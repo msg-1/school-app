@@ -3,6 +3,7 @@ import { audit } from '../audit/audit.service.js'
 import type { SchoolCtx } from '../common/context.js'
 import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
+import { RULE_KEYS, rulesOf } from '../settings/registry.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { nice } from '../attendance/attendance.service.js'
 import { StudentsService } from '../students/students.service.js'
@@ -11,6 +12,7 @@ import { BOARDS, OTHER_NAMES, subject, type SubjectInput, TEMPLATES } from './te
 
 export type ClassInput = { name: string; otherNames: string; subjects: (SubjectInput & { id: string | null })[]; removed: string[] }
 
+const usualPass = (s: Record<string, any>, templateKey: string | null) => s[RULE_KEYS[rulesOf(templateKey)].pass] as number
 /** The rules of a subject that are not the usual ones, for the audit log. */
 const ruleWords = (s: Row) => [
   s.pass_percent !== null && `pass mark ${s.pass_percent}%`, s.pass_on === 'both' && 'theory and internal passed separately', s.pass_on === 'theory' && 'passed on theory alone',
@@ -111,14 +113,16 @@ export class AcademicsService {
     return this.db.tx(ctx, async (q) => {
       const subjects = await this.repo.subjects(q)
       const standards = (await this.repo.standards(q)).map((s) => ({ ...s, subjects: subjects.filter((x) => x.standard_id === s.id) }))
-      const courses = (await this.repo.courses(q)).map((c) => ({ ...c, board: TEMPLATES.find((t) => t.key === c.template_key)?.board ?? null, classes: standards.filter((s: Row) => s.course_id === c.id) }))
+      const s = await this.settings.values(q)
+      const courses = (await this.repo.courses(q)).map((c) => ({ ...c, usual_pass: usualPass(s, c.template_key), board: TEMPLATES.find((t) => t.key === c.template_key)?.board ?? null, classes: standards.filter((s: Row) => s.course_id === c.id) }))
       const added = new Set(courses.map((c: Row) => c.template_key))
-      return { courses, boards: BOARDS, templates: TEMPLATES.filter((t) => !added.has(t.key)).map((t) => ({ key: t.key, board: t.board, name: t.name, other_names: t.other, classes: t.classes.length, subjects: t.classes.reduce((n, c) => n + c.subjects.length, 0) })) }
+      return { courses, boards: BOARDS, usual_pass: usualPass(s, null), templates: TEMPLATES.filter((t) => !added.has(t.key)).map((t) => ({ key: t.key, board: t.board, name: t.name, other_names: t.other, usual_pass: usualPass(s, t.key), classes: t.classes.length, subjects: t.classes.reduce((n, c) => n + c.subjects.length, 0) })) }
     })
   }
   /** The boards a school runs: adds ready-made ones with their classes and subjects, stops some after this year, and runs some again. */
-  setBoards(ctx: SchoolCtx, b: { add: string[]; stop: string[]; resume: string[] }) {
+  setBoards(ctx: SchoolCtx, b: { add: string[]; stop: string[]; resume: string[]; pass: Record<string, number> }) {
     return this.db.tx(ctx, async (q) => {
+      const pass = new Map(Object.entries(b.pass))
       const taken = new Set((await this.repo.standards(q)).map((s) => s.name))
       for (const t of TEMPLATES.filter((t) => b.add.includes(t.key))) {
         const courseId = await this.repo.addCourse(q, ctx.schoolId, t.name, t.other, t.key)
@@ -128,6 +132,8 @@ export class AcademicsService {
           for (const s of c.subjects) await this.repo.addSubject(q, ctx.schoolId, standardId, subject(s))
         }
         await audit(q, ctx, 'added', 'board', courseId, null, { name: t.name, classes: t.classes.length })
+        if (pass.has(t.key)) await this.setPass(q, ctx, courseId, pass.get(t.key)!)
+        pass.delete(t.key)
       }
       const year = b.stop.length ? (await this.repo.years(q)).find((y) => y.status === 'current') : null
       if (b.stop.length && !year) throw new AppError(409, 'NO_YEAR', 'Add this school year first. A board stops at the end of a year.')
@@ -138,12 +144,23 @@ export class AcademicsService {
           await this.repo.setLastYear(q, id, to?.id ?? null)
           await audit(q, ctx, to ? 'stopped' : 'runs again', 'board', id, { name: old.name }, to ? { lastYear: to.name } : {})
         }
+      for (const [id, percent] of pass) await this.setPass(q, ctx, id, percent)
     })
   }
-  addCourse(ctx: SchoolCtx, name: string, otherNames: string) {
+  /** The usual pass mark is not stored, so that the board goes on following it. */
+  private async setPass(q: Tx, ctx: SchoolCtx, id: string, percent: number) {
+    const old = (await this.repo.courses(q)).find((c) => c.id === id)
+    if (!old) throw notFound('board')
+    const usual = usualPass(await this.settings.values(q), old.template_key)
+    if (percent === (old.pass_percent ?? usual)) return
+    await this.repo.setPass(q, id, percent === usual ? null : percent)
+    await audit(q, ctx, 'changed', 'board', id, { name: old.name, passMark: old.pass_percent ?? usual }, { passMark: percent })
+  }
+  addCourse(ctx: SchoolCtx, name: string, otherNames: string, pass: number | null) {
     return this.db.tx(ctx, async (q) => {
       const id = await this.repo.addCourse(q, ctx.schoolId, name, otherNames, null)
       await audit(q, ctx, 'added', 'board', id, null, { name, otherNames })
+      if (pass !== null) await this.setPass(q, ctx, id, pass)
       return { id }
     })
   }
