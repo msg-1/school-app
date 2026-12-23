@@ -201,7 +201,7 @@ function Missing({ child, data, reload }: { child: string; data: any; reload: ()
   const toast = useToast()
   return (
     <section className="narrow wide"><h2>Fill in what is missing</h2>
-      <p>{data.pending ? 'You sent these, and the school is checking them. You can still change them.' : 'The school checks what you send before saving it.'}</p>
+      <p>{data.pending ? 'You sent these, and the school is checking them. You can still change them.' : 'The school checks what you send before saving it.'}{data.waiting.length > 0 && ` Also sent, and not shown again: ${data.waiting.join(', ')}.`}</p>
       <Form busy={s.busy} error={s.error} save={data.pending ? 'Send again' : 'Send to school'} onSubmit={() => s.run(async () => { await api('POST', `/my/${child}/details`, { values: v }); toast('Sent to the school'); await reload() })}>
         <Details fields={data.missing} values={v} errors={s.fields} onChange={(k, x) => set((old) => ({ ...old, [k]: x }))} />
       </Form>

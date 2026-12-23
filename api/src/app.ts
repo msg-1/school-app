@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { Module } from '@nestjs/common'
 import { APP_GUARD, NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
+import compression from 'compression'
 import type { NextFunction, Response } from 'express'
 import helmet from 'helmet'
 import { AcademicsController } from './academics/academics.controller.js'
@@ -88,17 +89,20 @@ export async function createApp() {
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store')
     next()
   })
+  // Not every way in does this: Tailscale passes everything on as it is.
+  app.use(compression())
   app.setGlobalPrefix('api')
   app.useGlobalFilters(new ErrorFilter(app.get(ProblemsService)))
   // In production one server gives out both the screens and the data.
   const web = resolve(import.meta.dirname, '../../web/dist')
   const site = resolve(import.meta.dirname, '../../site/dist')
   if (existsSync(web)) {
-    app.useStaticAssets(web)
+    // Their names change with each build, so a phone never has to ask for them again.
+    app.useStaticAssets(web, { setHeaders: (res, path) => { if (path.startsWith(resolve(web, 'assets'))) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable') } })
     // The website with the picture guides. It can also stand on its own server.
     if (existsSync(site)) app.useStaticAssets(site, { prefix: '/site/' })
     app.use((req: AppRequest, res: Response, next: NextFunction) =>
-      req.method === 'GET' && !req.path.startsWith('/api/') ? res.sendFile(resolve(web, 'index.html')) : next(),
+      req.method === 'GET' && !/^\/(api|assets)\//.test(req.path) ? res.sendFile(resolve(web, 'index.html')) : next(),
     )
   }
   app.enableShutdownHooks()

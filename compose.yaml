@@ -27,6 +27,8 @@ services:
   app:
     build: .
     restart: unless-stopped
+    # It used 0.1 GB with 2,000 people online. A fault must not take the memory of everything else on this computer.
+    mem_limit: 1g
     logging: *log
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

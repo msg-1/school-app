@@ -102,6 +102,10 @@ describe('schools are kept apart', () => {
     assert.equal((await head('GET', '/exams')).status, 200)
     const d = await ok(w.owner('GET', `/platform/schools/${s.id}`))
     assert.deepEqual([d.features.sort(), d.hidden], [['attendance', 'exams', 'fees'], ['attendance']])
+    // A plan made before the school had a part does not hide that part.
+    await ok(head('PUT', '/settings/modules', { value: ['fees'], from: '2098-01-01' }))
+    await give(['attendance', 'fees', 'exams', 'transport'])
+    assert.deepEqual((await setting()).scheduled.at(-1).value.sort(), ['fees', 'transport'])
     // Undoing an old setting brings back nothing that was taken away.
     await give(['fees'])
     await ok(head('POST', '/settings/modules/undo'))

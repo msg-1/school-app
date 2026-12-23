@@ -14,11 +14,16 @@ export class PerAddress {
     else this.seen.delete(ip)
     return list
   }
+  /** One home has millions of the long kind of address, which all begin with the same four groups. */
+  private from(req: Request) {
+    const ip = req.ip ?? ''
+    return ip.includes('.') ? ip : ip.split(':').slice(0, 4).join(':')
+  }
   check(req: Request) {
-    if (this.recent(req.ip ?? '').length >= this.most) throw new AppError(429, 'TOO_MANY_TRIES', 'Too many tries from this internet connection. Wait a few minutes, then try again.')
+    if (this.recent(this.from(req)).length >= this.most) throw new AppError(429, 'TOO_MANY_TRIES', 'Too many tries from this internet connection. Wait a few minutes, then try again.')
   }
   count(req: Request) {
-    const ip = req.ip ?? ''
+    const ip = this.from(req)
     this.seen.set(ip, [...this.recent(ip), Date.now()])
     // Addresses that never come back must not fill the memory.
     if (this.seen.size > 10_000) for (const k of this.seen.keys()) this.recent(k)

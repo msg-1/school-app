@@ -63,10 +63,10 @@ export class StudentsRepository {
       [id, staffId],
     )
   }
-  /** The open enrolment: their section now, or the one they are already placed in. */
+  /** The open enrolment: their section now, or the one they are already placed in. Held, so that no roll call is saved from it meanwhile. */
   place(q: Tx, id: string) {
     return q.one(
-      `select e.id, e.batch_id, e.from_date, t.name || ' ' || b.name as section from enrolments e join batches b on b.id = e.batch_id join standards t on t.id = b.standard_id where e.student_id = $1 and e.to_date is null`,
+      `select e.id, e.batch_id, e.from_date, t.name || ' ' || b.name as section from enrolments e join batches b on b.id = e.batch_id join standards t on t.id = b.standard_id where e.student_id = $1 and e.to_date is null for update of e`,
       [id],
     )
   }

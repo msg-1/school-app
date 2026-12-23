@@ -20,7 +20,7 @@ export function Home() {
   const setup = me.access.school === 'edit' && me.access.staff === 'edit' && me.access.batches === 'edit'
   const structure = useLoad(setup ? '/structure' : null)
   const staff = useLoad<any[]>(setup ? '/staff' : null)
-  const timetable = useLoad(setup && me.access.timetable === 'edit' ? '/timetable' : null)
+  const timetable = useLoad(!closed && setup && me.access.timetable === 'edit' ? '/timetable' : null)
   const batches = useLoad<any[]>(me.access.batches !== 'none' ? '/batches' : null)
   const attendance = useLoad(me.access.attendance !== 'none' ? '/attendance/summary' : null)
   const fees = useLoad(me.access.fees !== 'none' ? '/fees/sections' : null)

@@ -32,7 +32,8 @@ export class NotificationsService {
     if (ctx.mustChangePassword) return []
     return this.db.tx(ctx, (q) => q.rows(`select id, type, body, link, read_at, created_at from notifications where user_id = $1 and ${SHOWN('$2')} order by id desc limit 50`, [ctx.userId, ctx.modules]))
   }
-  readAll(ctx: Ctx) {
+  async readAll(ctx: Ctx) {
+    if (ctx.mustChangePassword) return
     return this.db.tx(ctx, (q) => q.rows('update notifications set read_at = now() where user_id = $1 and read_at is null', [ctx.userId]))
   }
 }

@@ -38,6 +38,7 @@ export class ProblemsService {
   }
   /** Something the app cannot notice, such as a wrong total. From staff; a parent asks the school. */
   async report(ctx: Ctx, b: z.infer<typeof Report>) {
+    if (ctx.mustChangePassword) throw new AppError(403, 'CHANGE_PASSWORD', 'Set your own password to continue.')
     if (!ctx.schoolId || !ctx.staffId) throw new AppError(403, 'NOT_ALLOWED', 'Tell your school office. They can send it to us.')
     await this.db.tx(ctx, async (q) => {
       if (!(await this.note(q, 'report', b.page, b.message, '', { ctx, requestId: ctx.requestId }))) throw new AppError(429, 'TOO_MANY', 'You have sent several today. Try again tomorrow.')

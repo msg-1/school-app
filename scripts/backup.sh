@@ -45,6 +45,8 @@ restore() {
   echo "Restored $(count "$DB"). The database from before is kept as $old."
 }
 daily() {
+  # A computer that was off at 2 makes its copy when it starts.
+  [ -n "$(find "$DIR" -name "$DB-*.dump.enc" -mtime -1 2>/dev/null)" ] || "$0" now || echo "BACKUP FAILED at $(date)" >&2
   while true; do
     sleep $(( ($(date -d 'tomorrow 02:00' +%s) - $(date +%s)) % 86400 + 1 ))
     # A run of its own, so that any failing step stops it.

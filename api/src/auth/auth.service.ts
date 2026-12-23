@@ -75,10 +75,12 @@ export class AuthService {
   }
   async stopSecondStep(ctx: Ctx, b: { password: string; code: string }) {
     await this.mustKnow(ctx, b.password, 'password')
+    const key = `code:${ctx.userId}`
+    if (await this.db.tx(null, (q) => this.repo.countAttempt(q, key, 5))) throw new AppError(429, 'TOO_MANY_TRIES', 'Too many wrong codes. Wait a few minutes, then try again.')
     const u = (await this.db.tx(null, (q) => this.repo.passwordHash(q, ctx.userId)))!
     const step = u.totp_secret && stepOf(u.totp_secret, b.code, u.totp_last)
     if (!step) throw new AppError(400, 'WRONG_CODE', 'This code is wrong or was used. Wait for the next one.', { code: 'Wait for the next code, then try again.' })
-    await this.db.tx(null, (q) => this.repo.stopSecondStep(q, ctx.userId))
+    await this.db.tx(null, async (q) => { await this.repo.stopSecondStep(q, ctx.userId); await this.repo.clearAttempts(q, key) })
   }
 
   logout(ctx: Ctx) {
@@ -87,6 +89,7 @@ export class AuthService {
 
   async changePassword(ctx: Ctx, current: string, next: string) {
     const stored = await this.mustKnow(ctx, current, 'current')
+    if (stored.is_old) throw new AppError(400, 'TEMPORARY_OLD', 'This temporary password is too old. Ask for a new one.')
     if (current === next)
       throw new AppError(400, 'SAME_PASSWORD', 'Choose a password you are not using now.', { next: 'Choose a different password.' })
     const hash = await hashPassword(next)

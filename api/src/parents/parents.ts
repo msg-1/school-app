@@ -17,7 +17,7 @@ import { Answers, TestsService } from '../learning/tests.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { TripsService } from '../transport/trips.js'
 import { StudentsRepository } from '../students/students.repository.js'
-import { StudentsService } from '../students/students.service.js'
+import { PRIVATE, StudentsService } from '../students/students.service.js'
 import { TimetableRepository, TimetableService } from '../timetable/timetable.js'
 
 const Month = z.object({ month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Choose a month.') })
@@ -125,7 +125,10 @@ export class ParentsService {
       return {
         name: child.name, section: child.section, admissionNo: child.admission_no, joinedOn: child.joined_on, phone: child.phone, email: child.email, address: child.address,
         known: form.filter((f) => child.details[f.key]).map((f) => ({ key: f.key, label: f.label, group: f.group, value: f.private ? 'Saved with the school' : child.details[f.key] })),
-        missing: await this.studentsService.missing(q, child), pending: pending?.changes ?? null,
+        missing: await this.studentsService.missing(q, child),
+        // What was sent stays hidden like what is saved. The page only says that it waits.
+        pending: pending ? Object.fromEntries(Object.entries(pending.changes).filter(([k]) => !PRIVATE.has(k))) : null,
+        waiting: form.filter((f) => f.private && pending?.changes[f.key]).map((f) => f.label),
       }
     })
   }

@@ -50,7 +50,7 @@ function translate(e: unknown): AppError | null {
   // A character or a date that the database cannot keep.
   if (['22021', '22P05', '22008', '22003', '22007'].includes(pg.code ?? '')) return new AppError(400, 'BAD_REQUEST', 'Something here cannot be saved. Check dates, numbers and unusual characters.')
   // The database is restarting, full, or waiting for another save.
-  if (/^(08|53|57P0|57014|55P03|25P0[34]|40P01)/.test(pg.code ?? '') || /ECONN|EPIPE/.test(pg.code ?? '') || /connection|timeout exceeded when trying to connect/i.test(pg.constructor === Error ? (e as Error).message : ''))
+  if (/^(08|53|57P0|57014|55000|55P03|25P0[34]|40P01)/.test(pg.code ?? '') || /ECONN|EPIPE|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH/.test(pg.code ?? '') || /connection|timeout exceeded when trying to connect/i.test(pg.constructor === Error ? (e as Error).message : ''))
     return new AppError(503, 'BUSY', 'The app is busy for a moment. Nothing was saved. Try again in a minute.')
   if (pg.code === '22P02') return new AppError(404, 'NOT_FOUND', 'This link is not valid.')
   return null

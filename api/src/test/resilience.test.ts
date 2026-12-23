@@ -1,6 +1,8 @@
 // One school's trouble, or the database's, must not stop the others.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
+import { checkPassword, hashPassword } from '../common/passwords.js'
 import { classroom, ok, person, start, type World } from './setup.js'
 
 let w: World
@@ -58,4 +60,13 @@ test('the app’s database login cannot raise its own rights', async () => {
   await w.db.query("update schools set is_on = false, pause_reason = 'other', paused_at = now() where id = $1", [w.b.id])
   await assert.rejects(w.appDb.query('select delete_school($1, (select id from users where is_platform_owner))', [w.b.id]), /only the platform owner/)
   await w.db.query('update schools set is_on = true, pause_reason = null, paused_at = null where id = $1', [w.b.id])
+})
+
+test('many people logging in at once do not hold up the files and connections of the others', async () => {
+  let left = 40
+  const all = Array.from({ length: left }, () => checkPassword(undefined, 'x').then(() => left--))
+  await readFile(new URL(import.meta.url))
+  assert.ok(left > 30, 'the file had to wait for the logins')
+  await Promise.all(all)
+  assert.equal(await checkPassword(await hashPassword('Right@123'), 'Right@123'), true)
 })

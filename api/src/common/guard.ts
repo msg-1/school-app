@@ -72,7 +72,7 @@ export class AccessGuard implements CanActivate {
     }
     // Another window of the same browser opened another school. What this page shows must not be saved there.
     const page = req.headers['x-school']
-    if (page && page !== ctx.schoolId) throw new AppError(409, 'SCHOOL_CHANGED', 'You opened another school in another window. Nothing was saved. This page now shows that school.')
+    if (page && page !== ctx.schoolId) throw new AppError(409, 'SCHOOL_CHANGED', ctx.schoolId ? 'You opened another school in another window. Nothing was saved. This page now shows that school.' : 'You can no longer use this school. Nothing was saved.')
     if (!ctx.schoolId) throw refused()
     if (rule.kind === 'parent' || rule.kind === 'family') {
       if (!ctx.guardianId && !(rule.kind === 'family' && ctx.studentId)) throw refused()

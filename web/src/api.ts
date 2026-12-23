@@ -28,7 +28,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
       signal: AbortSignal.timeout(path.endsWith('/position') ? 15_000 : 45_000),
     })
     raw = await res.text()
-    lost.delete(same)
+    // The answer came from the proxy, or the connection was lost at the last moment: it may be saved all the same.
+    if (res.status < 500) lost.delete(same)
+    else if (key) lost.set(same, key)
   } catch {
     if (key) lost.set(same, key)
     throw new ApiError(0, 'OFFLINE', 'No connection. Check your internet, then try again.')

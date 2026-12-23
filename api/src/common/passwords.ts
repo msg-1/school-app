@@ -2,10 +2,29 @@ import { randomInt } from 'node:crypto'
 import { hash, verify } from '@node-rs/argon2'
 import { z } from 'zod'
 
-export const hashPassword = (p: string) => hash(p)
+/**
+ * Checking a password keeps one of Node's four workers busy, and files and new database connections need them too.
+ * Three at a time, so that a morning when everybody logs in does not stop those who are already in.
+ */
+const AT_ONCE = 3
+let busy = 0
+const line: (() => void)[] = []
+async function inTurn<T>(work: () => Promise<T>) {
+  if (busy < AT_ONCE) busy++
+  else await new Promise<void>((go) => line.push(go)) // Takes over the place of the one that finished.
+  try {
+    return await work()
+  } finally {
+    const next = line.shift()
+    if (next) next()
+    else busy--
+  }
+}
+
+export const hashPassword = (p: string) => inTurn(() => hash(p))
 // Checked when no login matches, so a wrong name takes as long as a wrong password.
 const NOBODY = await hash('no such login')
-export const checkPassword = (stored: string | undefined, p: string) => verify(stored || NOBODY, p).then((ok) => ok && !!stored)
+export const checkPassword = (stored: string | undefined, p: string) => inTurn(() => verify(stored || NOBODY, p)).then((ok) => ok && !!stored)
 
 export const newPassword = z
   .string()

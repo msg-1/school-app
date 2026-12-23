@@ -34,6 +34,9 @@ export class SettingsService {
     if ([...features].sort().join() === [...old.features].sort().join()) return
     await this.repo.setGiven(q, features)
     await this.repo.add(q, ctx, 'modules', features.filter((m) => !old.hidden.includes(m)), null)
+    // A change planned for later was made before the school had the new part.
+    const added = features.filter((m) => !old.features.includes(m))
+    for (const p of await this.repo.scheduled(q)) if (p.key === 'modules') await this.repo.add(q, ctx, 'modules', [...new Set([...(p.value as string[]), ...added])], p.effective_from)
     const names = (list: string[]) => MODULES.filter((m) => list.includes(m.value)).map((m) => m.label)
     await audit(q, ctx, 'changed', 'features', ctx.schoolId, { features: names(old.features) }, { features: names(features) })
   }

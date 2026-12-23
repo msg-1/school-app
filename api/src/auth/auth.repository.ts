@@ -6,14 +6,15 @@ import { SESSION_DAYS } from '../common/session.js'
 
 /** How long a temporary password waits to be used. */
 const TEMPORARY_DAYS = 30
+const IS_OLD = `must_change_password and temporary_since < now() - interval '${TEMPORARY_DAYS} days' as is_old`
 
 @Injectable()
 export class AuthRepository {
   findLogin(q: Tx, identifier: string) {
-    return q.one<{ id: string; password_hash: string; totp_secret: string | null; totp_last: number; is_old: boolean }>(`select id, password_hash, totp_secret, totp_last, must_change_password and temporary_since < now() - interval '${TEMPORARY_DAYS} days' as is_old from users where email = $1 or phone = $1 or username = $1`, [identifier])
+    return q.one<{ id: string; password_hash: string; totp_secret: string | null; totp_last: number; is_old: boolean }>(`select id, password_hash, totp_secret, totp_last, ${IS_OLD} from users where email = $1 or phone = $1 or username = $1`, [identifier])
   }
   passwordHash(q: Tx, userId: string) {
-    return q.one<{ password_hash: string; totp_secret: string | null; totp_last: number }>('select password_hash, totp_secret, totp_last from users where id = $1', [userId])
+    return q.one<{ password_hash: string; totp_secret: string | null; totp_last: number; is_old: boolean }>(`select password_hash, totp_secret, totp_last, ${IS_OLD} from users where id = $1`, [userId])
   }
   /** Holds the login, so that a check of its password and a reset cannot cross. */
   async stillUses(q: Tx, userId: string, hash: string) {

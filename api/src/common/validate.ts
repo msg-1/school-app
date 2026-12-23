@@ -18,7 +18,8 @@ export const text = (label: string, max = 120) =>
   z.string({ error: `Enter ${label}.` }).trim().min(1, `Enter ${label}.`).max(max, `Keep ${label} under ${max} characters.`)
 export const optionalText = (max = 200) => z.string().trim().max(max, `Keep this under ${max} characters.`).default('')
 export const id = z.uuid('Choose an item from the list.')
-export const date = z.iso.date('Enter a date.')
+/** A year typed as 26 arrives as 0026. */
+export const date = z.iso.date('Enter a date.').refine((d) => d >= '1900' && d < '2100', 'Enter the year with four digits.')
 
 /** Accepts 98765 43210, 098765..., +91 98765... and stores +919876543210. Null when it is not an Indian mobile number. */
 export function toPhone(raw: string): string | null {

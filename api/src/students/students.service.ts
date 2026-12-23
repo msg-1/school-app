@@ -26,7 +26,7 @@ type StudentPassword = { name: string; login: string; password: string }
 type Password = { name: string; phone: string; password: string }
 
 const PAGE = 50
-const PRIVATE = new Set(FIELDS.filter((f) => f.private).map((f) => f.key))
+export const PRIVATE = new Set(FIELDS.filter((f) => f.private).map((f) => f.key))
 const isAdmin = (ctx: SchoolCtx) => ctx.roles.includes('admin')
 /** What a parent may fill in from home, besides the admission fields. */
 const CONTACT: Record<string, string> = { email: 'Email', address: 'Address' }
@@ -54,6 +54,10 @@ export class StudentsService {
     private requests: PasswordRequests,
   ) {}
 
+  /** See FeesRepository.turn. */
+  turn(q: Tx) {
+    return this.fees.turn(q)
+  }
   /** Charges the fees of the section the students are now in, and their bus. */
   private async charge(q: Tx, ids: string[]) {
     await this.fees.sync(q, ids, await this.settings.values(q))
@@ -308,7 +312,7 @@ export class StudentsService {
   /** Gives a login to every student of a section who has none. The passwords are shown once. */
   async makeLogins(ctx: SchoolCtx, batchId: string) {
     // Read first, because hashing is slow on purpose and must not hold up the database.
-    const count = await this.db.tx(ctx, async (q) => { await this.openBatch(q, ctx, batchId); return (await this.repo.withoutLogin(q, batchId)).length })
+    const count = await this.db.tx({ ...ctx, once: null }, async (q) => { await this.openBatch(q, ctx, batchId); return (await this.repo.withoutLogin(q, batchId)).length })
     const ready = await this.passwords(count)
     return this.db.tx(ctx, async (q) => {
       const b = await this.openBatch(q, ctx, batchId)

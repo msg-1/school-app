@@ -36,6 +36,10 @@ export class AttendanceRepository {
       [batchId, from, to],
     )
   }
+  /** Nobody moves out of the section while its attendance is saved. */
+  hold(q: Tx, batchId: string) {
+    return q.rows('select id from enrolments where batch_id = $1 and to_date is null order by id for share', [batchId])
+  }
   sessions(q: Tx, batchId: string, from: string, to: string) {
     return q.rows(
       `select s.id, s.date, s.number, s.is_cover, s.saved_at, trim(p.first_name || ' ' || p.last_name) as taken_by

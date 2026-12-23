@@ -93,6 +93,8 @@ export class AcademicsService {
       const y = await this.repo.year(q, id)
       if (!y) throw notFound('academic year')
       if (y.status !== 'future') throw new AppError(409, 'YEAR_ORDER', `${y.name} has already started.`)
+      // Waits for admissions being saved, and they wait for this.
+      await this.students.turn(q)
       // Stops students being stranded in a locked section.
       const left = await this.repo.studyingNow(q)
       const undecided = left.filter((s) => !s.leaves_after).length

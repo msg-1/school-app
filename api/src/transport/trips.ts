@@ -153,6 +153,7 @@ export class TripsService {
       const r = await this.route(q, ctx, routeId, direction, true)
       if (r.is_cancelled) throw new AppError(409, 'CANCELLED', `The office cancelled the ${direction} bus for today.`)
       if (!r.stops) throw new AppError(409, 'NO_STOPS', 'This route has no stops yet.')
+      await q.rows('select id from routes where id = $1 for update', [routeId])
       await this.repo.endOther(q, routeId, direction)
       const t = await this.repo.start(q, ctx, r, direction)
       if (t.is_new) {

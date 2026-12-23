@@ -89,6 +89,7 @@ export class AttendanceService {
   take(ctx: SchoolCtx, batchId: string, date: string, number: number, absent: string[], listed?: string[]) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.check(q, ctx, batchId, date, number)
+      await this.repo.hold(q, batchId)
       const students = await this.repo.enrolled(q, batchId, date, date)
       if (!students.length) throw new AppError(409, 'NO_STUDENTS', 'Nobody was in this section on that day.')
       const known = new Set(students.map((s) => s.id))
