@@ -5,7 +5,7 @@ import { SITS } from '../students/students.repository.js'
 import { SESSION_DAYS } from '../common/session.js'
 
 /** How long a temporary password waits to be used. */
-const TEMPORARY_DAYS = 14
+const TEMPORARY_DAYS = 30
 
 @Injectable()
 export class AuthRepository {
