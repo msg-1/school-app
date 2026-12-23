@@ -4,7 +4,7 @@ import type { SchoolCtx } from '../common/context.js'
 import { Db, type Tx } from '../common/db.js'
 import { AppError } from '../common/errors.js'
 import { type Area, AREA_KEYS, AREAS, type Level, type Override, type Role, roleAccess, ROLES } from '../common/permissions.js'
-import { type SettingDef, type SettingKey, SETTINGS } from './registry.js'
+import { type Rules, rulesOf, type SettingDef, type SettingKey, SETTINGS } from './registry.js'
 import { SettingsRepository } from './settings.repository.js'
 
 @Injectable()
@@ -37,8 +37,11 @@ export class SettingsService {
     return this.db.tx(ctx, async (q) => {
       const values = await this.values(q)
       const scheduled = await this.repo.scheduled(q)
-      return Object.entries(SETTINGS).map(([key, { group, label, help, input }]) => ({
-        key, group, label, help, input,
+      const boards = await this.repo.boards(q)
+      const used = new Set<Rules>(boards.length ? boards.map((b) => rulesOf(b.template_key)) : ['main'])
+      return (Object.entries(SETTINGS) as [string, SettingDef][]).filter(([, d]) => !d.rules || used.has(d.rules)).map(([key, { group, label, help, input, rules }]) => ({
+        // With one set of rules, there is nothing to tell apart.
+        key, group, label: rules && used.size === 1 ? label.split(':')[0]! : label, help, input,
         value: values[key as SettingKey],
         scheduled: scheduled.filter((s) => s.key === key).map((s) => ({ value: s.value, from: s.effective_from })),
       }))

@@ -16,11 +16,16 @@ const School = z.object({
 const Year = z.object({ startYear: z.int().min(2000).max(2100) })
 /** The current year on the screen, so that an old page cannot add a second one. */
 const After = z.object({ afterYearId: id })
+const most = z.int().min(0).max(1000).nullable().default(null)
+const Subject = z.object({
+  id: optionalId, name: text('the subject', 80), elective: z.boolean().default(false), pass: z.int().min(0).max(100).nullable().default(null), passOn: z.enum(['total', 'both', 'theory']).default('total'),
+  gradeOnly: z.boolean().default(false), partOf: optionalText(80), theoryMax: most, internalMax: most,
+}).refine((s) => (s.theoryMax === null ? s.internalMax === null : s.internalMax !== null && s.theoryMax + s.internalMax > 0), { message: 'Enter both theory and internal marks, or neither.', path: ['theoryMax'] })
 /** Kept with one comma and a space between names, since headings split on that. */
 const otherNames = optionalText(120).transform((v) => v.split(/[,/]/).map((x) => x.trim()).filter(Boolean).join(', '))
 const Named = z.object({ name: text('a name', 80), otherNames })
 const Class = Named.extend({
-  subjects: z.array(z.object({ id: optionalId, name: text('the subject', 80), elective: z.boolean().default(false) })).max(40).default([]),
+  subjects: z.array(Subject).max(40).default([]),
   removed: z.array(id).max(40).default([]),
 })
 const Boards = z.object({ add: z.array(z.string()).max(50).default([]), stop: z.array(id).max(50).default([]), resume: z.array(id).max(50).default([]) })

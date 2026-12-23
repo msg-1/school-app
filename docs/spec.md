@@ -238,6 +238,21 @@ These are in School settings, under Rules and Who can do what. The head opens th
 
 The year months and the highest discount are in School preferences.
 
+### Exam rules of each board
+Ready-made subjects carry the rules of their board (`academics/templates.ts`), and `judge` in `exams/marks.ts` applies them. A school can change each one under Classes and subjects. Checked in December 2026 against these papers. **Look at them again each year.**
+
+| Classes | Rule | From |
+|---|---|---|
+| CBSE 9 | Three languages. Third language, Art, Physical Education and Vocational as a grade only. 33% in theory and in internal | [Circular Acad-70/2026](https://cbseacademic.nic.in/web_material/Circulars/2026/70_Circular_2026.pdf), [Secondary Curriculum 2026-27](https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart1/Curriculum_SecP1_2026-27.pdf) |
+| CBSE 10 | 33%, theory and internal together. 2026-27 keeps the earlier subjects; **from 2027-28 it follows Class 9, so its subject list must change** | The same circular |
+| CBSE 11, 12 | A subject with a practical is 70 + 30, and both must be passed | Syllabus of each subject |
+| ICSE 9, 10 | 33%. English, History, Civics and Geography, and Science are one subject each. Five subjects with English are enough. Group III is 50 + 50 | [ICSE Regulations 2027](https://cisce.org/wp-content/uploads/2025/03/1.-Regulations.pdf) |
+| ISC 11, 12 | 35%. Five subjects with English | [ISC Regulations 2027](https://cisce.org/wp-content/uploads/2025/02/1.-ISC-Regulations.pdf) |
+| SSC 10 | 35% in the written paper, 20% in the second language, no lowest mark for internals | Telangana memo of March 2026 |
+| Intermediate | 35%. A from 75, B from 60, C from 50, D from 35 | Telangana results of 2026 |
+
+Not done by the app: a CBSE skill subject that replaces a failed one, grade 1 to 9 of ICSE and ISC, the new marks of Telangana's Intermediate from 2026-27, and the other bands of Andhra Pradesh. Below Class 9 the school sets its own exams, so no rules are filled in.
+
 A school admin can change any school policy from a settings screen, without a code change. Boards and governments change their rules too: Telangana announced a new Class 10 marks scheme, then [put it on hold two months into the year](https://telanganatoday.com/telangana-government-takes-u-turn-on-ssc-exams-scheme).
 
 ### What an admin can change
@@ -255,7 +270,7 @@ A school admin can change any school policy from a settings screen, without a co
 | Bus fee | Full month, half month or by day when joining mid-month | Full month |
 | Attendance | Sessions per day, half-day rule, how late a teacher can correct, low-attendance warning | One session; same day only; warn below 75% |
 | Exams | Exam names, weightage, theory and internal marks, pass marks | 80 theory, 20 internal; pass mark follows the chosen board |
-| Grades | Grade names and mark ranges, by class group | A1 to E in bands of 10 marks |
+| Exam rules of each board | Pass mark, grade names and mark ranges, separately for CBSE and own boards, ICSE, ISC, State Board and Intermediate. A subject can have its own pass mark | A1 to E in bands of 10 marks; pass mark 33 for CBSE and ICSE, 35 for the others; Intermediate A to D; SSC Hindi 20 |
 | Report cards | Sections shown, remarks, signatures, logo | Standard layout |
 | Messages | Wording, timing and who receives each alert | Absence, fee due, bus delay |
 | Colours and style | School colour, icons, side menu, letters and text size. Writing is always dark, never in the school colour. Six fixed text sizes. The colours, icons and fonts themselves are in `web/src/theme.ts`. Logo and receipt header later | Soft blue, soft icons, white menu, Lexend |

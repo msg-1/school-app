@@ -50,7 +50,7 @@ function Add({ start, onDone }: { start: any; onDone: () => void }) {
       <Form busy={s.busy} error={s.error} save="Add exam" onSubmit={() => s.run(async () => { await api('POST', '/exams', { name: v.name, batchIds, weight: Number(v.weight || NaN), theoryMax: Number(v.theoryMax || NaN), internalMax: Number(v.internalMax || NaN) }); toast('Exam added'); onDone() })}>
         <div className="pair">{box('name', 'Name')}{box('weight', 'Share of the year’s result (%)', 'The exams of a section must add up to 100. Use 0 if it does not count.')}{box('theoryMax', 'Highest theory marks')}{box('internalMax', 'Highest internal marks')}</div>
         <SectionPicks ids={batchIds} onChange={setIds} error={s.fields.batchIds} />
-        <p className="hint">Every subject of these sections gets a paper. You can change or remove papers afterwards.</p>
+        <p className="hint">Every subject of these sections gets a paper. A subject with its own split, such as 70 + 30, gets it when the total is the same. You can change or remove papers afterwards.</p>
       </Form>
     </Alone>
   )

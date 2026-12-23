@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import type { Client } from '../demo.js'
-import { examPercent, gradeOf, line, ranks, yearPercent } from '../exams/marks.js'
-import { SETTINGS } from '../settings/registry.js'
+import { examPercent, gradeOf, judge, line, ranks, whole, yearPercent } from '../exams/marks.js'
+import { RULE_KEYS, rulesOf, SETTINGS } from '../settings/registry.js'
+import { subject, TEMPLATES } from '../academics/templates.js'
 import { classroom, ok, person, start, type World } from './setup.js'
 
 let w: World
@@ -131,6 +132,70 @@ describe('syllabus and tests', () => {
   })
 })
 
+describe('the rules of each board', () => {
+  type Marks = Record<string, [number, number]>
+  /** A card from the ready-made subjects of a class. Subjects not named are not taken. */
+  const card = (key: string, name: string, marks: Marks) => {
+    const list = TEMPLATES.find((t) => t.key === key)!.classes.find((c) => c.name === name)!.subjects.map(subject)
+    const keys = RULE_KEYS[rulesOf(key)]
+    const scored = Object.entries(marks).map(([n, [theory, internal]]) => {
+      const j = list.find((x) => x.name === n)!
+      const [t, i] = [j.theoryMax ?? 80, j.internalMax ?? 20]
+      return { name: n, percent: ((theory + internal) / (t + i)) * 100, theory: (theory / t) * 100, internal: (internal / i) * 100, total: theory + internal, max: t + i, own: j.pass, passOn: j.passOn, gradeOnly: j.gradeOnly, partOf: j.partOf }
+    })
+    const r = judge(scored, SETTINGS[keys.grades].start as any, SETTINGS[keys.pass].start as number, 'need' in keys)
+    return { pass: r.pass, grades: Object.fromEntries(scored.map((s, i) => [s.name, r.lines[i]!.grade])), joined: r.joined.map((u) => [u.name, whole(u.percent), u.pass]), percent: r.percent && whole(r.percent.exam) }
+  }
+  const good: Marks = { English: [60, 15], Mathematics: [60, 15], Science: [60, 15], 'Social Science': [60, 15], 'Hindi': [60, 15] }
+
+  test('which rules a class follows', () => {
+    assert.deepEqual(Object.fromEntries(TEMPLATES.map((t) => [t.key, rulesOf(t.key)]).filter(([, x]) => x !== 'main')), {
+      'icse-secondary': 'icse', 'isc-science': 'isc', 'isc-commerce': 'isc', 'isc-humanities': 'isc', 'state-pre-primary': 'state', 'state-primary': 'state', 'state-middle': 'state', 'state-secondary': 'state', 'state-mpc': 'inter', 'state-bipc': 'inter', 'state-mec': 'inter', 'state-cec': 'inter',
+    })
+    assert.equal(rulesOf(null), 'main')
+  })
+  test('CBSE Class 9: theory and internal each, and grade-only subjects count for nothing', () => {
+    assert.equal(card('secondary', 'Class 9', good).pass, true)
+    assert.equal(card('secondary', 'Class 9', { ...good, Science: [25, 20] }).pass, false, '45 in all, but 25 of 80 in theory')
+    const r = card('secondary', 'Class 9', { ...good, 'Art Education': [10, 5], 'Third language: Telugu': [75, 20] })
+    assert.deepEqual([r.pass, r.percent, r.grades['Art Education'], r.grades['Third language: Telugu']], [true, 75, 'E', 'A1'])
+  })
+  test('CBSE Class 10: 24 of 80 with 9 of 20 passes', () => {
+    assert.deepEqual([card('secondary', 'Class 10', { ...good, Science: [24, 9] }).pass, card('secondary', 'Class 10', { ...good, Science: [24, 8] }).pass], [true, false])
+  })
+  test('CBSE Class 12: a practical must be passed by itself', () => {
+    assert.deepEqual([card('science', 'Class 12', { English: [60, 15], Physics: [23, 30] }).pass, card('science', 'Class 12', { English: [60, 15], Physics: [22, 30] }).pass, card('science', 'Class 12', { English: [20, 20] }).pass], [true, false, true])
+  })
+  test('ICSE: papers of one subject count together, and five subjects with English are enough', () => {
+    const icse: Marks = { 'English Language': [20, 10], 'Literature in English': [50, 10], Hindi: [50, 10], 'History and Civics': [50, 10], Geography: [50, 10], Mathematics: [50, 10], Physics: [10, 10], Chemistry: [50, 10], Biology: [50, 10], 'Computer Applications': [25, 25] }
+    const r = card('icse-secondary', 'Class 10', icse)
+    assert.deepEqual(r.joined, [['English', 45, true], ['History, Civics and Geography', 60, true], ['Science', 47, true]])
+    assert.equal(r.pass, true)
+    // Six subjects: one may fail, two may not, and English never.
+    assert.equal(card('icse-secondary', 'Class 10', { ...icse, Mathematics: [5, 5] }).pass, true)
+    assert.equal(card('icse-secondary', 'Class 10', { ...icse, Mathematics: [5, 5], Hindi: [5, 5] }).pass, false)
+    assert.equal(card('icse-secondary', 'Class 10', { ...icse, 'Literature in English': [5, 5] }).pass, false)
+    // (45 + 60 + 60 + 60 + 46.7 + 50) / 6: Science counts once.
+    assert.equal(r.percent, 54)
+  })
+  test('ISC passes at 35', () => {
+    assert.deepEqual([card('isc-science', 'Class 12', { English: [30, 5] }).pass, card('isc-science', 'Class 12', { English: [29, 5] }).pass], [true, false])
+  })
+  test('SSC Class 10: 28 of 80 passes without internals, and the second language at 16', () => {
+    const ssc: Marks = { Telugu: [28, 0], Hindi: [16, 0], English: [28, 0] }
+    const r = card('state-secondary', 'Class 10', ssc)
+    assert.deepEqual([r.pass, r.grades], [true, { Telugu: 'D', Hindi: 'D', English: 'D' }])
+    assert.equal(card('state-secondary', 'Class 10', { ...ssc, Hindi: [15, 20] }).pass, false)
+    assert.equal(card('state-secondary', 'Class 10', { ...ssc, English: [27, 20] }).pass, false)
+  })
+  test('Intermediate has its own grades', () => {
+    assert.deepEqual([75, 74, 50, 35, 34].map((x) => gradeOf(x, SETTINGS.gradesInter.start as any)), ['A', 'B', 'C', 'D', 'Fail'])
+  })
+  test('nothing to judge is neither a pass nor a fail', () => {
+    assert.deepEqual([card('secondary', 'Class 9', {}).pass, card('secondary', 'Class 9', { 'Art Education': [60, 15] }).percent], [null, null])
+  })
+})
+
 describe('exams and report cards', () => {
   const mark = (studentId: string, theory: number, internal = 0, status = 'present') => ({ studentId, status, theory, internal })
   async function setup(name: string, students: string[], keep = [english, maths]) {
@@ -247,4 +312,35 @@ describe('exams and report cards', () => {
     for (const value of [[{ name: 'A', from: 50 }], [{ name: 'A', from: 50 }, { name: 'B', from: 60 }, { name: 'C', from: 0 }], [{ name: 'A', from: 50 }, { name: 'A', from: 0 }]]) assert.equal((await admin('PUT', '/settings/grades', { value })).status, 400)
     for (const path of [`/exams/${e.id}`, `/exams/papers/${e.papers[english]}`, `/reports?batch=${c.batchId}&exam=${e.id}`, `/reports/students/${c.ids[0]}`, `/syllabus/${english}`]) assert.equal((await w.b.admin('GET', path)).status, 404, path)
   })
+})
+
+test('an ICSE Class 10, from the ready-made board to the report card', async () => {
+  await ok(w.b.admin('PUT', '/structure/courses', { add: ['icse-secondary'] }))
+  const head = w.b.admin
+  const course = (await ok(head('GET', '/structure'))).courses.find((c: any) => c.template_key === 'icse-secondary')
+  const ten = course.classes[1]
+  const of = (name: string) => ten.subjects.find((x: any) => x.name === name)
+  assert.deepEqual([of('Physics').part_of, of('Computer Applications').theory_max], ['Science', 50])
+  const keys = (await ok(head('GET', '/settings'))).map((x: any) => x.key).filter((k: string) => /^(pass|grades|need)/.test(k))
+  assert.deepEqual(keys, ['passPercent', 'grades', 'needIcse', 'passIcse', 'gradesIcse'], 'only the rules of boards the school runs')
+
+  const c = await classroom(w, { ...w.b, classes: [ten] } as any, 'IC', ['Pia'])
+  const taken = ten.subjects.filter((x: any) => ['Hindi', 'Physics', 'Chemistry', 'Biology', 'Computer Applications'].includes(x.name)).map((x: any) => x.id)
+  await ok(head('PUT', `/students/electives/${c.batchId}`, { choices: [{ studentId: c.ids[0], subjectIds: taken }] }))
+  const e = await ok(head('POST', '/exams', { name: 'Final', weight: 0, batchIds: [c.batchId], theoryMax: 80, internalMax: 20 }))
+  const papers = (await ok(head('GET', `/exams/${e.id}`))).papers
+  assert.deepEqual(papers.filter((x: any) => ['Computer Applications', 'Physics'].includes(x.subject)).map((x: any) => [x.subject, x.theory_max, x.internal_max]).sort(), [['Computer Applications', 50, 50], ['Physics', 80, 20]])
+  for (const x of papers) await ok(head('PUT', `/exams/papers/${x.id}/marks`, { marks: !of(x.subject).is_elective || taken.includes(of(x.subject).id) ? [{ studentId: c.ids[0], status: 'present', theory: x.subject === 'Physics' ? 5 : 40, internal: 10 }] : [] }))
+  const [{ card }] = (await ok(head('GET', `/reports?batch=${c.batchId}&exam=${e.id}`))).rows
+  assert.deepEqual(card.subjects.filter((x: any) => /together/.test(x.name)).map((x: any) => [x.name, x.percent, x.grade]), [['English, together', '50', 'C2'], ['History, Civics and Geography, together', '50', 'C2'], ['Science, together', '38.3', 'D']])
+  assert.equal(card.result, 'Pass')
+
+  // An older rule of a subject is not lost when only its name changes, and wrong ones are refused.
+  const row = (x: any, more = {}) => ({ id: x.id, name: x.name, elective: x.is_elective, pass: x.pass_percent, passOn: x.pass_on, gradeOnly: x.grade_only, partOf: x.part_of, theoryMax: x.theory_max, internalMax: x.internal_max, ...more })
+  const save = (more: object) => head('PUT', `/structure/classes/${ten.id}`, { name: ten.name, otherNames: ten.other_names, subjects: ten.subjects.map((x: any) => row(x, x.name === 'Hindi' ? more : {})), removed: [] })
+  assert.equal((await save({ theoryMax: 50 })).status, 400)
+  assert.equal((await save({ theoryMax: 0, internalMax: 0 })).status, 400)
+  await ok(save({ gradeOnly: true }))
+  const after = (await ok(head('GET', `/reports?batch=${c.batchId}&exam=${e.id}`))).rows[0].card.subjects.find((x: any) => x.name === 'Hindi')
+  assert.deepEqual([after.cells, after.percent, after.grade], [['', '', ''], '', 'C2'])
 })

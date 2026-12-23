@@ -13,6 +13,9 @@ export class SettingsRepository {
        order by key, effective_from desc, id desc`,
     )
   }
+  boards(q: Tx) {
+    return q.rows<{ template_key: string | null }>('select distinct template_key from courses')
+  }
   scheduled(q: Tx) {
     return q.rows<SettingRow>(
       `select distinct on (key, effective_from) id, key, value, effective_from from settings where effective_from > ${TODAY}

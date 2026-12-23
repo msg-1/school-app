@@ -13,6 +13,8 @@ export type SettingDef = {
   input: { kind: 'choice'; options: { value: string | number; label: string }[] } | { kind: 'many'; options: { value: string; label: string }[] } | { kind: 'colour' | 'look'; options: { value: string; label: string }[] } | { kind: 'names'; options: [] } | { kind: 'number'; options: []; unit: string } | { kind: 'bands'; options: [] }
   check: z.ZodType
   start: unknown
+  /** Shown only to a school that runs such a board. */
+  rules?: Rules
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -63,8 +65,27 @@ const RECEIPTS = [{ value: 'plain', label: '00012' }, { value: 'letter', label: 
 const PART_MONTHS = [{ value: 'full', label: 'The full month' }, { value: 'half', label: 'Half, when starting after the 15th' }, { value: 'day', label: 'Only the days left' }]
 const YES_NO = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
 const SHOWS = [{ value: 'marks', label: 'Marks' }, { value: 'attendance', label: 'Attendance' }, { value: 'remarks', label: 'Class teacher’s remarks' }, { value: 'rank', label: 'Rank in the section' }]
-// The CBSE bands. Highest first, and the last one starts at 0 so that every mark has a grade.
-const GRADES = [['A1', 91], ['A2', 81], ['B1', 71], ['B2', 61], ['C1', 51], ['C2', 41], ['D', 33], ['E', 0]].map(([name, from]) => ({ name, from }))
+const bands = (list: [string, number][]) => list.map(([name, from]) => ({ name, from }))
+/** Bands of ten from A1 to C2, then D down to the pass mark. Highest first, and the last one starts at 0 so that every mark has a grade. */
+const tens = (pass: number) => bands([['A1', 91], ['A2', 81], ['B1', 71], ['B2', 61], ['C1', 51], ['C2', 41], ['D', pass], ['E', 0]])
+
+/** The exam rules a class follows. A school sees only those of the boards it runs. `main` is CBSE, own boards, and ICSE below Class 9, where the board sets no exam. */
+export type Rules = 'main' | 'icse' | 'isc' | 'state' | 'inter'
+export const rulesOf = (templateKey: string | null): Rules =>
+  /^state-(pre-primary|primary|middle|secondary)$/.test(templateKey ?? '') ? 'state' : templateKey?.startsWith('state-') ? 'inter' : templateKey?.startsWith('isc-') ? 'isc' : templateKey === 'icse-secondary' ? 'icse' : 'main'
+export const RULE_KEYS = {
+  main: { pass: 'passPercent', grades: 'grades' }, icse: { pass: 'passIcse', grades: 'gradesIcse', need: 'needIcse' }, isc: { pass: 'passIsc', grades: 'gradesIsc', need: 'needIsc' },
+  state: { pass: 'passState', grades: 'gradesState' }, inter: { pass: 'passInter', grades: 'gradesInter' },
+} as const satisfies Record<Rules, { pass: string; grades: string; need?: string }>
+const NEED = [{ value: 'five', label: 'Five subjects, with English' }, { value: 'all', label: 'Every subject' }]
+const needFor = (rules: Rules, board: string): SettingDef => ({ group: 'Exams', rules, label: `Needed to pass: ${board}`, help: 'Papers of one subject, such as Physics, Chemistry and Biology in Science, count together.', input: { kind: 'choice', options: NEED }, check: textOf(NEED), start: 'five' })
+const passFor = (rules: Rules, board: string, start: number, note = ''): SettingDef => ({ group: 'Exams', rules, label: `Pass mark: ${board}`, help: `Theory and internal together, in each subject.${note}`, input: { kind: 'number', options: [], unit: '%' }, check: number(100), start })
+const gradesFor = (rules: Rules, board: string, start: { name: string; from: number }[], note = ''): SettingDef => ({
+  group: 'Exams', rules, label: `Grades: ${board}`, help: `Percentages are rounded to a whole number first. Report cards already published keep their grades.${note}`, input: { kind: 'bands', options: [] },
+  check: z.array(z.object({ name: z.string().trim().min(1).max(12), from: number(100) })).min(1).max(20)
+    .refine((v) => v.at(-1)!.from === 0 && v.every((b, i) => !i || b.from < v[i - 1]!.from) && new Set(v.map((b) => b.name)).size === v.length),
+  start,
+})
 const LOW = [{ value: 0, label: 'Do not warn' }, ...[60, 65, 70, 75, 80, 85, 90].map((n) => ({ value: n, label: `Below ${n}%` }))]
 
 export const SETTINGS = {
@@ -158,16 +179,18 @@ export const SETTINGS = {
   },
   theoryMax: { group: 'Exams', label: 'Usual theory marks', help: 'Suggested when you add an exam. You can change it for each paper.', input: { kind: 'number', options: [], unit: 'marks' }, check: number(1000), start: 80 },
   internalMax: { group: 'Exams', label: 'Usual internal marks', help: 'Use 0 if you do not give internal marks.', input: { kind: 'number', options: [], unit: 'marks' }, check: number(1000), start: 20 },
-  passPercent: { group: 'Exams', label: 'Pass mark', help: 'Theory and internal together, in each subject.', input: { kind: 'number', options: [], unit: '%' }, check: number(100), start: 33 },
-  grades: {
-    group: 'Exams',
-    label: 'Grades',
-    help: 'Percentages are rounded to a whole number first. Report cards already published keep their grades.',
-    input: { kind: 'bands', options: [] },
-    check: z.array(z.object({ name: z.string().trim().min(1).max(12), from: number(100) })).min(1).max(20)
-      .refine((v) => v.at(-1)!.from === 0 && v.every((b, i) => !i || b.from < v[i - 1]!.from) && new Set(v.map((b) => b.name)).size === v.length),
-    start: GRADES,
-  },
+  passPercent: passFor('main', 'all other classes', 33, ' For CBSE, your own boards, and ICSE below Class 9.'),
+  grades: gradesFor('main', 'all other classes', tens(33), ' For CBSE, your own boards, and ICSE below Class 9.'),
+  needIcse: needFor('icse', 'ICSE, Classes 9 and 10'),
+  passIcse: passFor('icse', 'ICSE, Classes 9 and 10', 33),
+  gradesIcse: gradesFor('icse', 'ICSE, Classes 9 and 10', tens(33)),
+  needIsc: needFor('isc', 'ISC, Classes 11 and 12'),
+  passIsc: passFor('isc', 'ISC, Classes 11 and 12', 35),
+  gradesIsc: gradesFor('isc', 'ISC, Classes 11 and 12', tens(35)),
+  passState: passFor('state', 'State Board, up to Class 10', 35, ' A subject can have its own, set under Classes and subjects. Hindi in Class 10 starts with 20, as the second language.'),
+  gradesState: gradesFor('state', 'State Board, up to Class 10', tens(35), ' These are the bands of Telangana. Andhra Pradesh uses others.'),
+  passInter: passFor('inter', 'Intermediate', 35),
+  gradesInter: gradesFor('inter', 'Intermediate', bands([['A', 75], ['B', 60], ['C', 50], ['D', 35], ['Fail', 0]])),
   reportShows: {
     group: 'Exams',
     label: 'What report cards show',

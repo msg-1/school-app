@@ -337,6 +337,12 @@ dialog h3 { margin-top: 1.4rem; }
 .chips .yes { color: inherit; font-weight: 500; background: var(--good); }
 .subject-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .4rem 1rem; padding-block: .3rem; }
 .subject-rows label { display: flex; gap: .4rem; cursor: pointer; }
+.subject-rules { grid-column: 1 / -1; color: var(--soft); }
+.subject-rules > summary { display: flex; flex-wrap: wrap; gap: .2rem .8rem; cursor: pointer; font-size: var(--t-s); }
+.subject-rules > summary::before { content: '▸'; }
+.subject-rules[open] > summary::before { content: '▾'; }
+.subject-rules > div { padding: .7rem; color: var(--ink); background: var(--desk); border-radius: var(--r); }
+.subject-rules .tick { margin-bottom: .8rem; }
 .subject-rows { padding-bottom: 1rem; }
 .policy { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
 .tag { padding: .1rem .5rem; background: #eceff3; border-radius: var(--r-s); }

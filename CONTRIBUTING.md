@@ -42,7 +42,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 | A form is rejected | the module's `*.controller.ts` (schemas) |
 | A rule or total is wrong | the module's `*.service.ts` |
 | A student is charged too much or too little | `fees/plan.ts`; for the bus `WANTED_BUS` in `fees/fees.repository.ts` |
-| A grade, percentage or rank is wrong | `exams/marks.ts` |
+| A grade, percentage, rank or pass is wrong | `exams/marks.ts`; the rules of a board in `academics/templates.ts` and `settings/registry.ts` |
 | A stop is marked wrongly, or an arrival time is off | `transport/run.ts` |
 | Data is missing or slow | the module's `*.repository.ts` |
 Every error shows a request ID. Search the server log and the `audit_log` table for it. Failures are also on the platform owner's page Problems (`platform/problems.ts`, `web/src/Crash.tsx`). An expected refusal must be an `AppError`, or it counts as a failure. Never put what someone typed into the message of another error.
@@ -51,7 +51,7 @@ Every error shows a request ID. Search the server log and the `audit_log` table 
 Wrong passwords are counted in `login_attempts` (per name and address, and per name) and, in memory, per address (`common/limits.ts`). The platform owner can add a second step (`common/totp.ts`); a code works once. `req.ip` is right only behind one of our own proxies (`trust proxy` in `app.ts`). A temporary password works for 30 days.
 
 ## A new ready-made board
-Add its name to `BOARDS` and its classes to `TEMPLATES` in `api/src/academics/templates.ts`. School settings shows it.
+Find the board's own regulations first, and note them in `docs/spec.md`. Add its name to `BOARDS` and its classes to `TEMPLATES` in `api/src/academics/templates.ts`. School settings shows it.
 
 ## A new school rule
 Add one entry to `api/src/settings/registry.ts`. School settings, history and undo pick it up.

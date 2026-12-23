@@ -45,10 +45,11 @@ export class ExamsRepository {
   years(q: Tx, batchIds: string[]) {
     return q.rows('select b.id, y.id as year_id, y.status from batches b join academic_years y on y.id = b.year_id where b.id = any($1)', [batchIds])
   }
-  /** A paper for each subject of each section. Subjects that already have one are left alone. */
+  /** A paper for each subject of each section. Subjects that already have one are left alone. A subject with its own split, such as 70 + 30, gets it when the exam has the same total. */
   addPapers(q: Tx, schoolId: string, examId: string, batchIds: string[], theoryMax: number, internalMax: number) {
     return q.rows(
-      `insert into exam_papers (school_id, exam_id, batch_id, subject_id, theory_max, internal_max) select $1, $2, x.batch_id, x.subject_id, $4, $5 from batch_subjects x where x.batch_id = any($3)
+      `insert into exam_papers (school_id, exam_id, batch_id, subject_id, theory_max, internal_max) select $1, $2, x.batch_id, x.subject_id, case when j.theory_max + j.internal_max = $4::int + $5::int then j.theory_max else $4 end, case when j.theory_max + j.internal_max = $4::int + $5::int then j.internal_max else $5 end
+       from batch_subjects x join subjects j on j.id = x.subject_id where x.batch_id = any($3)
        on conflict (exam_id, batch_id, subject_id) do nothing returning id`,
       [schoolId, examId, batchIds, theoryMax, internalMax],
     )
@@ -110,8 +111,8 @@ export class ExamsRepository {
 
   batch(q: Tx, id: string) {
     return q.one(
-      `select b.id, b.class_teacher_id, b.year_id, t.name || ' ' || b.name as section, y.name as year, y.status, y.starts_on, y.ends_on, trim(s.first_name || ' ' || s.last_name) as class_teacher
-       from batches b join standards t on t.id = b.standard_id join academic_years y on y.id = b.year_id left join staff s on s.id = b.class_teacher_id where b.id = $1`, [id])
+      `select b.id, b.class_teacher_id, b.year_id, c.template_key, t.name || ' ' || b.name as section, y.name as year, y.status, y.starts_on, y.ends_on, trim(s.first_name || ' ' || s.last_name) as class_teacher
+       from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id join academic_years y on y.id = b.year_id left join staff s on s.id = b.class_teacher_id where b.id = $1`, [id])
   }
   members(q: Tx, batchId: string) {
     return q.rows(
@@ -124,7 +125,7 @@ export class ExamsRepository {
   /** Papers of a section in one exam, or in every exam that counts for the year. */
   batchPapers(q: Tx, batchId: string, examId: string | null) {
     return q.rows(
-      `select p.id, p.exam_id, x.name as exam, x.weight, p.subject_id, j.name as subject, j.is_elective, p.theory_max, p.internal_max from exam_papers p join exams x on x.id = p.exam_id join subjects j on j.id = p.subject_id
+      `select p.id, p.exam_id, x.name as exam, x.weight, p.subject_id, j.name as subject, j.is_elective, j.pass_percent, j.pass_on, j.grade_only, j.part_of, p.theory_max, p.internal_max from exam_papers p join exams x on x.id = p.exam_id join subjects j on j.id = p.subject_id
        where p.batch_id = $1 and case when $2::uuid is null then x.weight > 0 else p.exam_id = $2 end order by x.created_at, x.id, j.position, j.name`,
       [batchId, examId],
     )

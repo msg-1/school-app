@@ -3,11 +3,27 @@ export const BOARDS = ['CBSE', 'ICSE', 'State Board'] as const
 
 /**
  * Ready-made classes and subjects. A school can rename, add or remove anything after adding one. "?" marks an elective.
+ * Rules of a subject are written only where the board's own papers state them. Classes below 9 have none, because schools set those exams themselves.
  * `tag` goes after a class name that the school already has, so two boards never both have a "Class 1 A".
  */
-type Template = { key: string; board: (typeof BOARDS)[number]; tag: string; name: string; other: string; classes: { name: string; subjects: string[] }[] }
+type Rules = { pass?: number; passOn?: 'total' | 'both' | 'theory'; gradeOnly?: boolean; partOf?: string; theoryMax?: number; internalMax?: number }
+export type SubjectInput = { name: string; elective: boolean; pass: number | null; passOn: 'total' | 'both' | 'theory'; gradeOnly: boolean; partOf: string; theoryMax: number | null; internalMax: number | null }
+type Entry = string | [string, Rules]
+/** A template's subject with every rule filled in. */
+export function subject(e: Entry): SubjectInput {
+  const [name, rules] = typeof e === 'string' ? [e, {}] : e
+  return { pass: null, passOn: 'total', gradeOnly: false, partOf: '', theoryMax: null, internalMax: null, ...rules, name: name.replace('?', ''), elective: name.endsWith('?') }
+}
+type Template = { key: string; board: (typeof BOARDS)[number]; tag: string; name: string; other: string; classes: { name: string; subjects: Entry[] }[] }
 
-const same = (names: string[], subjects: string[]) => names.map((name) => ({ name, subjects }))
+const all = (names: string[], rules: Rules): Entry[] => names.map((name) => [name, rules])
+const GRADE = { gradeOnly: true }
+const HALF = { theoryMax: 50, internalMax: 50 }
+const WRITTEN = { passOn: 'theory' } as const
+const LAB = { theoryMax: 70, internalMax: 30 }
+/** CBSE Classes 11 and 12: with a practical, both parts must be passed. */
+const PRACTICAL = { ...LAB, passOn: 'both' } as const
+const same = (names: string[], subjects: Entry[]) => names.map((name) => ({ name, subjects }))
 const EARLY = ['Language and Literacy', 'Numbers and Thinking', 'Physical Development', 'Social and Emotional Development', 'Art and Music']
 const GAMES = 'Health and Physical Education'
 const KG = same(['Nursery', 'LKG', 'UKG'], EARLY)
@@ -40,7 +56,14 @@ export const TEMPLATES: Template[] = [
     tag: 'CBSE',
     name: 'Secondary',
     other: 'High School, Classes 9-10',
-    classes: same(['Class 9', 'Class 10'], ['English', 'Hindi?', 'Telugu?', 'Sanskrit?', 'Mathematics', 'Science', 'Social Science', 'Information Technology?', GAMES]),
+    // Class 9: circular Acad-70/2026 and the Secondary Curriculum 2026-27. Class 10 of 2026-27 stays on the scheme before it. From 2027-28 it follows Class 9.
+    classes: [
+      ...same(['Class 9'], [
+        ...all(['English', 'Hindi?', 'Telugu?', 'Sanskrit?', 'Mathematics', 'Science', 'Social Science'], { passOn: 'both' }),
+        ...all(['Third language: Hindi?', 'Third language: Telugu?', 'Third language: Sanskrit?', 'Art Education', 'Physical Education and Well-being', 'Vocational Education'], GRADE),
+      ]),
+      ...same(['Class 10'], ['English', 'Hindi?', 'Telugu?', 'Sanskrit?', 'Mathematics', 'Science', 'Social Science', ['Information Technology?', HALF], ...all(['Art Education', GAMES], GRADE)]),
+    ],
   },
   {
     key: 'science',
@@ -48,7 +71,7 @@ export const TEMPLATES: Template[] = [
     tag: 'Science',
     name: 'Senior Secondary Science',
     other: '10+2 Science, Classes 11-12',
-    classes: same(LAST, ['English', 'Physics', 'Chemistry', 'Mathematics?', 'Biology?', 'Computer Science?', 'Physical Education?']),
+    classes: same(LAST, ['English', ...all(['Physics', 'Chemistry'], PRACTICAL), 'Mathematics?', ...all(['Biology?', 'Computer Science?', 'Physical Education?'], PRACTICAL)]),
   },
   {
     key: 'commerce',
@@ -56,7 +79,7 @@ export const TEMPLATES: Template[] = [
     tag: 'Commerce',
     name: 'Senior Secondary Commerce',
     other: '10+2 Commerce, Classes 11-12',
-    classes: same(LAST, ['English', 'Accountancy', 'Business Studies', 'Economics', 'Mathematics?', 'Informatics Practices?', 'Physical Education?']),
+    classes: same(LAST, ['English', 'Accountancy', 'Business Studies', 'Economics', 'Mathematics?', ...all(['Informatics Practices?', 'Physical Education?'], PRACTICAL)]),
   },
   {
     key: 'humanities',
@@ -64,7 +87,7 @@ export const TEMPLATES: Template[] = [
     tag: 'Humanities',
     name: 'Senior Secondary Humanities',
     other: '10+2 Arts, Classes 11-12',
-    classes: same(LAST, ['English', 'History', 'Political Science', 'Geography?', 'Economics?', 'Psychology?', 'Sociology?', 'Physical Education?']),
+    classes: same(LAST, ['English', 'History', 'Political Science', ['Geography?', PRACTICAL], 'Economics?', ['Psychology?', PRACTICAL], 'Sociology?', ['Physical Education?', PRACTICAL]]),
   },
   { key: 'icse-pre-primary', board: 'ICSE', tag: 'ICSE', name: 'ICSE Pre-Primary', other: 'Kindergarten, KG', classes: KG },
   {
@@ -92,7 +115,11 @@ export const TEMPLATES: Template[] = [
     tag: 'ICSE',
     name: 'ICSE Secondary',
     other: 'High School, Classes 9-10',
-    classes: same(['Class 9', 'Class 10'], ['English Language', 'Literature in English', 'Hindi?', 'Telugu?', 'History and Civics', 'Geography', 'Mathematics', 'Physics?', 'Chemistry?', 'Biology?', 'Economics?', 'Commercial Studies?', 'Computer Applications?', 'Physical Education?']),
+    // Regulations ICSE 2027: English, HCG and Science are one subject each, with several papers. Group III is half theory, half internal.
+    classes: same(['Class 9', 'Class 10'], [
+      ...all(['English Language', 'Literature in English'], { partOf: 'English' }), 'Hindi?', 'Telugu?', ...all(['History and Civics', 'Geography'], { partOf: 'History, Civics and Geography' }),
+      'Mathematics', ...all(['Physics?', 'Chemistry?', 'Biology?'], { partOf: 'Science' }), 'Economics?', 'Commercial Studies?', ...all(['Computer Applications?', 'Physical Education?'], HALF),
+    ]),
   },
   {
     key: 'isc-science',
@@ -100,7 +127,7 @@ export const TEMPLATES: Template[] = [
     tag: 'ISC Science',
     name: 'ISC Science',
     other: '10+2 Science, Classes 11-12',
-    classes: same(LAST, ['English', 'Physics', 'Chemistry', 'Mathematics?', 'Biology?', 'Computer Science?', 'Physical Education?']),
+    classes: same(LAST, ['English', ...all(['Physics', 'Chemistry'], LAB), 'Mathematics?', ...all(['Biology?', 'Computer Science?'], LAB), 'Physical Education?']),
   },
   {
     key: 'isc-commerce',
@@ -108,7 +135,7 @@ export const TEMPLATES: Template[] = [
     tag: 'ISC Commerce',
     name: 'ISC Commerce',
     other: '10+2 Commerce, Classes 11-12',
-    classes: same(LAST, ['English', 'Accounts', 'Commerce', 'Economics', 'Mathematics?', 'Computer Science?', 'Physical Education?']),
+    classes: same(LAST, ['English', 'Accounts', 'Commerce', 'Economics', 'Mathematics?', ['Computer Science?', LAB], 'Physical Education?']),
   },
   {
     key: 'isc-humanities',
@@ -145,7 +172,11 @@ export const TEMPLATES: Template[] = [
     tag: 'State',
     name: 'State Board High School',
     other: 'SSC, Classes 8-10',
-    classes: same(['Class 8', 'Class 9', 'Class 10'], ['Telugu?', 'Hindi?', 'English', 'Mathematics', 'Physical Science', 'Biological Science', 'Social Studies', 'Physical Education']),
+    // Class 10 as on the Telangana memo: there is no lowest mark for internals, and the second language passes at 20. Hindi is the usual second language.
+    classes: [
+      ...same(['Class 8', 'Class 9'], ['Telugu?', 'Hindi?', 'English', 'Mathematics', 'Physical Science', 'Biological Science', 'Social Studies', 'Physical Education']),
+      ...same(['Class 10'], [['Telugu?', WRITTEN], ['Hindi?', { ...WRITTEN, pass: 20 }], ...all(['English', 'Mathematics', 'Physical Science', 'Biological Science', 'Social Studies'], WRITTEN), ['Physical Education', GRADE]]),
+    ],
   },
   ...([
     ['mpc', 'MPC', ['Mathematics', 'Physics', 'Chemistry']],

@@ -8,7 +8,8 @@ import { FeesRepository } from '../fees/fees.repository.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { StudentsRepository } from '../students/students.repository.js'
 import { ExamsRepository, type MarkInput } from './exams.repository.js'
-import { type Band, examPercent, gradeOf, line, type Mark, ranks, whole, yearPercent } from './marks.js'
+import { RULE_KEYS, rulesOf } from '../settings/registry.js'
+import { type Band, gradeOf, judge, line, type Mark, ranks, type Scored, yearPercent } from './marks.js'
 
 // The first rounding removes the tiny errors of computer sums, so 28.75 becomes 28.8.
 const one = (n: number) => String(Math.round(Number((n * 10).toFixed(6))) / 10)
@@ -178,7 +179,9 @@ export class ExamsService {
     const weight = exams.reduce((n, x) => n + x.weight, 0)
     if (!examId && weight !== 100) throw new AppError(409, 'WEIGHTS', `The exams of ${b.section} make up ${weight}% of the year. Change their shares to add up to 100% first.`)
     const s = await this.settings.values(q)
-    const [grades, pass, shows] = [s.grades as Band[], s.passPercent as number, s.reportShows as string[]]
+    const rules = rulesOf(b.template_key)
+    const keys = RULE_KEYS[rules]
+    const [grades, pass, five, shows] = [s[keys.grades] as Band[], s[keys.pass] as number, 'need' in keys && s[keys.need] === 'five', s.reportShows as string[]]
     const members = await this.repo.members(q, b.id)
     const ids = members.map((m) => m.id as string)
     const marks = new Map((await this.repo.marksOf(q, ids, exams.map((x) => x.id), b.id)).map((m) => [`${m.student_id}/${m.exam_id}/${m.subject_id}`, m]))
@@ -187,6 +190,8 @@ export class ExamsService {
     const cards = new Map((await this.repo.cards(q, ids, b.year_id, examId)).map((c) => [c.student_id as string, c]))
     const school = await this.fees.school(q)
     const subjects = [...new Map(papers.map((p) => [p.subject_id as string, p])).values()]
+
+    const columns = examId ? ['Theory', 'Internal', 'Total'] : exams.map((x) => `${x.name} (${x.weight}%)`)
 
     const rows = members.map((m) => {
       const missing: string[] = []
@@ -204,11 +209,25 @@ export class ExamsService {
         const cells = examId
           ? [cell(parts[0]) ?? `${parts[0]!.k.theory}/${parts[0]!.k.theory_max}`, cell(parts[0]) === null ? (parts[0]!.k.internal_max ? `${parts[0]!.k.internal}/${parts[0]!.k.internal_max}` : '') : '', cell(parts[0]) === null ? `${parts[0]!.l!.total}/${parts[0]!.l!.max}` : '']
           : exams.map((x) => { const part = parts.find((y) => y.p.exam_id === x.id); return cell(part) ?? `${one(part!.l!.percent)}%` })
-        return [{ name: j.subject as string, cells, line: parts[0]?.l ?? null, percent, grade: percent === null ? '' : gradeOf(percent, grades), pass: percent === null ? null : whole(percent) >= pass }]
+        // One side of the paper over the exam or the year, for boards where it must be passed by itself.
+        const side = (half: 'theory' | 'internal') => {
+          const has = parts.filter(({ k, l }) => l && k[`${half}_max`] > 0)
+          return has.length ? yearPercent(has.map(({ p, k, l }) => ({ weight: examId ? 1 : (p.weight as number), percent: l!.absent ? 0 : (k[half] / k[`${half}_max`]) * 100 }))) : null
+        }
+        const scored: Scored | null = percent === null ? null : {
+          name: j.subject, percent, theory: side('theory'), internal: side('internal'), total: examId ? parts[0]!.l!.total : percent, max: examId ? parts[0]!.l!.max : 100, own: j.pass_percent, passOn: j.pass_on, gradeOnly: j.grade_only, partOf: j.part_of,
+        }
+        return [{ name: j.subject as string, cells, scored }]
       })
-      const known = lines.flatMap((l) => (l.percent === null ? [] : [l.percent]))
-      const percent = examId ? examPercent(lines.flatMap((l) => (l.line ? [l.line] : []))) : known.length ? known.reduce((n, x) => n + x, 0) / known.length : null
-      return { m, missing, lines, percent, card: cards.get(m.id) }
+      const known = lines.flatMap((l) => (l.scored ? [l.scored] : []))
+      const judged = judge(known, grades, pass, five)
+      return {
+        m, missing, percent: judged.percent ? (examId ? judged.percent.exam : judged.percent.year) : null, pass: judged.pass, card: cards.get(m.id),
+        lines: [
+          ...lines.map((l) => ({ name: l.name, cells: l.scored?.gradeOnly ? l.cells.map(() => '') : l.cells, percent: l.scored && !l.scored.gradeOnly ? l.scored.percent : null, ...(l.scored ? judged.lines[known.indexOf(l.scored)]! : { grade: '', pass: null }) })),
+          ...judged.joined.map((u) => ({ name: `${u.name}, together`, cells: columns.map(() => ''), percent: u.percent, grade: u.grade, pass: u.pass })),
+        ],
+      }
     })
     const rank = ranks(rows.map((r) => (r.missing.length ? null : r.percent)))
     return {
@@ -222,11 +241,11 @@ export class ExamsService {
           card: (r.card?.data ?? {
             title: examId ? exams[0]!.name : 'Year report', school,
             student: { name: r.m.name, admissionNo: r.m.admission_no, section: b.section, year: b.year, birthDate: d.birthDate ?? '', fatherName: d.fatherName ?? '', motherName: d.motherName ?? '' },
-            columns: !shows.includes('marks') ? [] : examId ? ['Theory', 'Internal', 'Total'] : exams.map((x) => `${x.name} (${x.weight}%)`),
-            subjects: r.lines.map((l) => ({ name: l.name, cells: shows.includes('marks') ? l.cells : [], percent: shows.includes('marks') && l.percent !== null ? one(l.percent) : '', grade: l.grade, pass: l.pass })),
+            columns: shows.includes('marks') ? columns : [],
+            subjects: r.lines.map((l) => ({ name: l.name, cells: shows.includes('marks') ? l.cells : [], percent: shows.includes('marks') && l.percent !== null ? one(l.percent) : '', grade: l.grade, pass: l.pass, ...(l.pass === false && l.grade !== grades.at(-1)!.name && { note: 'Not passed' }) })),
             showsMarks: shows.includes('marks'),
             percent: r.percent === null ? '' : one(r.percent), grade: r.percent === null ? '' : gradeOf(r.percent, grades),
-            result: r.percent === null ? 'Not assessed' : r.lines.every((l) => l.pass !== false) ? 'Pass' : 'Needs improvement',
+            result: r.percent === null ? 'Not assessed' : r.pass ? 'Pass' : 'Needs improvement',
             rank: shows.includes('rank') ? rank[i] : null, students: rows.length,
             attendance: shows.includes('attendance') && a ? { present: a.present, held: a.held } : null,
             remark: shows.includes('remarks') ? (r.card?.remark ?? '') : '', showsRemark: shows.includes('remarks'), classTeacher: b.class_teacher ?? '',

@@ -7,9 +7,15 @@ import { SettingsService } from '../settings/settings.service.js'
 import { nice } from '../attendance/attendance.service.js'
 import { StudentsService } from '../students/students.service.js'
 import { AcademicsRepository } from './academics.repository.js'
-import { BOARDS, OTHER_NAMES, TEMPLATES } from './templates.js'
+import { BOARDS, OTHER_NAMES, subject, type SubjectInput, TEMPLATES } from './templates.js'
 
-export type ClassInput = { name: string; otherNames: string; subjects: { id: string | null; name: string; elective: boolean }[]; removed: string[] }
+export type ClassInput = { name: string; otherNames: string; subjects: (SubjectInput & { id: string | null })[]; removed: string[] }
+
+/** The rules of a subject that are not the usual ones, for the audit log. */
+const ruleWords = (s: Row) => [
+  s.pass_percent !== null && `pass mark ${s.pass_percent}%`, s.pass_on === 'both' && 'theory and internal passed separately', s.pass_on === 'theory' && 'passed on theory alone',
+  s.grade_only && 'grade only', s.part_of && `part of ${s.part_of}`, s.theory_max !== null && `${s.theory_max} + ${s.internal_max} marks`,
+].filter(Boolean).map((x) => ` (${x})`).join('')
 
 /** 2026 with June to April gives 2026-27, from 1 June 2026 to 30 April 2027. */
 export function yearDates(startYear: number, first: number, last: number) {
@@ -119,7 +125,7 @@ export class AcademicsService {
         for (const c of t.classes) {
           const standardId = await this.repo.addStandard(q, ctx.schoolId, courseId, taken.has(c.name) ? `${c.name} (${t.tag})` : c.name, OTHER_NAMES[c.name] ?? '')
           taken.add(c.name)
-          for (const s of c.subjects) await this.repo.addSubject(q, ctx.schoolId, standardId, s.replace('?', ''), s.endsWith('?'))
+          for (const s of c.subjects) await this.repo.addSubject(q, ctx.schoolId, standardId, subject(s))
         }
         await audit(q, ctx, 'added', 'board', courseId, null, { name: t.name, classes: t.classes.length })
       }
@@ -159,7 +165,7 @@ export class AcademicsService {
       if (classId && !old) throw notFound('class')
       if (courseId && !(await this.repo.part(q, 'courses', courseId))) throw notFound('board')
       const mine = async (id: string) => (await this.repo.subjects(q)).filter((s) => s.standard_id === id)
-      const show = async (id: string, name: string, otherNames: string) => ({ name, otherNames, subjects: (await mine(id)).map((s) => s.name + (s.is_elective ? ' (elective)' : '')) })
+      const show = async (id: string, name: string, otherNames: string) => ({ name, otherNames, subjects: (await mine(id)).map((s) => s.name + (s.is_elective ? ' (elective)' : '') + ruleWords(s)) })
       const before = old ? await show(old.id, old.name, old.other_names) : null
       const id: string = old?.id ?? (await this.repo.addStandard(q, ctx.schoolId, courseId!, b.name, b.otherNames))
       if (old) await this.repo.rename(q, 'standards', id, b.name, b.otherNames)
@@ -169,7 +175,7 @@ export class AcademicsService {
         await this.inUse(`${known.get(x)} is used in a finished year, a test or an exam, so it cannot be deleted.`, () => this.repo.remove(q, 'subjects', x))
       for (const [i, s] of b.subjects.entries())
         if (s.id) await this.repo.updateSubject(q, s.id, s, i)
-        else await this.repo.addSubject(q, ctx.schoolId, id, s.name, s.elective, i)
+        else await this.repo.addSubject(q, ctx.schoolId, id, s, i)
       await audit(q, ctx, old ? 'changed' : 'added', 'class', id, before, await show(id, b.name, b.otherNames))
       return { id }
     })

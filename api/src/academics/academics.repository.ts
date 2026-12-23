@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import type { SubjectInput } from './templates.js'
 import { NAMES, type Row, TODAY, type Tx } from '../common/db.js'
 
 /** The parts of the structure that share the same rename and delete steps. Names are fixed here, never taken from a request. */
@@ -57,7 +58,7 @@ export class AcademicsRepository {
     return q.rows('select id, course_id, name, other_names from standards order by position, name')
   }
   subjects(q: Tx) {
-    return q.rows('select id, standard_id, name, is_elective from subjects order by position, name')
+    return q.rows('select id, standard_id, name, is_elective, pass_percent, pass_on, grade_only, part_of, theory_max, internal_max from subjects order by position, name')
   }
   part(q: Tx, part: Part, id: string) {
     return q.one(`select * from ${part} where id = $1`, [id])
@@ -75,7 +76,7 @@ export class AcademicsRepository {
     return q.rows(`delete from ${part} where id = $1`, [id])
   }
   updateSubject(q: Tx, id: string, s: Row, position: number) {
-    return q.rows('update subjects set name = $2, is_elective = $3, position = $4 where id = $1', [id, s.name, s.elective, position])
+    return q.rows('update subjects set name = $2, is_elective = $3, position = $4, pass_percent = $5, pass_on = $6, grade_only = $7, part_of = $8, theory_max = $9, internal_max = $10 where id = $1', [id, s.name, s.elective, position, s.pass, s.passOn, s.gradeOnly, s.partOf, s.theoryMax, s.internalMax])
   }
   /** With no year, the board runs again. Otherwise no section can be made for a later year. */
   setLastYear(q: Tx, courseId: string, yearId: string | null) {
@@ -95,10 +96,10 @@ export class AcademicsRepository {
     ))!.id
   }
   /** Sections that are still running get the new subject too. */
-  async addSubject(q: Tx, schoolId: string, standardId: string, name: string, elective: boolean, position?: number) {
+  async addSubject(q: Tx, schoolId: string, standardId: string, s: SubjectInput, position?: number) {
     const { id } = (await q.one<{ id: string }>(
-      'insert into subjects (school_id, standard_id, name, is_elective, position) select $1, $2, $3, $4, coalesce($5, max(position) + 1, 0) from subjects where standard_id = $2 returning id',
-      [schoolId, standardId, name, elective, position ?? null],
+      'insert into subjects (school_id, standard_id, name, is_elective, position, pass_percent, pass_on, grade_only, part_of, theory_max, internal_max) select $1, $2, $3, $4, coalesce($5, max(position) + 1, 0), $6, $7, $8, $9, $10::int, $11::int from subjects where standard_id = $2 returning id',
+      [schoolId, standardId, s.name, s.elective, position ?? null, s.pass, s.passOn, s.gradeOnly, s.partOf, s.theoryMax, s.internalMax],
     ))!
     await q.rows(
       `insert into batch_subjects (school_id, batch_id, subject_id) select b.school_id, b.id, $2 from batches b
