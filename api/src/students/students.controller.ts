@@ -5,11 +5,13 @@ import { Needs, Public } from '../common/guard.js'
 import { date, email, id, optionalText, phone, text, Valid } from '../common/validate.js'
 import { StudentsService } from './students.service.js'
 
+/** Excel puts in spaces that look alike but are not. One plain space is kept, so that the login made from it can be typed. */
+const number = text('an admission number', 30).transform((v) => v.replace(/\s+/g, ' '))
 const optionalPhone = phone.nullish().transform((v) => v ?? null)
 const basics = {
   firstName: text('a first name', 60),
   lastName: optionalText(60),
-  admissionNo: text('an admission number', 30),
+  admissionNo: number,
 }
 const Student = z.object({
   ...basics,

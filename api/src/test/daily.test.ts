@@ -15,6 +15,7 @@ before(async () => {
   const { rows } = await w.db.query(`select (now() at time zone 'Asia/Kolkata')::date as d`)
   today = rows[0].d
   await ok(admin('PUT', '/settings/weeklyOff', { value: [] }))
+  await w.db.query(`update settings set effective_from = '2000-01-01' where key = 'weeklyOff'`)
   schoolDay = today
 })
 after(() => w.stop())
@@ -64,14 +65,16 @@ describe('admissions', () => {
     for (const k of ['admissionRequired', 'admissionHidden']) await ok(admin('PUT', `/settings/${k}`, { value: [] }))
     assert.equal((await admin('POST', '/students', student({ details: { apaar: '123' } }))).body.fields.apaar, 'Enter 12 digits.')
   })
-  test('only admins and the parents see caste, religion and government IDs', async () => {
+  test('only admins see caste, religion and government IDs', async () => {
     const c = await classroom(w, w.a, 'Priv', ['Noor'])
     const s = await ok(admin('GET', `/students/${c.ids[0]}`))
     const body = { firstName: 'Noor', phone: c.phone, admissionNo: s.admission_no, joinedOn: s.joined_on }
     await ok(admin('PUT', `/students/${s.id}`, { ...body, details: { caste: 'SECRETCASTE', pen: '12345678901' } }))
     assert.ok(!JSON.stringify(await ok(c.teacher.as('GET', `/students/${s.id}`))).includes('SECRETCASTE'))
     assert.ok(!JSON.stringify((await c.teacher.as('GET', '/students/form')).body).includes('caste'))
-    assert.match(JSON.stringify(await ok(c.parent('GET', `/my/${s.id}/details`))), /SECRETCASTE/)
+    // Office staff can make a new password for the parent, so the parent's page only says that it is saved.
+    const seen = JSON.stringify(await ok(c.parent('GET', `/my/${s.id}/details`)))
+    assert.ok(seen.includes('Saved with the school') && !seen.includes('SECRETCASTE'))
     assert.ok(!JSON.stringify(await ok(admin('GET', '/audit'))).includes('SECRETCASTE'))
     // An accountant allowed to edit cannot see these, and must not wipe them by saving.
     await ok(admin('PUT', '/permissions', { role: 'accountant', area: 'students', access: 'edit' }))

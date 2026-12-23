@@ -35,9 +35,10 @@ export class AttendanceService {
 
   /** Why there is no school on each day of the range: a holiday's reason or 'Weekly off'. School days are left out. */
   async daysOff(q: Tx, days: string[]) {
-    const off = (await this.settings.values(q)).weeklyOff as string[]
+    // Each day follows the rule of that day, so a new weekly day off leaves past weeks as they were.
+    const off = await this.settings.over(q, 'weeklyOff')
     const holidays = await this.repo.holidays(q, days[0]!, days.at(-1)!)
-    const reason = (d: string) => holidays.find((h) => h.from_date <= d && d <= h.to_date)?.reason ?? (off.includes(weekday(d)) ? 'Weekly off' : null)
+    const reason = (d: string) => holidays.find((h) => h.from_date <= d && d <= h.to_date)?.reason ?? ((off(d) as string[]).includes(weekday(d)) ? 'Weekly off' : null)
     return Object.fromEntries(days.map((d) => [d, reason(d)]).filter(([, r]) => r)) as Record<string, string>
   }
 
@@ -47,7 +48,7 @@ export class AttendanceService {
 
   register(ctx: SchoolCtx, batchId: string, month: string) {
     return this.db.tx(ctx, async (q) => {
-      const b = await this.batch(q, ctx, batchId)
+      const b = await this.batch(q, ctx, batchId, true)
       const days = monthDays(month)
       const [from, to] = [days[0]!, days.at(-1)!]
       const s = await this.settings.values(q)
@@ -55,7 +56,7 @@ export class AttendanceService {
       const byStudent = Map.groupBy(marks, (m) => m.student_id)
       return {
         section: b.section, today: await this.repo.today(q), low: s.lowAttendance, sessionsPerDay: s.sessionsPerDay,
-        canTake: await this.canTake(q, ctx, batchId), lateDays: ctx.access.attendance === 'edit' ? null : s.attendanceLateDays,
+        canTake: b.status === 'current' && await this.canTake(q, ctx, batchId), lateDays: ctx.access.attendance === 'edit' ? null : s.attendanceLateDays,
         days, off: await this.daysOff(q, days), yearFrom: b.starts_on, yearTo: b.ends_on,
         sessions: (await this.repo.sessions(q, batchId, from, to)).map((x) => ({ date: x.date, by: x.taken_by ?? 'Former staff', cover: x.is_cover })),
         students: (await this.repo.enrolled(q, batchId, from, to)).map((c) => {
@@ -106,7 +107,9 @@ export class AttendanceService {
   /** Absence alerts, once per day. A correction to present takes the alert back. Parents who sent leave already know. */
   private async tellParents(q: Tx, schoolId: string, date: string, marks: { id: string; present: boolean }[], names: Map<string, string>) {
     const ref = (id: string) => `${id}/${date}`
-    await unnotify(q, 'absence', marks.filter((m) => m.present).map((m) => ref(m.id)))
+    // With several sessions a day, an absence in another one still counts.
+    const absent = new Set(await this.repo.absentOn(q, marks.map((m) => m.id), date))
+    await unnotify(q, 'absence', marks.filter((m) => !absent.has(m.id)).map((m) => ref(m.id)))
     const away = marks.filter((m) => !m.present).map((m) => m.id)
     const known = new Set((await this.repo.leave(q, away, date)).map((l) => l.student_id))
     const parents = await this.students.parentsOf(q, away.filter((id) => !known.has(id)))
@@ -114,8 +117,8 @@ export class AttendanceService {
       await notify(q, schoolId, list.map((p) => p.user_id), 'absence', ref(id), `${names.get(id)} was marked absent on ${nice(date)}.`, `/my/attendance?child=${id}`)
   }
 
-  private async batch(q: Tx, ctx: SchoolCtx, id: string) {
-    const b = (await this.repo.batches(q, this.ownOnly(ctx))).find((x) => x.id === id)
+  private async batch(q: Tx, ctx: SchoolCtx, id: string, passed = false) {
+    const b = (await this.repo.batches(q, this.ownOnly(ctx), passed)).find((x) => x.id === id)
     if (!b) throw notFound('section')
     return b
   }

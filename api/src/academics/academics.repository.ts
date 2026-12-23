@@ -25,6 +25,9 @@ export class AcademicsRepository {
   studyingNow(q: Tx) {
     return q.one(`select 1 from enrolments e join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id where e.to_date is null and y.status = 'current' limit 1`)
   }
+  endYear(q: Tx, id: string, on: string) {
+    return q.rows('update academic_years set ends_on = $2 where id = $1', [id, on])
+  }
   async makeCurrent(q: Tx, id: string) {
     await q.rows(`update academic_years set status = 'passed' where status = 'current'`)
     await q.rows(`update academic_years set status = 'current' where id = $1`, [id])
@@ -93,7 +96,7 @@ export class AcademicsRepository {
     return q.rows(
       `select b.id, b.name, b.standard_id, t.name as standard, t.other_names, c.name as course, ${NAMES('c')} as course_names, b.year_id, y.name as year, y.status, b.class_teacher_id,
               trim(s.first_name || ' ' || s.last_name) as class_teacher,
-              (select count(*)::int from enrolments e where e.batch_id = b.id and (e.to_date is null or e.to_date >= ${TODAY} and exists (select 1 from enrolments n where n.student_id = e.student_id and n.to_date is null))) as students,
+              (select count(distinct e.student_id)::int from enrolments e where e.batch_id = b.id and (e.to_date is null or e.to_date >= ${TODAY} and exists (select 1 from enrolments n where n.student_id = e.student_id and n.to_date is null))) as students,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id) as subjects,
               (select count(*)::int from batch_subjects x where x.batch_id = b.id and x.teacher_id is null) as without_teacher
        from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id

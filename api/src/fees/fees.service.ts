@@ -215,6 +215,8 @@ export class FeesService {
     })
   }
   private async tell(q: Tx, ctx: SchoolCtx, studentId: string, type: string, ref: string, body: string) {
+    // The family of someone who left cannot open the page the alert leads to.
+    if ((await this.find(q, studentId)).exited_on) return
     await notify(q, ctx.schoolId, (await this.students.parentsOf(q, [studentId])).map((p) => p.user_id), type, ref, body, `/my/fees?child=${studentId}`)
   }
   receipt(ctx: SchoolCtx, id: string) {

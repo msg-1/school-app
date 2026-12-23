@@ -37,7 +37,7 @@ export class TestsRepository {
       `select s.id, s.title, s.last_date, s.batch_id, s.subject_id, j.name as subject, t.name || ' ' || b.name as section, y.status, s.last_date < ${TODAY} as is_over,
          (select count(*)::int from test_questions n where n.test_id = s.id) as questions, (select coalesce(sum(n.marks), 0)::int from test_questions n where n.test_id = s.id) as marks,
          (select count(*)::int from submissions u where u.test_id = s.id) as submitted,
-         (select count(*)::int from enrolments e where e.batch_id = b.id and ${HERE} and ${TAKES}) as students
+         (select count(*)::int from (select e.student_id from enrolments e where e.batch_id = b.id and ${HERE} and ${TAKES} union select u.student_id from submissions u where u.test_id = s.id) x) as students
        from tests s join subjects j on j.id = s.subject_id join batches b on b.id = s.batch_id join standards t on t.id = b.standard_id join academic_years y on y.id = b.year_id
        where ($1::uuid is null or exists (select 1 from batch_subjects x where x.batch_id = s.batch_id and x.subject_id = s.subject_id and x.teacher_id = $1)) and ($2::uuid is null or s.id = $2)
        order by s.last_date desc, s.created_at desc limit 300`,
@@ -82,14 +82,14 @@ export class TestsRepository {
   }
 
   /** Tests of the child's section now, and every test the child handed in. */
-  forStudent(q: Tx, studentId: string) {
+  forStudent(q: Tx, studentId: string, testId: string | null = null) {
     return q.rows(
       `select s.id, s.title, s.last_date, j.name as subject, s.last_date < ${TODAY} as is_over, u.answers, u.submitted_at,
          (select count(*)::int from test_questions n where n.test_id = s.id) as questions, (select coalesce(sum(n.marks), 0)::int from test_questions n where n.test_id = s.id) as marks
        from tests s join subjects j on j.id = s.subject_id left join submissions u on u.test_id = s.id and u.student_id = $1
-       where u.student_id is not null or exists (select 1 from enrolments e where e.student_id = $1 and e.batch_id = s.batch_id and ${HERE} and ${TAKES})
+       where ($2::uuid is null or s.id = $2) and (u.student_id is not null or exists (select 1 from enrolments e where e.student_id = $1 and e.batch_id = s.batch_id and ${HERE} and ${TAKES}))
        order by s.last_date desc, s.created_at desc limit 200`,
-      [studentId],
+      [studentId, testId],
     )
   }
   /** True when saved. The key on test and student means a second try, even at the same moment, changes nothing. */
@@ -136,12 +136,17 @@ export class TestsService {
         const testId = await this.repo.add(q, ctx, { batchId: t.batch_id, subjectId: b.subjectId, title: b.title, lastDate: b.lastDate }, questions)
         ids.push(testId)
         await audit(q, ctx, 'gave', 'test', testId, null, { title: b.title, section: t.section, subject: t.subject, questions: questions.length, lastDate: b.lastDate })
-        const students = await this.repo.students(q, testId)
-        for (const [studentId, parents] of Map.groupBy(await this.students.familyOf(q, students.map((s) => s.id)), (p) => p.student_id))
-          await notify(q, ctx.schoolId, parents.map((p) => p.user_id), 'test', `${testId}/${studentId}`, `New ${t.subject} test for ${students.find((s) => s.id === studentId)!.name}: ${b.title}. Last day ${nice(b.lastDate)}.`, `/my/tests?child=${studentId}`)
+        await this.tell(q, ctx, testId, t.subject, b)
       }
       return { ids }
     })
+  }
+  /** Everyone who still has to take it. After a change, the new words take the place of the old ones. */
+  private async tell(q: Tx, ctx: SchoolCtx, testId: string, subject: string, b: { title: string; lastDate: string }) {
+    const students = (await this.repo.students(q, testId)).filter((s) => !s.answers)
+    await unnotify(q, 'test', students.map((s) => `${testId}/${s.id}`))
+    for (const [studentId, parents] of Map.groupBy(await this.students.familyOf(q, students.map((s) => s.id)), (p) => p.student_id))
+      await notify(q, ctx.schoolId, parents.map((p) => p.user_id), 'test', `${testId}/${studentId}`, `New ${subject} test for ${students.find((s) => s.id === studentId)!.name}: ${b.title}. Last day ${nice(b.lastDate)}.`, `/my/tests?child=${studentId}`)
   }
   update(ctx: SchoolCtx, id: string, b: z.infer<typeof Change>) {
     return this.db.tx(ctx, async (q) => {
@@ -152,6 +157,7 @@ export class TestsService {
         if (t.is_over) throw new AppError(409, 'TEST_OVER', 'This test is over and its answers are shown, so it cannot be opened again. Give a new one.')
       }
       await this.repo.update(q, id, b.title, b.lastDate)
+      if (!t.is_over && (b.lastDate !== t.last_date || b.title !== t.title)) await this.tell(q, ctx, id, t.subject, b)
       await audit(q, ctx, 'changed', 'test', id, { title: t.title, lastDate: t.last_date }, b)
     })
   }
@@ -186,7 +192,7 @@ export class TestsService {
     return Promise.all(list.map(async ({ answers, ...t }) => ({ ...t, score: answers && scoreOf(await this.repo.questions(q, t.id), answers) })))
   }
   async childTest(q: Tx, studentId: string, testId: string): Promise<Row> {
-    const t = (await this.repo.forStudent(q, studentId)).find((x) => x.id === testId)
+    const t = (await this.repo.forStudent(q, studentId, testId))[0]
     if (!t) throw notFound('test')
     const questions = await this.repo.questions(q, testId)
     return { ...t, score: t.answers && scoreOf(questions, t.answers), questions: questions.map(({ answer, ...x }) => (t.is_over ? { ...x, answer } : x)) }

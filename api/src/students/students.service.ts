@@ -12,6 +12,7 @@ import { PasswordRequests } from '../platform/requests.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { StaffRepository } from '../staff/staff.repository.js'
 import { StaffService } from '../staff/staff.service.js'
+import { nice } from '../attendance/attendance.service.js'
 import { FIELDS, type FormField, formFields, readDetails } from './fields.js'
 import { email } from '../common/validate.js'
 import { type Search, StudentsRepository } from './students.repository.js'
@@ -177,13 +178,25 @@ export class StudentsService {
         if (u?.isNew) made = { name: old.name, phone: b.phone!, password }
       }
       // Fees for new students depend on the joining date.
-      if (b.joinedOn !== old.joined_on && !old.exited_on) await this.charge(q, [id])
+      if (b.joinedOn !== old.joined_on && !old.exited_on) {
+        await this.moveJoining(q, id, old.joined_on, b.joinedOn)
+        await this.charge(q, [id])
+      }
       const secret = privateChanged(old.details, details)
       await audit(q, ctx, 'changed', 'student', id, forLog(old), { ...forLog({ ...b, details }), ...(secret.length && { privateFieldsChanged: secret }) })
       return { password: made }
     })
   }
 
+  /** The first section begins on the joining date, so it moves when that date is corrected. */
+  private async moveJoining(q: Tx, id: string, was: string, now: string) {
+    const first = await this.repo.firstPlace(q, id)
+    const day = (d: string) => (d < first!.starts_on ? first!.starts_on : d)
+    if (!first || first.from_date !== day(was) || day(now) === first.from_date) return
+    if (day(now) > first.ends_on || (first.to_date && day(now) > first.to_date) || (await this.repo.markedBefore(q, id, day(now))))
+      throw new AppError(409, 'ALREADY_MARKED', 'They were already in a section before this day, with attendance. Choose an earlier day.', { joinedOn: 'They have attendance from before this day.' })
+    await this.repo.startPlace(q, first.id, day(now))
+  }
   changeSection(ctx: SchoolCtx, id: string, batchId: string, from: string) {
     return this.db.tx(ctx, async (q) => {
       await this.fees.turn(q)
@@ -199,15 +212,25 @@ export class StudentsService {
         at = await this.repo.place(q, id)
       }
       const start = this.firstDay(batch, from)
-      if (at?.batch_id !== batchId && (await this.repo.markedOnOrAfter(q, id, start))) throw new AppError(409, 'ALREADY_MARKED', 'Attendance is already saved for that day. Choose a later day.')
-      if (at?.batch_id === batchId) { /* back where they were */ }
-      else if (at && start <= at.from_date) await this.repo.moveEnrolment(q, at.id, batchId)
-      else {
-        if (at) await this.repo.closeEnrolment(q, id, dayBefore(start))
-        await this.repo.enrol(q, ctx.schoolId, id, batchId, start)
+      if (at?.batch_id !== batchId) {
+        if (await this.repo.markedOnOrAfter(q, id, start)) throw new AppError(409, 'ALREADY_MARKED', 'Attendance is already saved for that day. Choose a later day.')
+        const before = at && start <= at.from_date ? await this.repo.placeBefore(q, id) : null
+        const follows = before && before.to_date === dayBefore(at!.from_date)
+        // A move taken back: the place before it opens again as it was.
+        if (follows && before.batch_id === batchId) await this.repo.undoMoveUp(q, at!.id)
+        else if (at && start <= at.from_date) {
+          // Another plan in place of the one that has not begun, or from the same day.
+          if (follows && start <= before.from_date) throw new AppError(409, 'TOO_EARLY', `They have been in their section since ${nice(before.from_date)}. Choose a later day.`)
+          if (follows) await this.repo.endPlace(q, before.id, dayBefore(start))
+          await this.repo.moveEnrolment(q, at.id, batchId, follows ? start : at.from_date)
+        } else {
+          if (at) await this.repo.closeEnrolment(q, id, dayBefore(start))
+          await this.repo.enrol(q, ctx.schoolId, id, batchId, start)
+        }
+        await this.repo.keepElectives(q, id)
       }
       await this.charge(q, [id])
-      await audit(q, ctx, 'changed', 'student section', id, { name: s.name, section: s.next?.section ?? s.section }, { section: batch.section, from: start })
+      await audit(q, ctx, 'changed', 'student section', id, { name: s.name, section: s.next?.section ?? s.section }, { section: batch.section, from: (await this.repo.place(q, id))!.from_date })
     })
   }
 
@@ -389,7 +412,12 @@ export class StudentsService {
     if (!mail.success) errors.email = mail.error.issues[0]!.message
     if (Object.keys(errors).length) throw new AppError(400, 'INVALID_INPUT', 'Check the marked fields.', errors)
     const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v))
-    if (!Object.keys(filled).length) throw new AppError(400, 'INVALID_INPUT', 'Fill in at least one field.')
+    const empty = userId ? Object.keys(values).filter((k) => !values[k] && k in input) : []
+    if (empty.length) await this.repo.takeBack(q, s.id, empty)
+    if (!Object.keys(filled).length) {
+      if (empty.length) return
+      throw new AppError(400, 'INVALID_INPUT', 'Fill in at least one field.')
+    }
     await this.repo.submit(q, s.school_id, s.id, filled, userId)
   }
 

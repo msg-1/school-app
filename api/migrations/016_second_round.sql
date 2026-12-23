@@ -67,3 +67,7 @@ begin
   delete from password_requests r where r.school_id = current_school() and r.user_id = person and not exists (select 1 from member_schools(person) m where m.id = r.school_id);
   perform forget_logins(array[person]);
 end $$;
+
+-- A remark that was typed and never published goes with its exam.
+grant delete on report_cards to school_app;
+create policy only_drafts on report_cards as restrictive for delete using (published_at is null and data is null);

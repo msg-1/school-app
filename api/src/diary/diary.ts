@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Injectable, Post, Query } from '@nestjs/common'
 import { z } from 'zod'
 import { type SchoolCtx, Who } from '../common/context.js'
-import { Db, type Tx } from '../common/db.js'
+import { Db, TODAY, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { Needs } from '../common/guard.js'
 import { type Access, accessFor, type Area, type Override, type Role } from '../common/permissions.js'
@@ -64,7 +64,7 @@ export class DiaryRepository {
   families(q: Tx, batchId: string | null) {
     return q.rows<Reader>(
       `select distinct on (f.user_id) f.user_id, c.id as student_id from ${FAMILY} f join students c on c.id = f.student_id and c.exited_on is null
-       ${SITS} where $1::uuid is null or e.batch_id = $1`,
+       ${SITS} where $1::uuid is null or (e.batch_id = $1 and e.from_date <= ${TODAY})`,
       [batchId],
     )
   }

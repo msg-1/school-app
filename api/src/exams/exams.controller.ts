@@ -19,7 +19,7 @@ const Marks = z.object({ clear: z.array(id).max(500).default([]), marks: z.array
 const Which = z.object({ batch: id, exam: id.optional() })
 const Report = z.object({ batchId: id, examId: id.nullish().transform((v) => v ?? null) })
 const Remark = Report.extend({ studentId: id, remark: optionalText(300) })
-const Withdraw = Report.extend({ reason: text('a reason', 200) })
+const Withdraw = Report.extend({ reason: text('a reason', 200), /** One student's card only. */ studentId: id.nullish().transform((v) => v ?? null) })
 
 @Controller('exams')
 export class ExamsController {
@@ -88,6 +88,6 @@ export class ReportsController {
   }
   @Post('withdraw') @HttpCode(204) @Needs('exams', 'edit')
   async withdraw(@Who() ctx: SchoolCtx, @Body(new Valid(Withdraw)) b: z.infer<typeof Withdraw>) {
-    await this.service.withdraw(ctx, b.batchId, b.examId, b.reason)
+    await this.service.withdraw(ctx, b.batchId, b.examId, b.reason, b.studentId)
   }
 }

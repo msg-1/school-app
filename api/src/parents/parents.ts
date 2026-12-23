@@ -73,7 +73,7 @@ export class ParentsService {
       if (Date.parse(l.to) - Date.parse(l.from) > 60 * 86_400_000) throw new AppError(400, 'INVALID_INPUT', 'For more than 60 days, speak to the school.', { to: 'This is more than 60 days.' })
       const row = await this.attendance.addLeave(q, ctx.schoolId, id, l, ctx.userId)
       const when = l.from === l.to ? nice(l.from) : `${nice(l.from)} to ${nice(l.to)}`
-      await notify(q, ctx.schoolId, await this.diary.officeFor(q, id, 'attendance'), 'leave', row!.id, `${child.name} is on leave: ${when}. ${l.reason}`, '/attendance')
+      await notify(q, ctx.schoolId, await this.diary.officeFor(q, id, 'attendance'), 'leave', row!.id, `${child.name} is on leave: ${when}. ${l.reason}`, child.batch_id ? `/attendance?batch=${child.batch_id}` : '/attendance')
       return row
     })
   }
@@ -118,7 +118,7 @@ export class ParentsService {
       const pending = await this.students.pending(q, id)
       return {
         name: child.name, section: child.section, admissionNo: child.admission_no, joinedOn: child.joined_on, phone: child.phone, email: child.email, address: child.address,
-        known: form.filter((f) => child.details[f.key]).map((f) => ({ key: f.key, label: f.label, group: f.group, value: child.details[f.key] })),
+        known: form.filter((f) => child.details[f.key]).map((f) => ({ key: f.key, label: f.label, group: f.group, value: f.private ? 'Saved with the school' : child.details[f.key] })),
         missing: await this.studentsService.missing(q, child), pending: pending?.changes ?? null,
       }
     })

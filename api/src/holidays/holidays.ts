@@ -29,6 +29,10 @@ export class HolidaysRepository {
   update(q: Tx, id: string, h: HolidayInput) {
     return q.rows('update holidays set from_date = $2, to_date = $3, reason = $4 where id = $1', [id, h.from, h.to, h.reason])
   }
+  /** Nobody was absent on a holiday. */
+  dropAbsences(q: Tx, h: HolidayInput) {
+    return q.rows(`delete from notifications where school_id = current_school() and type = 'absence' and split_part(ref, '/', 2) between $1 and $2`, [h.from, h.to])
+  }
   remove(q: Tx, id: string) {
     return q.rows('delete from holidays where id = $1', [id])
   }
@@ -43,6 +47,7 @@ export class HolidaysService {
   add(ctx: SchoolCtx, h: HolidayInput) {
     return this.db.tx(ctx, async (q) => {
       const id = await this.repo.add(q, ctx, h)
+      await this.repo.dropAbsences(q, h)
       await audit(q, ctx, 'added', 'holiday', id, null, h)
       return { id }
     })
@@ -52,6 +57,7 @@ export class HolidaysService {
       const old = await this.repo.find(q, id)
       if (!old) throw notFound('holiday')
       await this.repo.update(q, id, h)
+      await this.repo.dropAbsences(q, h)
       await audit(q, ctx, 'changed', 'holiday', id, { from: old.from_date, to: old.to_date, reason: old.reason }, h)
     })
   }

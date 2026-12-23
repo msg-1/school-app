@@ -3,6 +3,8 @@ import { type Row, TODAY, type Tx } from '../common/db.js'
 
 /** A day that became a holiday after attendance was taken no longer counts. The marks stay, and count again when the holiday is removed. `s` is the session. */
 export const COUNTS = `not exists (select 1 from holidays h where s.date between h.from_date and h.to_date)`
+/** Marks from after someone's last day, when an exit is recorded late, do not count. */
+const WAS_HERE = `exists (select 1 from enrolments e where e.batch_id = s.batch_id and e.student_id = m.student_id and s.date between e.from_date and coalesce(e.to_date, 'infinity'))`
 
 export type StaffMark = { staffId: string; status: string; remarks: string }
 
@@ -11,13 +13,14 @@ export class AttendanceRepository {
   async today(q: Tx) {
     return (await q.one<{ today: string }>(`select ${TODAY} as today`))!.today
   }
-  batches(q: Tx, staffId: string | null) {
+  /** With `passed`, also those of finished years, for reading. */
+  batches(q: Tx, staffId: string | null, passed = false) {
     return q.rows(
       `select b.id, t.name || ' ' || b.name as section, b.class_teacher_id, y.starts_on, y.ends_on, y.status
        from batches b join standards t on t.id = b.standard_id join courses c on c.id = t.course_id join academic_years y on y.id = b.year_id
-       where y.status = 'current' and ($1::uuid is null or b.class_teacher_id = $1 or exists (select 1 from batch_subjects x where x.batch_id = b.id and x.teacher_id = $1))
+       where (y.status = 'current' or $2) and ($1::uuid is null or b.class_teacher_id = $1 or exists (select 1 from batch_subjects x where x.batch_id = b.id and x.teacher_id = $1))
        order by c.position, t.position, b.name`,
-      [staffId],
+      [staffId, passed],
     )
   }
   /** Holidays touching the range. */
@@ -45,7 +48,7 @@ export class AttendanceRepository {
   marks(q: Tx, batchId: string, from: string, to: string) {
     return q.rows<{ student_id: string; date: string; present: number; held: number }>(
       `select m.student_id, s.date, count(*) filter (where m.is_present)::int as present, count(*)::int as held
-       from attendance_marks m join attendance_sessions s on s.id = m.session_id where s.batch_id = $1 and s.date between $2 and $3 and ${COUNTS} group by 1, 2`,
+       from attendance_marks m join attendance_sessions s on s.id = m.session_id where s.batch_id = $1 and s.date between $2 and $3 and ${COUNTS} and ${WAS_HERE} group by 1, 2`,
       [batchId, from, to],
     )
   }
@@ -58,6 +61,10 @@ export class AttendanceRepository {
   }
   sessionMarks(q: Tx, sessionId: string) {
     return q.rows<{ student_id: string; is_present: boolean }>('select student_id, is_present from attendance_marks where session_id = $1', [sessionId])
+  }
+  /** Who of these is marked absent in any session of the day. */
+  async absentOn(q: Tx, studentIds: string[], date: string) {
+    return (await q.rows<{ id: string }>('select distinct m.student_id as id from attendance_marks m join attendance_sessions s on s.id = m.session_id where m.student_id = any($1) and s.date = $2 and not m.is_present', [studentIds, date])).map((r) => r.id)
   }
   leave(q: Tx, studentIds: string[], date: string) {
     return q.rows<{ student_id: string; reason: string }>(
@@ -79,7 +86,7 @@ export class AttendanceRepository {
     return q.rows(
       `with day as (
          select s.batch_id, m.student_id, bool_or(m.is_present) as came from attendance_sessions s join attendance_marks m on m.session_id = s.id where s.date = $1
-           and exists (select 1 from enrolments e where e.batch_id = s.batch_id and e.student_id = m.student_id and $1 between e.from_date and coalesce(e.to_date, 'infinity')) group by 1, 2)
+           and ${COUNTS} and ${WAS_HERE} group by 1, 2)
        select b.id, t.name || ' ' || b.name as section,
          (select count(distinct e.student_id)::int from enrolments e where e.batch_id = b.id and e.from_date <= $1 and (e.to_date is null or e.to_date >= $1)) as students,
          (select count(*)::int from attendance_sessions s where s.batch_id = b.id and s.date = $1) as taken,

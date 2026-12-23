@@ -127,9 +127,32 @@ export class StudentsRepository {
     const [e] = await q.rows('delete from enrolments where id = $1 returning student_id', [enrolmentId])
     await q.rows('update enrolments set to_date = null where id = (select id from enrolments where student_id = $1 order by from_date desc limit 1)', [e!.student_id])
   }
-  async moveEnrolment(q: Tx, enrolmentId: string, batchId: string) {
+  async moveEnrolment(q: Tx, enrolmentId: string, batchId: string, from: string) {
     await q.rows('delete from student_electives where enrolment_id = $1', [enrolmentId])
-    await q.rows('update enrolments set batch_id = $2 where id = $1', [enrolmentId, batchId])
+    await q.rows('update enrolments set batch_id = $2, from_date = $3 where id = $1', [enrolmentId, batchId, from])
+  }
+  firstPlace(q: Tx, studentId: string) {
+    return q.one(`select e.id, e.from_date, e.to_date, y.starts_on, y.ends_on from enrolments e join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id where e.student_id = $1 order by e.from_date, e.to_date limit 1`, [studentId])
+  }
+  markedBefore(q: Tx, studentId: string, date: string) {
+    return q.one('select 1 from attendance_marks m join attendance_sessions s on s.id = m.session_id where m.student_id = $1 and s.date < $2 limit 1', [studentId, date])
+  }
+  /** The place before the open one. */
+  placeBefore(q: Tx, studentId: string) {
+    return q.one<{ id: string; batch_id: string; from_date: string; to_date: string }>('select id, batch_id, from_date, to_date from enrolments where student_id = $1 and to_date is not null order by from_date desc limit 1', [studentId])
+  }
+  endPlace(q: Tx, id: string, on: string) {
+    return q.rows('update enrolments set to_date = $2 where id = $1', [id, on])
+  }
+  startPlace(q: Tx, id: string, on: string) {
+    return q.rows('update enrolments set from_date = $2 where id = $1', [id, on])
+  }
+  /** Someone who comes back to a section takes the electives they had there. */
+  keepElectives(q: Tx, studentId: string) {
+    return q.rows(
+      `insert into student_electives select v.school_id, n.id, v.subject_id from enrolments n join student_electives v on v.enrolment_id = (
+         select o.id from enrolments o where o.student_id = n.student_id and o.batch_id = n.batch_id and o.id <> n.id order by o.from_date desc limit 1)
+       where n.student_id = $1 and n.to_date is null on conflict do nothing`, [studentId])
   }
   markedOnOrAfter(q: Tx, studentId: string, date: string) {
     return q.one('select 1 from attendance_marks m join attendance_sessions s on s.id = m.session_id where m.student_id = $1 and s.date >= $2 limit 1', [studentId, date])
@@ -144,7 +167,7 @@ export class StudentsRepository {
   }
   guardian(q: Tx, studentId: string) {
     return q.one<{ user_id: string; phone: string; must_change_password: boolean; is_staff: boolean }>(
-      `select u.id as user_id, u.phone, u.must_change_password, exists (select 1 from staff s where s.user_id = u.id) as is_staff
+      `select u.id as user_id, u.phone, u.must_change_password, exists (select 1 from staff s where s.user_id = u.id and s.is_active) as is_staff
        from guardian_students l join guardians g on g.id = l.guardian_id join users u on u.id = g.user_id where l.student_id = $1`,
       [studentId],
     )
@@ -165,7 +188,7 @@ export class StudentsRepository {
   withoutLogin(q: Tx, batchId: string) {
     return q.rows<{ id: string; name: string; user_id: string | null }>(
       `select c.id, ${NAME} as name, c.user_id from students c where not c.login_on and c.exited_on is null
-         and exists (select 1 from enrolments e where e.student_id = c.id and e.batch_id = $1 and e.to_date is null) order by ${BY_NAME} for update of c`,
+         and c.id in (select k.id from students k ${SITS.replaceAll('c.id', 'k.id')} where e.batch_id = $1) order by ${BY_NAME} for update of c`,
       [batchId],
     )
   }
@@ -207,6 +230,11 @@ export class StudentsRepository {
        on conflict (student_id) where status = 'pending' do update set changes = profile_updates.changes || excluded.changes, submitted_by = excluded.submitted_by, submitted_at = now()`,
       [schoolId, studentId, JSON.stringify(changes), userId],
     )
+  }
+  /** A parent may empty what they sent, until the school has looked at it. */
+  async takeBack(q: Tx, studentId: string, keys: string[]) {
+    await q.rows(`update profile_updates set changes = changes - $2::text[] where student_id = $1 and status = 'pending'`, [studentId, keys])
+    return (await q.rows(`update profile_updates set status = 'rejected', reviewed_by = submitted_by where student_id = $1 and status = 'pending' and changes = '{}' returning id`, [studentId])).length > 0
   }
   review(q: Tx, id: string, status: 'accepted' | 'rejected', userId: string) {
     return q.rows('update profile_updates set status = $2, reviewed_by = $3 where id = $1', [id, status, userId])

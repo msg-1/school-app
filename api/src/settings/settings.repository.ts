@@ -27,13 +27,20 @@ export class SettingsRepository {
       [key],
     )
   }
+  /** Every change, the one that applies latest first. */
+  over(q: Tx, key: string) {
+    return q.rows<SettingRow>('select id, key, value, effective_from from settings where key = $1 order by effective_from desc, id desc', [key])
+  }
+  /** The newest change when it is still planned, else the one that applies now. */
   latest(q: Tx, key: string) {
-    return q.one<SettingRow>('select id, key, value, effective_from from settings where key = $1 order by id desc limit 1', [key])
+    return q.one<SettingRow>(
+      `select id, key, value, effective_from from settings s where key = $1 and (effective_from <= ${TODAY} or id = (select max(id) from settings where key = $1))
+       order by effective_from > ${TODAY} desc, effective_from desc, id desc limit 1`, [key])
   }
   /** What applied on that date before the given change was made. */
   before(q: Tx, key: string, id: string, on: string) {
     return q.one<SettingRow>(
-      `select id, key, value, effective_from from settings where key = $1 and id < $2 and effective_from <= $3
+      `select id, key, value, effective_from from settings where key = $1 and (effective_from, id) < ($3::date, $2::bigint)
        order by effective_from desc, id desc limit 1`,
       [key, id, on],
     )

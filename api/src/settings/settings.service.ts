@@ -22,6 +22,12 @@ export class SettingsService {
     return Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, saved[k] ?? d.start])) as Record<SettingKey, any>
   }
 
+  /** A setting on any day: what applied then, not what applies today. */
+  async over(q: Tx, key: SettingKey) {
+    const list = await this.repo.over(q, key)
+    return (day: string) => list.find((r) => r.effective_from <= day)?.value ?? SETTINGS[key].start
+  }
+
   async look(q: Tx) {
     const v = await this.values(q)
     return { colour: v.colour as string, icons: v.icons as string, menu: v.menu as string, font: v.font as string, textSize: v.textSize as string, modules: v.modules as string[], studentsWrite: v.studentsWrite === 'yes' }

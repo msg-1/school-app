@@ -70,6 +70,10 @@ export class ExamsRepository {
   updatePaper(q: Tx, id: string, theoryMax: number, internalMax: number) {
     return q.rows('update exam_papers set theory_max = $2, internal_max = $3 where id = $1', [id, theoryMax, internalMax])
   }
+  /** Remarks that were typed and emptied again. */
+  removeDrafts(q: Tx, examId: string) {
+    return q.rows(`delete from report_cards where exam_id = $1 and published_at is null and data is null and remark = ''`, [examId])
+  }
   removePaper(q: Tx, id: string) {
     return q.rows('delete from exam_papers where id = $1', [id])
   }
@@ -157,9 +161,9 @@ export class ExamsRepository {
       [schoolId, r.studentId, r.yearId, r.examId, r.batchId, JSON.stringify(r.data)],
     ))!.id
   }
-  /** Only of those still in the section. Someone who moved or left keeps their card, because publishing again would not make them a new one. */
-  withdraw(q: Tx, students: string[], yearId: string, examId: string | null) {
-    return q.rows<{ id: string }>('update report_cards set data = null, published_at = null where student_id = any($1) and year_id = $2 and exam_id is not distinct from $3 and published_at is not null returning id', [students, yearId, examId])
+  /** Only the cards this section made. Someone who moved here keeps the card of their old section, and it can be taken back alone. */
+  withdraw(q: Tx, students: string[], yearId: string, examId: string | null, batchId: string) {
+    return q.rows<{ id: string }>('update report_cards set data = null, published_at = null where student_id = any($1) and year_id = $2 and exam_id is not distinct from $3 and batch_id = $4 and published_at is not null returning id', [students, yearId, examId, batchId])
   }
   published(q: Tx, studentId: string) {
     return q.rows(`select r.id, r.batch_id, r.published_at, r.data from report_cards r join academic_years y on y.id = r.year_id where r.student_id = $1 and r.published_at is not null order by y.starts_on desc, r.published_at desc`, [studentId])

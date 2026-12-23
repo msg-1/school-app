@@ -77,6 +77,7 @@ export class ExamsService {
     return this.db.tx(ctx, async (q) => {
       const x = await this.find(q, id)
       try {
+        await this.repo.removeDrafts(q, id)
         await this.repo.remove(q, id)
       } catch (e) {
         if ((e as { code?: string }).code !== '23503') throw e
@@ -131,7 +132,9 @@ export class ExamsService {
   marks(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
       const p = await this.paper(q, ctx, id)
-      return { ...p, can_enter: this.canEnter(ctx, p), list: await this.repo.marks(q, id) }
+      const list = await this.repo.marks(q, id)
+      // Someone who joined after the cards were published can still get marks.
+      return { ...p, can_enter: this.canEnter(ctx, { ...p, is_published: p.is_published && list.every((s) => s.locked) }), list }
     })
   }
   saveMarks(ctx: SchoolCtx, id: string, list: MarkInput[], clear: string[]) {
@@ -139,9 +142,10 @@ export class ExamsService {
       await this.repo.lockPaper(q, id)
       const p = await this.paper(q, ctx, id)
       if (ctx.access.exams !== 'edit' && !(ctx.owns.includes('exams') && p.teacher_id === ctx.staffId)) throw new AppError(403, 'NOT_ALLOWED', 'Only the teacher of this subject can enter its marks.')
-      this.checkOpen(p)
       const old = await this.repo.marks(q, id)
-      const names = new Map(old.map((s) => [s.id as string, s.name as string]))
+      this.checkOpen({ ...p, is_published: p.is_published && old.every((s) => s.locked) })
+      // Two students can have the same name, and the audit log must tell them apart.
+      const names = new Map(old.map((s) => [s.id as string, (old.some((o) => o.id !== s.id && o.name === s.name) ? `${s.name} (${s.admission_no})` : s.name) as string]))
       const touched = [...list.map((m) => m.studentId), ...clear]
       if (touched.some((s) => !names.has(s)) || new Set(touched).size < touched.length) throw new AppError(409, 'LIST_CHANGED', 'The student list has changed. Refresh the page.')
       const locked = old.find((s) => s.locked && touched.includes(s.id))
@@ -258,7 +262,7 @@ export class ExamsService {
       // Marks cannot change while the cards are made from them.
       for (const p of await this.repo.batchPapers(q, batchId, examId)) await this.repo.lockPaper(q, p.id)
       const w = await this.work(q, b, examId)
-      if (w.published) throw new AppError(409, 'PUBLISHED', 'These report cards are already published.')
+      if (w.published && w.rows.every((r) => r.publishedAt)) throw new AppError(409, 'PUBLISHED', 'These report cards are already published.')
       if (!w.rows.length) throw new AppError(409, 'NO_STUDENTS', 'Nobody is in this section.')
       const due = w.rows.filter((r) => !r.publishedAt)
       const gaps = due.filter((r) => r.missing.length)
@@ -273,10 +277,10 @@ export class ExamsService {
     })
   }
   /** Takes back published cards so marks can be corrected. Parents stop seeing them until they are published again. */
-  withdraw(ctx: SchoolCtx, batchId: string, examId: string | null, reason: string) {
+  withdraw(ctx: SchoolCtx, batchId: string, examId: string | null, reason: string, studentId: string | null = null) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.section(q, ctx, batchId)
-      const ids = (await this.repo.withdraw(q, (await this.repo.members(q, batchId)).map((m) => m.id), b.year_id, examId)).map((r) => r.id)
+      const ids = (await this.repo.withdraw(q, studentId ? [studentId] : (await this.repo.members(q, batchId)).map((m) => m.id), b.year_id, examId, batchId)).map((r) => r.id)
       if (!ids.length) throw new AppError(409, 'NOT_PUBLISHED', 'These report cards are not published.')
       await unnotify(q, 'report', ids)
       await audit(q, ctx, 'took back', 'report cards', batchId, { section: b.section, students: ids.length }, { reason })

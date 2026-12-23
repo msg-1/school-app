@@ -16,7 +16,7 @@ The design is in `docs/spec.md`. Read the section for the module you are changin
 - **Access for one person** (`staff_access`) adds `admin` to `ctx.roles` for a time and sets `ctx.standsIn`. Anything that gives access or changes the head must refuse `standsIn`; `@AdminOnly` already does.
 - **`"own"` access must be filtered** by `ctx.staffId` in the service.
 - **Family routes (`/my/...`) check the child** through `forChild` in `parents/parents.ts`. A student sees only themselves, and never fees, leave, admission details or notes meant for the parent alone (`for_student` in the diary).
-- **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins (with whoever has the head's access for a time), the platform owner who opened the school, and the student's own parents.
+- **Private student fields** (`private` in `students/fields.ts`: caste, religion, government IDs) go only to admins (with whoever has the head's access for a time) and the platform owner who opened the school. Parents can fill them in, and then see only that they are saved, because office staff can reset a parent's password.
 - **All queries go through `db.tx(ctx, ...)`**, which limits them to one school. Never open another connection.
 - **The platform owner opens one school at a time** (`session_context`), with the head's access. Never let them read several schools in one query, and keep their name in the audit log.
 - **Deleting people, diary messages or a school** is for the platform owner alone, through the functions in migration 012. A new table with a `student_id` or `school_id` is cleared by them without more work. One that points to `staff` needs a line in `delete_staff`.

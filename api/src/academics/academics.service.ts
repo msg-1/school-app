@@ -4,6 +4,7 @@ import type { SchoolCtx } from '../common/context.js'
 import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { SettingsService } from '../settings/settings.service.js'
+import { nice } from '../attendance/attendance.service.js'
 import { AcademicsRepository } from './academics.repository.js'
 import { BOARDS, OTHER_NAMES, TEMPLATES } from './templates.js'
 
@@ -45,6 +46,13 @@ export class AcademicsService {
       const y = yearDates(startYear, s.yearStart, s.yearEnd)
       const current = (await this.repo.years(q)).find((x) => x.status === 'current')
       if (current && y.from <= current.starts_on) throw new AppError(409, 'YEAR_ORDER', `Add a year after ${current.name}.`)
+      if (Date.parse(y.to) - Date.parse(y.from) < 180 * 86_400_000) throw new AppError(409, 'YEAR_SHORT', `This year would run only from ${nice(y.from)} to ${nice(y.to)}. Check the first and last month of the year in School settings.`)
+      // After a change of months the new year may begin before this one ends. Nobody can sit in two sections on one day.
+      if (current && y.from <= current.ends_on) {
+        const end = new Date(Date.parse(y.from) - 86_400_000).toISOString().slice(0, 10)
+        await this.repo.endYear(q, current.id, end)
+        await audit(q, ctx, 'changed', 'academic year', current.id, { name: current.name, lastDay: current.ends_on }, { lastDay: end })
+      }
       const id = await this.repo.addYear(q, ctx.schoolId, y.name, y.from, y.to, current ? 'future' : 'current')
       await audit(q, ctx, 'added', 'academic year', id, null, y)
       return { id }
