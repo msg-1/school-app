@@ -5,6 +5,7 @@ import { Db, type Row, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { SettingsService } from '../settings/settings.service.js'
 import { nice } from '../attendance/attendance.service.js'
+import { StudentsService } from '../students/students.service.js'
 import { AcademicsRepository } from './academics.repository.js'
 import { BOARDS, OTHER_NAMES, TEMPLATES } from './templates.js'
 
@@ -24,7 +25,7 @@ export function yearDates(startYear: number, first: number, last: number) {
 
 @Injectable()
 export class AcademicsService {
-  constructor(private db: Db, private repo: AcademicsRepository, private settings: SettingsService) {}
+  constructor(private db: Db, private repo: AcademicsRepository, private settings: SettingsService, private students: StudentsService) {}
 
   school(ctx: SchoolCtx) {
     return this.db.tx(ctx, (q) => this.repo.school(q))
@@ -41,22 +42,43 @@ export class AcademicsService {
     return this.db.tx(ctx, (q) => this.repo.years(q))
   }
   addYear(ctx: SchoolCtx, startYear: number) {
+    return this.db.tx(ctx, (q) => this.newYear(q, ctx, startYear))
+  }
+  /** The next year, if it is not there yet, with the same sections and teachers as this one. The school then changes only what is different. */
+  prepareNext(ctx: SchoolCtx, afterYearId: string) {
     return this.db.tx(ctx, async (q) => {
-      const s = await this.settings.values(q)
-      const y = yearDates(startYear, s.yearStart, s.yearEnd)
-      const current = (await this.repo.years(q)).find((x) => x.status === 'current')
-      if (current && y.from <= current.starts_on) throw new AppError(409, 'YEAR_ORDER', `Add a year after ${current.name}.`)
-      if (Date.parse(y.to) - Date.parse(y.from) < 180 * 86_400_000) throw new AppError(409, 'YEAR_SHORT', `This year would run only from ${nice(y.from)} to ${nice(y.to)}. Check the first and last month of the year in School settings.`)
-      // After a change of months the new year may begin before this one ends. Nobody can sit in two sections on one day.
-      if (current && y.from <= current.ends_on) {
-        const end = new Date(Date.parse(y.from) - 86_400_000).toISOString().slice(0, 10)
-        await this.repo.endYear(q, current.id, end)
-        await audit(q, ctx, 'changed', 'academic year', current.id, { name: current.name, lastDay: current.ends_on }, { lastDay: end })
+      const years = await this.repo.years(q)
+      const current = years.find((y) => y.status === 'current')
+      if (current?.id !== afterYearId) throw new AppError(409, 'LIST_CHANGED', 'The school year has changed. Refresh the page.')
+      let next = years.findLast((y) => y.status === 'future')?.id as string | undefined
+      if (!next) {
+        if (ctx.access.school !== 'edit') throw new AppError(403, 'NOT_ALLOWED', 'Ask your school head to add the next year first.')
+        next = (await this.newYear(q, ctx, Number(current.starts_on.slice(0, 4)) + 1)).id
       }
-      const id = await this.repo.addYear(q, ctx.schoolId, y.name, y.from, y.to, current ? 'future' : 'current')
-      await audit(q, ctx, 'added', 'academic year', id, null, y)
-      return { id }
+      const missing = await this.repo.sectionsToCopy(q, next)
+      for (const b of missing) {
+        const teacher = b.class_teacher_id && (await this.repo.isTeacher(q, b.class_teacher_id)) ? b.class_teacher_id : null
+        await this.repo.copyTeachers(q, b.id, await this.repo.addBatch(q, ctx.schoolId, { name: b.name, standardId: b.standard_id, yearId: next, classTeacherId: teacher }))
+      }
+      if (missing.length) await audit(q, ctx, 'copied', 'sections', next, { year: current.name }, { year: (await this.repo.year(q, next))!.name, sections: missing.length })
+      return { added: missing.length }
     })
+  }
+  private async newYear(q: Tx, ctx: SchoolCtx, startYear: number) {
+    const s = await this.settings.values(q)
+    const y = yearDates(startYear, s.yearStart, s.yearEnd)
+    const current = (await this.repo.years(q)).find((x) => x.status === 'current')
+    if (current && y.from <= current.starts_on) throw new AppError(409, 'YEAR_ORDER', `Add a year after ${current.name}.`)
+    if (Date.parse(y.to) - Date.parse(y.from) < 180 * 86_400_000) throw new AppError(409, 'YEAR_SHORT', `This year would run only from ${nice(y.from)} to ${nice(y.to)}. Check the first and last month of the year in School settings.`)
+    // After a change of months the new year may begin before this one ends. Nobody can sit in two sections on one day.
+    if (current && y.from <= current.ends_on) {
+      const end = new Date(Date.parse(y.from) - 86_400_000).toISOString().slice(0, 10)
+      await this.repo.endYear(q, current.id, end)
+      await audit(q, ctx, 'changed', 'academic year', current.id, { name: current.name, lastDay: current.ends_on }, { lastDay: end })
+    }
+    const id = await this.repo.addYear(q, ctx.schoolId, y.name, y.from, y.to, current ? 'future' : 'current')
+    await audit(q, ctx, 'added', 'academic year', id, null, y)
+    return { id }
   }
   makeCurrent(ctx: SchoolCtx, id: string) {
     return this.db.tx(ctx, async (q) => {
@@ -64,7 +86,16 @@ export class AcademicsService {
       if (!y) throw notFound('academic year')
       if (y.status !== 'future') throw new AppError(409, 'YEAR_ORDER', `${y.name} has already started.`)
       // Stops students being stranded in a locked section.
-      if (await this.repo.studyingNow(q)) throw new AppError(409, 'STUDENTS_LEFT', 'Students are still in this year’s sections. Move them to next year first, from the Sections page.')
+      const left = await this.repo.studyingNow(q)
+      const undecided = left.filter((s) => !s.leaves_after).length
+      if (undecided) throw new AppError(409, 'STUDENTS_LEFT', `${undecided} ${undecided === 1 ? 'student has' : 'students have'} no place in the next year yet. Open Move to next year on the Sections page.`)
+      const owing: string[] = []
+      for (const s of left)
+        try { await this.students.recordExit(q, ctx, s.student_id, s.last_day, '', `Left after ${s.section}`) } catch (e) {
+          if (!(e instanceof AppError) || e.code !== 'DUES_LEFT') throw e
+          owing.push(s.name)
+        }
+      if (owing.length) throw new AppError(409, 'DUES_LEFT', `${owing.length} leaving ${owing.length === 1 ? 'student' : 'students'} still ${owing.length === 1 ? 'owes' : 'owe'} fees: ${owing.slice(0, 5).join(', ')}${owing.length > 5 ? ' and others' : ''}. Collect or waive them first.`)
       await this.repo.makeCurrent(q, id)
       await audit(q, ctx, 'started', 'academic year', id, null, { name: y.name })
     })

@@ -585,6 +585,7 @@ span.yes { color: var(--ink); font-weight: 500; padding: .1rem .5rem; background
 .split { max-width: 48rem; border-top: 1px solid var(--rule); }
 .split li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 15rem); align-items: center; gap: .3rem 1rem; padding-block: .4rem; border-bottom: 1px solid var(--rule); }
 .split small { display: block; }
+.places .actions { align-items: center; margin-bottom: .5rem; }
 .split label { grid-column: 1 / -1; display: flex; gap: .5rem; }
 .pick button { width: 100%; justify-content: flex-start; border-width: 0 0 1px; border-color: var(--rule); border-radius: 0; color: inherit; }
 .unit { display: flex; align-items: center; gap: .5rem; }

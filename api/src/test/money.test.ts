@@ -309,8 +309,8 @@ describe('leaving and next year', () => {
     const next = await ok(b('POST', '/years', { startYear: by + 1 }))
     const to = async (i: number) => (await ok(b('POST', '/batches', { name: 'Up', standardId: w.b.classes[i].id, yearId: next.id }))).id as string
     const [same, up] = [await to(0), await to(1)]
-    const plan = await ok(b('GET', `/promotion/${c.batchId}`))
-    assert.deepEqual(plan.targets.filter((t: any) => t.suggested).map((t: any) => t.id), [up])
+    const plan = async () => (await ok(b('GET', '/promotion'))).sections.find((s: any) => s.id === c.batchId)
+    assert.equal((await plan()).after, w.b.classes[1].id)
     assert.equal((await ok(b('POST', '/fees/copy', { fromBatchId: c.batchId, toBatchIds: [up, same] }))).added, 4)
     // Fees for next year may be due before it starts.
     await ok(b('POST', '/fees/items', { batchIds: [up], name: 'Books', applies: 'all', instalments: [inst(`${by + 1}-04-10`, 70)] }))
@@ -322,6 +322,7 @@ describe('leaving and next year', () => {
     // Still on this year's register until it ends.
     assert.equal((await ok(b('GET', `/attendance/${c.batchId}?month=${today.slice(0, 7)}`))).students.length, 3)
     assert.deepEqual(await code(b('POST', `/years/${next.id}/start`)), [409, 'STUDENTS_LEFT'])
+    assert.deepEqual((await plan()).students.map((s: any) => [s.name, s.is_here, !!s.next]), [['Bea', false, true], ['Cal', false, true], ['Dee', true, false]])
     // Leaving after being moved up, before the new year begins.
     await ok(b('PUT', '/settings/exitNeedsFees', { value: 'no' }))
     await ok(b('POST', `/students/${cal}/exit`, { on: today, tcNo: 'T', reason: 'Moved' }))
@@ -330,6 +331,50 @@ describe('leaving and next year', () => {
     for (const s of (await ok(b('GET', '/students'))).rows) if (![bea, dee].includes(s.id)) await ok(b('POST', `/students/${s.id}/exit`, { on: today, tcNo: 'T', reason: 'x' }))
     await ok(b('POST', `/years/${next.id}/start`))
     assert.equal((await ok(b('GET', '/fees/sections'))).sections.find((s: any) => s.id === up).students, 2)
+  })
+  test('the yearly review: sections and teachers are copied once, and those who leave get their exit when the year starts', async () => {
+    const s = await start()
+    try {
+      const h = s.b.admin
+      const c = await classroom(s, s.b, 'A', ['Kim', 'Lee', 'Max', 'Ned'])
+      const [kim, lee, max, ned] = c.ids as [string, string, string, string]
+      const gone = await person(s, h, ['teacher'])
+      const other = await ok(h('POST', '/batches', { name: 'B', standardId: s.b.classes[1].id, yearId: s.b.year.id, classTeacherId: gone.id }))
+      await ok(h('PUT', `/batches/${other.id}/subjects/${s.b.classes[1].subjects[0].id}`, { teacherId: c.teacher.id }))
+      await s.db.query('update staff set is_active = false where id = $1', [gone.id])
+      assert.deepEqual([(await ok(h('POST', '/years/prepare', { afterYearId: s.b.year.id }))).added, (await ok(h('POST', '/years/prepare', { afterYearId: s.b.year.id }))).added], [2, 0])
+      const plan = await ok(h('GET', '/promotion'))
+      assert.deepEqual(plan.targets.map((t: any) => t.name), ['A', 'B'])
+      const up = plan.targets[1].id
+      const copy = await ok(h('GET', `/batches/${up}`))
+      assert.deepEqual([copy.class_teacher_id, copy.subjectList.find((x: any) => x.id === s.b.classes[1].subjects[0].id).teacher_id], [null, c.teacher.id])
+      assert.equal((await ok(h('GET', `/batches/${plan.targets[0].id}`))).class_teacher_id, c.teacher.id)
+
+      const go = (body: object) => h('POST', `/promotion/${c.batchId}`, body)
+      assert.equal((await go({})).status, 400)
+      assert.deepEqual(await code(go({ leaving: [kim], moves: [{ studentId: kim, toBatchId: up }] })), [409, 'LIST_CHANGED'])
+      await ok(go({ leaving: [kim, lee, max] }))
+      await ok(go({ undecided: [lee], moves: [{ studentId: max, toBatchId: up }] }))
+      const marks = async () => Object.fromEntries((await ok(h('GET', '/promotion'))).sections.flatMap((x: any) => x.students).map((x: any) => [x.name, x.leaves_after ? 'leaves' : x.next ? 'moved' : '?']))
+      assert.deepEqual(await marks(), { Kim: 'leaves', Lee: '?', Max: 'moved', Ned: '?' })
+      await ok(h('POST', `/students/${max}/section`, { batchId: c.batchId, from: s.b.year.starts_on }))
+      assert.equal((await marks()).Max, '?', 'a move taken back does not bring the old mark back')
+      assert.equal((await ok(h('GET', `/students/${kim}`))).exited_on, null, 'still a student until the year starts')
+      const begin = () => h('POST', `/years/${plan.next?.id}/start`)
+      assert.match((await begin()).body.message, /^3 students have no place/)
+
+      await ok(go({ moves: [lee, max].map((studentId) => ({ studentId, toBatchId: up })), leaving: [ned] }))
+      await ok(h('POST', '/fees/items', { batchIds: [c.batchId], name: 'Tuition', applies: 'all', instalments: [{ dueOn: s.b.year.starts_on, amountPaise: 100 }] }))
+      const refused = await begin()
+      assert.deepEqual([refused.status, refused.body.code, /^2 leaving students still owe fees: /.test(refused.body.message)], [409, 'DUES_LEFT', true])
+      assert.equal((await ok(h('GET', `/students/${kim}`))).exited_on, null, 'a refused start changes nothing')
+      await ok(h('PUT', '/settings/exitNeedsFees', { value: 'no' }))
+      await ok(begin())
+      const k = await ok(h('GET', `/students/${kim}`))
+      assert.ok(k.exited_on)
+      assert.match(k.exit_reason, /^Left after .* A$/)
+      assert.equal((await ok(h('GET', `/students/${lee}`))).exited_on, null)
+    } finally { await s.stop() }
   })
 })
 

@@ -14,6 +14,8 @@ const School = z.object({
   address: optionalText(300),
 })
 const Year = z.object({ startYear: z.int().min(2000).max(2100) })
+/** The current year on the screen, so that an old page cannot add a second one. */
+const After = z.object({ afterYearId: id })
 /** Kept with one comma and a space between names, since headings split on that. */
 const otherNames = optionalText(120).transform((v) => v.split(/[,/]/).map((x) => x.trim()).filter(Boolean).join(', '))
 const Named = z.object({ name: text('a name', 80), otherNames })
@@ -46,6 +48,10 @@ export class AcademicsController {
   @Post('years') @Needs('school', 'edit')
   addYear(@Who() ctx: SchoolCtx, @Body(new Valid(Year)) b: z.infer<typeof Year>) {
     return this.service.addYear(ctx, b.startYear)
+  }
+  @Post('years/prepare') @HttpCode(200) @Needs('batches', 'edit')
+  prepareNext(@Who() ctx: SchoolCtx, @Body(new Valid(After)) b: z.infer<typeof After>) {
+    return this.service.prepareNext(ctx, b.afterYearId)
   }
   @Post('years/:id/start') @HttpCode(204) @Needs('school', 'edit')
   async startYear(@Who() ctx: SchoolCtx, @Param('id') yearId: string) {

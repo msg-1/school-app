@@ -76,7 +76,14 @@ export const TOPICS = {
     { as: HEAD, do: [first('/students', 4), open('Exit student')], h: 980, at: { 1: b('Record exit') } },
     { as: HEAD, do: [first('/students', 4), open('Exit student'), async (p) => { await b('Record exit')(p).click(); await p.locator('.side').waitFor() }], w: 1440, at: { 2: (p) => p.locator('.side form'), 3: (p) => p.locator('.side').getByRole('button', { name: 'Record exit' }) } },
   ] },
-  promote: { page: '/sections', last: true, views: [{ as: HEAD, go: '/promote', do: [async (p) => { await p.getByLabel('Section', { exact: true }).selectOption({ index: 3 }); await p.waitForTimeout(600) }], h: 1040, at: { 1: l('Section'), 2: (p) => p.locator('main select').nth(1), 3: (p) => p.locator('main .main').last() } }] },
+  promote: { page: '/sections', last: true, views: [
+    { as: HEAD, go: '/sections', h: 420, at: { 1: (p) => p.getByRole('link', { name: 'Move to next year' }) } },
+    { as: HEAD, go: '/promote', do: [async (p) => {
+      await p.locator('.panel, main .main').first().waitFor()
+      if (await b('Make the next year ready')(p).count()) await b('Make the next year ready')(p).click()
+      await p.locator('.panel summary').first().click(); await p.locator('.split select').nth(1).selectOption('leaves')
+    }], h: 1000, at: { 2: (p) => p.locator('.split select').nth(1), 3: b(/^Save only/) } },
+  ] },
   'school-details': { page: '/school', views: [{ as: HEAD, go: '/school/details', list: '/school', do: [async (p) => { await p.getByLabel('Address').fill('School Road, Your City 500001') }], at: { 1: box('School name'), 2: box('School phone'), 3: b('Save details') } }] },
   rules: { page: '/school', views: [{ as: HEAD, go: '/school/fees', list: '/school', do: [async (p) => { await p.locator('.setting select').first().selectOption({ index: 0 }) }], h: 900, at: { 1: (p) => p.locator('.people a[href="/school/fees"]'), 2: c('.setting select'), 3: c('.apply .main'), 4: (p) => p.getByRole('button', { name: 'See past changes' }).first() } }] },
   access: { page: '/school', views: [{ as: HEAD, go: '/school/access', at: { 1: c('.tabs'), 2: c('.roles select') } }] },

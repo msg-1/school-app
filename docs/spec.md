@@ -204,6 +204,8 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - A board that is unticked keeps its sections until the end of this year. No section can be made under it for a later year.
 - A class page that is out of date never drops a subject someone else has just added.
 - Each due must be collected, waived or carried forward before a student is promoted.
+- **The yearly review.** From 45 days before the year ends, the dashboard asks for it. One button copies the sections and teachers to the next year. Everyone is then placed in the next class, same section, and the office changes only the exceptions: repeats, changes section, leaves, or not decided yet. A class can also be mixed evenly. Class 10 is left undecided when several streams follow (`promotion/next.ts`).
+- A student marked as leaving stays a student until the next year is started. Their exit is recorded then. The year cannot start while someone is undecided.
 - A closed batch is read-only.
 - A student with dues cannot exit.
 - A past student’s details and TC number can still be edited, and they can use the self-update QR code. Their last day changes only by bringing them back and recording the exit again.

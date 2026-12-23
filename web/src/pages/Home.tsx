@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useContext, useState } from 'react'
 import { Link } from 'react-router'
-import { type Me, today } from '../api'
+import { day, type Me, today } from '../api'
 import { rupees } from '../money'
 import { guideUrl } from '../guide'
 import { iconOf } from '../theme'
@@ -28,6 +28,7 @@ export function Home() {
   const late = fees.data?.sections.reduce((n: number, s: any) => n + s.overdue_paise, 0)
   const holidays = useLoad<any[]>(me.access.holidays !== 'none' ? '/holidays' : null)
   const next = holidays.data?.filter((h) => h.to_date >= today()).at(-1)
+  const years = useLoad<any[]>(me.access.batches === 'edit' ? '/years' : null)
   const running = batches.data?.filter((b) => b.status === 'current') ?? []
   const students = running.reduce((n, b) => n + b.students, 0)
   const open = attendance.data?.off ? [] : (attendance.data?.sections.filter((x: any) => x.students && !x.taken) ?? [])
@@ -45,6 +46,9 @@ export function Home() {
     ...(timetable.data ? [{ done: timetable.data.slots.length > 0, to: '/timetable', label: 'Build your weekly timetable', why: 'Teachers and parents see it as soon as you save.' }] : []),
     { done: holidays.data!.length > 0, to: '/holidays', label: 'Add this year’s holidays', why: 'Attendance will skip these days.' },
   ] : undefined
+  // Asked once a year, until it is done.
+  const year = years.data?.find((y) => y.status === 'current')
+  const ending = year && Date.parse(year.ends_on) - Date.parse(today()) < 45 * 86_400_000
   const working = staff.data?.filter((s) => s.is_active).length
   const stat = (path: string, n: ReactNode, what: string, note: string, to = path) => <li style={{ '--strong': iconOf(path).strong, '--pale': iconOf(path).pale } as CSSProperties}><Link to={to}><PageIcon path={path} /><span><b>{n}</b> {what}<small>{note}</small></span></Link></li>
   const close = (on: boolean) => { setClosed(on); keep(on ? me.staffId : null) }
@@ -60,6 +64,7 @@ export function Home() {
         {late > 0 && stat('/fees-due', rupees(late), 'past due', 'Fees not paid in time')}
         {next && stat('/holidays', new Date(`${next.from_date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }), next.reason, 'Next holiday')}
       </ul>
+      {ending && students > 0 && <p className="notice">{year.name} {year.ends_on < today() ? 'ended' : 'ends'} on {day(year.ends_on)}. <Link to="/promote">Review who goes to which class next year</Link></p>}
       {!closed && (!setup || steps) && <QuickGuide steps={steps} onClose={() => close(true)} />}
       {open.length > 0 && (
         <section><h2>Attendance not taken today</h2>

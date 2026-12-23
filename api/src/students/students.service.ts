@@ -236,26 +236,28 @@ export class StudentsService {
   }
 
   exit(ctx: SchoolCtx, id: string, on: string, tcNo: string, reason: string) {
-    return this.db.tx(ctx, async (q) => {
-      await this.fees.turn(q)
-      const s = await this.present(q, id)
-      const today = await this.repo.today(q)
-      if (on > today) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { on: 'This day has not come yet.' })
-      // Someone already moved to next year may still leave before it begins.
-      const at = await this.repo.place(q, id)
-      const since = at && at.from_date <= today ? at.from_date : s.joined_on
-      if (on < since) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { on: `Choose ${since} or later.` })
-      await this.fees.lock(q, [id])
-      await this.fees.dropAfter(q, id, on)
-      const due = await this.fees.dueOf(q, id)
-      if (due > 0 && ctx.modules?.includes('fees') !== false && (await this.settings.values(q)).exitNeedsFees === 'yes')
-        throw new AppError(409, 'DUES_LEFT', `${rupees(due)} is still to be paid. Collect or waive it first.`)
-      await this.repo.endEnrolments(q, id, on)
-      await this.repo.endRide(q, id, on)
-      await this.repo.setExit(q, id, on, tcNo, reason)
-      await this.repo.removeLinks(q, id)
-      await audit(q, ctx, 'recorded the exit of', 'student', id, { name: s.name, section: s.section }, { left: on, tcNo, reason })
-    })
+    return this.db.tx(ctx, (q) => this.recordExit(q, ctx, id, on, tcNo, reason))
+  }
+  /** Also used for everyone who leaves at the end of a year. */
+  async recordExit(q: Tx, ctx: SchoolCtx, id: string, on: string, tcNo: string, reason: string) {
+    await this.fees.turn(q)
+    const s = await this.present(q, id)
+    const today = await this.repo.today(q)
+    if (on > today) throw new AppError(400, 'INVALID_INPUT', 'Choose today or an earlier day.', { on: 'This day has not come yet.' })
+    // Someone already moved to next year may still leave before it begins.
+    const at = await this.repo.place(q, id)
+    const since = at && at.from_date <= today ? at.from_date : s.joined_on
+    if (on < since) throw new AppError(400, 'INVALID_INPUT', 'They joined after this day.', { on: `Choose ${since} or later.` })
+    await this.fees.lock(q, [id])
+    await this.fees.dropAfter(q, id, on)
+    const due = await this.fees.dueOf(q, id)
+    if (due > 0 && ctx.modules?.includes('fees') !== false && (await this.settings.values(q)).exitNeedsFees === 'yes')
+      throw new AppError(409, 'DUES_LEFT', `${rupees(due)} is still to be paid. Collect or waive it first.`)
+    await this.repo.endEnrolments(q, id, on)
+    await this.repo.endRide(q, id, on)
+    await this.repo.setExit(q, id, on, tcNo, reason)
+    await this.repo.removeLinks(q, id)
+    await audit(q, ctx, 'recorded the exit of', 'student', id, { name: s.name, section: s.section }, { left: on, tcNo, reason })
   }
   /** Corrects what was written about an exit. The last day of a student who was in a section also ends their fees and attendance, so that is not changed here. */
   changeExit(ctx: SchoolCtx, id: string, on: string, tcNo: string, reason: string) {

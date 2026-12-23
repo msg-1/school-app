@@ -22,8 +22,25 @@ export class AcademicsRepository {
   async addYear(q: Tx, schoolId: string, name: string, from: string, to: string, status: string) {
     return (await q.one<{ id: string }>('insert into academic_years (school_id, name, starts_on, ends_on, status) values ($1, $2, $3, $4, $5) returning id', [schoolId, name, from, to, status]))!.id
   }
+  /** Everyone whose place is still in the current year, with who leaves at its end. */
   studyingNow(q: Tx) {
-    return q.one(`select 1 from enrolments e join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id where e.to_date is null and y.status = 'current' limit 1`)
+    return q.rows<{ student_id: string; name: string; leaves_after: boolean; section: string; last_day: string }>(
+      `select e.student_id, trim(c.first_name || ' ' || c.last_name) as name, e.leaves_after, t.name || ' ' || b.name as section, least(y.ends_on, ${TODAY}) as last_day
+       from enrolments e join students c on c.id = e.student_id join batches b on b.id = e.batch_id join standards t on t.id = b.standard_id join academic_years y on y.id = b.year_id
+       where e.to_date is null and y.status = 'current' order by c.id`)
+  }
+  /** This year's sections that the next year does not have yet. Sections of a board that stops are left out. */
+  sectionsToCopy(q: Tx, yearId: string) {
+    return q.rows<{ id: string; name: string; standard_id: string; class_teacher_id: string | null }>(
+      `select b.id, b.name, b.standard_id, b.class_teacher_id from batches b join academic_years y on y.id = b.year_id and y.status = 'current' join standards t on t.id = b.standard_id join courses c on c.id = t.course_id
+       join academic_years n on n.id = $1 left join academic_years l on l.id = c.last_year_id
+       where (l.id is null or n.starts_on <= l.starts_on) and not exists (select 1 from batches x where x.year_id = n.id and x.standard_id = b.standard_id and lower(x.name) = lower(b.name))`, [yearId])
+  }
+  /** The same teachers go on, except those who no longer work here or teach. */
+  copyTeachers(q: Tx, fromId: string, toId: string) {
+    return q.rows(
+      `update batch_subjects n set teacher_id = o.teacher_id from batch_subjects o where n.batch_id = $2 and o.batch_id = $1 and o.subject_id = n.subject_id
+         and exists (select 1 from staff s join staff_roles r on r.staff_id = s.id and r.role = 'teacher' where s.id = o.teacher_id and s.is_active)`, [fromId, toId])
   }
   endYear(q: Tx, id: string, on: string) {
     return q.rows('update academic_years set ends_on = $2 where id = $1', [id, on])

@@ -13,15 +13,18 @@ You need Node 22 and Docker.
 docker run -d --name school-db -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
 docker exec school-db sh -c 'until pg_isready -q; do sleep 1; done; createdb -U postgres school'
 
-export OWNER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/school
-export APP_DB_PASSWORD=dev
-export DATABASE_URL=postgres://school_app:dev@localhost:5432/school
+cat > .env <<'END'
+OWNER_DATABASE_URL=postgres://postgres:postgres@localhost:5432/school
+APP_DB_PASSWORD=dev
+DATABASE_URL=postgres://school_app:dev@localhost:5432/school
+END
 
 npm ci && npm run build
 npm run migrate
 npm run demo      # a made-up school; prints the logins
 npm start         # http://localhost:3000
 ```
+The `.env` file is read each time and never committed. After a restart of the computer: `docker start school-db`, then `npm start`.
 
 The website with the picture guides, in English, Telugu and Hindi, is at http://localhost:3000/site/.
 

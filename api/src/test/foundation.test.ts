@@ -141,7 +141,7 @@ describe('roles', () => {
     'GET /fees/dues': money, 'GET /fees/dues/export': money, 'POST /fees/remind': money, 'GET /fees/students/:id': money, 'PUT /fees/students/:id/items/:itemId': money,
     'POST /fees/students/:id/reductions': money, 'POST /fees/reductions/:id/reverse': money, 'POST /payments': money, 'GET /payments/:id': money, 'POST /payments/:id/reverse': money,
     'GET /accounts': money, 'GET /accounts/export': money, 'GET /accounts/salaries': money, 'GET /accounts/payments': money, 'POST /accounts/expenses': money, 'POST /accounts/salaries': money, 'POST /accounts/expenses/:id/reverse': money,
-    'GET /promotion/:id': admin, 'POST /promotion/:id': admin, 'GET /my/:child/fees': [], 'GET /my/:child/receipts/:id': [],
+    'GET /promotion': admin, 'POST /years/prepare': admin, 'POST /promotion/:id': admin, 'GET /my/:child/fees': [], 'GET /my/:child/receipts/:id': [],
     'GET /syllabus': teaching, 'GET /syllabus/:subjectId': teaching, 'POST /syllabus/:subjectId/chapters': teaching, 'PUT /syllabus/chapters/:id': teaching, 'DELETE /syllabus/chapters/:id': teaching,
     'POST /syllabus/chapters/:id/questions': teaching, 'PUT /syllabus/questions/:id': teaching, 'DELETE /syllabus/questions/:id': teaching,
     'GET /tests': teaching, 'POST /tests': teaching, 'GET /tests/:id': teaching, 'PUT /tests/:id': teaching, 'DELETE /tests/:id': teaching, 'PUT /tests/:id/answers/:position': teaching,

@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/main.js",
-    "migrate": "node dist/migrate.js",
-    "create-owner": "node dist/create-owner.js",
-    "demo": "node dist/demo.js",
+    "start": "node --env-file-if-exists=../.env dist/main.js",
+    "migrate": "node --env-file-if-exists=../.env dist/migrate.js",
+    "create-owner": "node --env-file-if-exists=../.env dist/create-owner.js",
+    "demo": "node --env-file-if-exists=../.env dist/demo.js",
     "test": "npm run build && node --test --test-concurrency=1 --test-reporter=spec \"dist/test/*.test.js\""
   },
   "dependencies": {
