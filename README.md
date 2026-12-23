@@ -66,7 +66,7 @@ docker compose up -d --build
 docker compose logs tailscale | grep login.tailscale.com | tail -1   # open this link within a minute, and press Connect. Too late? Run it again
 docker compose exec tailscale tailscale funnel status      # shows the public address
 ```
-Leave out `--profile https` in all the other commands. Nothing has to be opened in the router. The address stops for everyone when the server or its internet is off.
+Leave out `--profile https` in all the other commands. Nothing has to be opened in the router. On the [Machines page](https://login.tailscale.com/admin/machines), open the menu of the new device and choose **Disable key expiry**, or the address stops after 180 days. The address stops for everyone when the server or its internet is off.
 
 ### Backups
 Every night at 2 an encrypted copy is saved in `backups/`, and the newest 30 are kept.
