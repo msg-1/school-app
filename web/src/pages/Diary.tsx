@@ -4,7 +4,7 @@ import { NavLink, useSearchParams } from 'react-router'
 import { api, clock, day, today } from '../api'
 import { Confirm, Page, Problem, useEvery, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
 
-type Message = { id: string; body: string; created_at: string; from_parent: boolean; from_student: boolean; for_student: boolean; audience: 'student' | 'section' | 'school'; sender: string }
+type Message = { id: string; body: string; created_at: string; from_parent: boolean; from_student: boolean; for_student: boolean; for_teachers: boolean; audience: 'student' | 'section' | 'school'; sender: string }
 
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const AUDIENCE = { student: '', section: 'to the whole section', school: 'to the whole school' }
@@ -43,7 +43,7 @@ export function Chat({ title, note, mine, path, button, ask, placeholder, closed
   const post = async () => { await send(body, forStudent); setBoth(undefined); setBody(''); setAsking(false); below.current = 0; await reload() }
   return (
     <div className="chat">
-      <header>{onBack && <button className="icon" aria-label="Back" onClick={onBack}><ArrowLeft /></button>}<h2>{title}{note && <small>{note}</small>}</h2></header>
+      <header>{onBack && <button className="icon" aria-label="Back" onClick={onBack}><ArrowLeft /></button>}<h2>{title}{note && <small>{data?.limited ? 'You see your own notes, what the student writes, and what the class teacher shares with you' : note}</small>}</h2></header>
       <Problem error={error} />
       <ol ref={box} tabIndex={0} aria-label={`Messages, ${title}`} onScroll={(e) => { const b = e.currentTarget; below.current = b.scrollHeight - b.clientHeight - b.scrollTop }}>
         {more && <li className="older"><button disabled={s.busy} onClick={() => s.run(async () => { const r = await api('GET', `${path}${path.includes('?') ? '&' : '?'}before=${list[0]!.id}`); const next: Message[] = r.messages ?? r; const b = box.current!; below.current = b.scrollHeight - b.clientHeight - b.scrollTop; older.current = true; add(next); setMore(next.length === 50) })}>Show older messages</button></li>}
@@ -52,7 +52,7 @@ export function Chat({ title, note, mine, path, button, ask, placeholder, closed
         {list.map((m, i) => (
           <Fragment key={m.id}>
             {(!i || dayOf(list[i - 1]!.created_at) !== dayOf(m.created_at)) && <li className="date">{dayOf(m.created_at) === today() ? 'Today' : day(dayOf(m.created_at))}</li>}
-            <li className={(m.from_parent ? 'parent' : m.from_student ? 'student' : 'school') === mine ? 'mine' : ''}><b>{[m.sender, m.audience !== 'student' ? AUDIENCE[m.audience] : mine !== 'student' && !m.from_student && m.for_student && 'to the parent and the student'].filter(Boolean).join(', ')}</b><p>{m.body}</p><small>{clock(m.created_at)}{me.isPlatformOwner && <> <button className="quiet" onClick={() => setRemoving(m)}>Delete</button></>}</small></li>
+            <li className={(m.from_parent ? 'parent' : m.from_student ? 'student' : 'school') === mine ? 'mine' : ''}><b>{[m.sender, m.audience !== 'student' ? AUDIENCE[m.audience] : mine !== 'student' && !m.from_student && m.for_student && 'to the parent and the student', mine !== 'student' && m.for_teachers && 'shown to the other teachers'].filter(Boolean).join(', ')}</b><p>{m.body}</p><small>{clock(m.created_at)}{one && data?.canShare && m.audience === 'student' && !m.from_student && !m.for_student && <> <button className="quiet" disabled={s.busy} onClick={() => s.run(async () => { await api('POST', `/diary/${m.id}/share`, { on: !m.for_teachers }); add([{ ...m, for_teachers: !m.for_teachers }]) })}>{m.for_teachers ? 'Stop showing to teachers' : 'Show to other teachers'}</button></>}{me.isPlatformOwner && <> <button className="quiet" onClick={() => setRemoving(m)}>Delete</button></>}</small></li>
           </Fragment>
         ))}
       </ol>
@@ -116,7 +116,7 @@ export function Diary() {
           <div>
             {chosen ? <>
               <NavLink className="back" to="/diary">All conversations</NavLink>
-              {title && <Conversation student={student} batch={batch} title={title} note={student ? 'Private: only this family and the school can read it' : `Announcements. Every parent and student ${batch ? 'here' : 'in the school'} reads them`} onSent={() => void reload()} />}
+              {title && <Conversation student={student} batch={batch} title={title} note={student ? 'Private: only this family, the class teacher and the office can read it' : `Announcements. Every parent and student ${batch ? 'here' : 'in the school'} reads them`} onSent={() => void reload()} />}
             </> : <p className="empty">Choose who to write to.</p>}
           </div>
         </div>

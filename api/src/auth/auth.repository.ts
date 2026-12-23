@@ -66,6 +66,10 @@ export class AuthRepository {
     await q.rows('delete from sessions where user_id = $1 and expires_at < now()', [userId])
     await q.rows(`insert into sessions values ($1, $2, $3, now() + $4 * interval '1 day')`, [tokenHash, userId, schoolId, SESSION_DAYS])
   }
+  /** Seven days from now, once a day at most. Says whether it did. */
+  async extendSession(q: Tx, tokenHash: string) {
+    return (await q.rows(`update sessions set expires_at = now() + $2 * interval '1 day' where token_hash = $1 and expires_at < now() + ($2 - 1) * interval '1 day' returning 1`, [tokenHash, SESSION_DAYS])).length > 0
+  }
   useSchool(q: Tx, tokenHash: string, schoolId: string | null) {
     return q.rows('update sessions set active_school_id = $2 where token_hash = $1', [tokenHash, schoolId])
   }

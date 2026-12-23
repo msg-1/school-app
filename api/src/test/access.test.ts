@@ -47,14 +47,27 @@ async function school(name: string) {
 }
 
 describe('how long a login lasts', () => {
-  test('it ends after 7 days, and using it does not make it longer', async () => {
+  test('it ends 7 days after the last use, and only the platform owner has a fixed end', async () => {
     const p = await person(w, head, ['teacher'])
     const left = async () => (await w.db.query(`select extract(epoch from s.expires_at - now()) / 86400 as days from sessions s join users u on u.id = s.user_id where u.email = $1`, [p.email])).rows.map((r) => Number(r.days))
     assert.ok((await left()).every((d) => d > 6.99 && d <= 7))
     const move = (time: string) => w.db.query(`update sessions s set expires_at = now() + $2::interval from users u where u.id = s.user_id and u.email = $1`, [p.email, time])
+    // Opening the app again counts as use, once a day. The browser gets the new end too.
+    await move('6 days 12 hours')
+    await ok(p.as('GET', '/auth/me'))
+    assert.ok((await left()).every((d) => d < 6.6))
     await move('1 minute')
-    assert.equal(await status(p.as('GET', '/holidays')), 200)
-    assert.ok((await left()).every((d) => d < 0.01))
+    await ok(p.as('GET', '/auth/me'))
+    assert.ok((await left()).every((d) => d > 6.99 && d <= 7))
+    const cookie = await cookieOf(p.email)
+    await move('1 minute')
+    const again = await fetch(`${w.base}/api/auth/me`, { headers: { cookie } })
+    assert.ok(again.headers.getSetCookie()[0]!.startsWith(`${cookie};`) && again.headers.getSetCookie()[0]!.includes('Max-Age=604800'))
+    const owner = `from users u where u.id = s.user_id and u.email = 'owner@test.test'`
+    await w.db.query(`update sessions s set expires_at = now() + interval '1 hour' ${owner}`)
+    await ok(w.owner('GET', '/auth/me'))
+    assert.ok((await w.db.query(`select 1 from sessions s, users u where u.id = s.user_id and u.email = 'owner@test.test' and s.expires_at > now() + interval '2 hours'`)).rowCount === 0)
+    await w.db.query(`update sessions s set expires_at = now() + interval '7 days' ${owner}`)
     await move('-1 second')
     for (const path of ['/auth/me', '/holidays', '/notifications']) assert.deepEqual(await code(p.as('GET', path)), [401, 'LOGIN_NEEDED'], path)
     // The next login works, and clears the old one away.

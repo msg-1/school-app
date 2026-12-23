@@ -1,7 +1,7 @@
 import { CirclePlus, SquareCheckBig } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { api, count, day, names } from '../api'
+import { api, count, day, names, today } from '../api'
 import { Confirm, Form, Page, PageIcon, Problem, Register, SaveBar, Select, Split, Tabs, Text, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
 import { PersonAccess } from './PersonAccess'
 import { History, Permissions, PREFERENCES, Rules, type Setting, words } from './Settings'
@@ -180,6 +180,7 @@ function Years() {
   const s = useSave()
   const toast = useToast()
   const can = useCan('school')
+  const now = data?.find((y) => y.status === 'current')
   const next = data?.[0] ? Number(data[0].starts_on.slice(0, 4)) + 1 : new Date().getFullYear()
   return (
     <section>
@@ -188,9 +189,10 @@ function Years() {
       <Register rows={data} error={error} empty={<p>No academic year yet.</p>}>
         {(y) => <>
           <b>{y.name}</b><span>{day(y.starts_on)} to {day(y.ends_on)}</span>
-          <span>{y.status === 'current' ? 'This year' : y.status === 'passed' ? 'Finished' : can ? <button onClick={() => setStarting(y)}>Start this year</button> : 'Later'}</span>
+          <span>{y.status === 'current' ? 'This year' : y.status === 'passed' ? 'Finished' : now && today() <= now.ends_on ? `Can start after ${day(now.ends_on)}` : can ? <button onClick={() => setStarting(y)}>Start this year</button> : 'Later'}</span>
         </>}
       </Register>
+      {data?.some((y) => y.status === 'future') && <p className="hint after">You can prepare the next year now: its sections, fees, new admissions, and who moves to which class. This year stays as it is until you start the next one.</p>}
       {can && data && !data.some((y) => y.status === 'future') && <button disabled={s.busy} onClick={() => s.run(async () => { await api('POST', '/years', { startYear: next }); toast('Year added'); await reload() })}>Add the next year</button>}
       {starting && <Confirm title={`Start ${starting.name}?`} action="Start this year" onClose={() => setStarting(undefined)} onYes={async () => { await api('POST', `/years/${starting.id}/start`); toast(`${starting.name} started`); setStarting(undefined); await reload() }}>This finishes the current year and locks its sections. Do the yearly review first: Sections, then Move to next year. Students marked as leaving get their exit now and move to Alumni. You cannot go back.</Confirm>}
     </section>

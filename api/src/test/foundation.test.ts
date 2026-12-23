@@ -5,7 +5,7 @@ import { CONTROLLERS } from '../app.js'
 import { yearDates } from '../academics/academics.service.js'
 import { toPhone } from '../common/validate.js'
 import { client, DEMO_PASSWORD, firstLogin, login, type Client } from '../demo.js'
-import { alsoHead, ok, person, start, type World } from './setup.js'
+import { alsoHead, endYear, ok, person, start, type World } from './setup.js'
 
 let w: World
 before(async () => { w = await start() })
@@ -167,7 +167,7 @@ describe('roles', () => {
     'GET /attendance/:batchId/roll-call': teaching, 'PUT /attendance/:batchId/roll-call': teaching,
     'GET /staff-attendance': ['admin', 'accountant'], 'PUT /staff-attendance': admin,
     'GET /timetable': teaching, 'PUT /timetable/periods': admin, 'PUT /timetable/days': admin,
-    'GET /diary': teaching, 'GET /diary/thread': teaching, 'POST /diary': teaching,
+    'POST /diary/:id/share': teaching, 'GET /diary': teaching, 'GET /diary/thread': teaching, 'POST /diary': teaching,
     'GET /notifications': 'open', 'POST /notifications/read': 'open',
     'GET /fees/sections': money, 'GET /fees/items': money, 'POST /fees/items': money, 'POST /fees/copy': money, 'PUT /fees/items/:id': money, 'DELETE /fees/items/:id': money,
     'GET /fees/dues': money, 'GET /fees/dues/export': money, 'POST /fees/remind': money, 'GET /fees/students/:id': money, 'PUT /fees/students/:id/items/:itemId': money,
@@ -432,6 +432,10 @@ describe('classes and years', () => {
     const c = w.b.classes[3]
     const b = await ok(w.b.admin('POST', '/batches', { name: 'Old', standardId: c.id, yearId: w.b.year.id }))
     const next = await ok(w.b.admin('POST', '/years', { startYear: Number(w.b.year.starts_on.slice(0, 4)) + 1 }))
+    // While this year runs, the next one can only be prepared.
+    const early = await w.b.admin('POST', `/years/${next.id}/start`)
+    assert.deepEqual([early.status, early.body.code], [409, 'YEAR_RUNNING'])
+    await endYear(w, w.b.id)
     await ok(w.b.admin('POST', `/years/${next.id}/start`))
     assert.deepEqual(await code(w.b.admin('PUT', `/batches/${b.id}`, { name: 'New' })), [409, 'BATCH_CLOSED'])
     assert.deepEqual(await code(w.b.admin('PUT', `/structure/classes/${c.id}`, { name: c.name, removed: [c.subjects[0].id] })), [409, 'IN_USE'])

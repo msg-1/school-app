@@ -306,6 +306,38 @@ describe('timetable', () => {
 })
 
 describe('diary', () => {
+  test('what a parent writes is for the class teacher and the office, until one of them shows it to the other teachers', async () => {
+    const c = await classroom(w, w.a, 'Quiet', ['Tara'])
+    const kid = c.ids[0]!
+    const maths = await person(w, admin, ['teacher'])
+    const [subject] = (await ok(admin('GET', `/batches/${c.batchId}`))).subjectList
+    await ok(admin('PUT', `/batches/${c.batchId}/subjects/${subject.id}`, { teacherId: maths.id }))
+    await ok(c.parent('POST', `/my/${kid}/diary`, { body: 'Her father is in hospital' }))
+    await ok(c.teacher.as('POST', '/diary', { studentId: kid, body: 'We will take care' }))
+    await ok(c.teacher.as('POST', '/diary', { batchId: c.batchId, body: 'Bring a hat' }))
+    await ok(maths.as('POST', '/diary', { studentId: kid, body: 'Sums are not done' }))
+    const read = async (as: typeof admin) => { const t = await ok(as('GET', `/diary/thread?student=${kid}`)); return [t.limited, ...t.messages.map((m: any) => m.body).reverse()] }
+    const all = ['Her father is in hospital', 'We will take care', 'Bring a hat', 'Sums are not done']
+    const last = async (as: typeof admin) => (await ok(as('GET', '/diary'))).conversations.find((x: any) => x.id === kid)?.body
+    assert.deepEqual(await read(c.teacher.as), [false, ...all])
+    assert.deepEqual(await read(admin), [false, ...all])
+    assert.deepEqual(await read(maths.as), [true, 'Bring a hat', 'Sums are not done'])
+    await ok(c.parent('POST', `/my/${kid}/diary`, { body: 'Please call me' }))
+    assert.deepEqual([await last(maths.as), await last(c.teacher.as)], ['Sums are not done', 'Please call me'])
+    const { id } = (await ok(admin('GET', `/diary/thread?student=${kid}`))).messages.find((m: any) => m.body === all[0])
+    assert.equal((await maths.as('POST', `/diary/${id}/share`, { on: true })).status, 403)
+    assert.equal((await c.parent('POST', `/diary/${id}/share`, { on: true })).status, 403)
+    await ok(c.teacher.as('POST', `/diary/${id}/share`, { on: true }))
+    assert.deepEqual(await read(maths.as), [true, all[0], 'Bring a hat', 'Sums are not done'])
+    assert.ok((await ok(maths.as('GET', '/notifications'))).some((n: any) => n.body === 'A message about Tara was shared with you.'))
+    assert.equal((await ok(c.parent('GET', `/my/${kid}/diary`))).find((m: any) => m.id === id).for_teachers, true, 'the parent sees that it was shown')
+    await ok(c.teacher.as('POST', `/diary/${id}/share`, { on: false }))
+    assert.deepEqual(await read(maths.as), [true, 'Bring a hat', 'Sums are not done'])
+    // The class teacher of another section, and other schools, reach nothing.
+    const other = await classroom(w, w.a, 'Quiet B', ['Uma'])
+    assert.equal((await other.teacher.as('POST', `/diary/${id}/share`, { on: true })).status, 404)
+    assert.equal((await w.b.admin('POST', `/diary/${id}/share`, { on: true })).status, 404)
+  })
   test('notes reach the right families, and replies reach the class teacher', async () => {
     const a = await classroom(w, w.a, 'DA', ['Isa'])
     const b = await classroom(w, w.a, 'DB', ['Jai'])

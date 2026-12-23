@@ -54,6 +54,9 @@ export class StudentsService {
     private requests: PasswordRequests,
   ) {}
 
+  today(q: Tx) {
+    return this.repo.today(q)
+  }
   /** See FeesRepository.turn. */
   turn(q: Tx) {
     return this.fees.turn(q)

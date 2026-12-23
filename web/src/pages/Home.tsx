@@ -64,7 +64,7 @@ export function Home() {
         {late > 0 && stat('/fees-due', rupees(late), 'past due', 'Fees not paid in time')}
         {next && stat('/holidays', new Date(`${next.from_date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }), next.reason, 'Next holiday')}
       </ul>
-      {ending && students > 0 && <p className="notice">{year.name} {year.ends_on < today() ? 'ended' : 'ends'} on {day(year.ends_on)}. <Link to="/promote">Review who goes to which class next year</Link></p>}
+      {ending && students > 0 && <p className="notice">{year.name} {year.ends_on < today() ? 'ended' : 'ends'} on {day(year.ends_on)}. <Link to="/promote">Review who goes to which class next year</Link>{year.ends_on < today() && <>, then <Link to="/school/years">start the next year</Link></>}</p>}
       {!closed && (!setup || steps) && <QuickGuide steps={steps} onClose={() => close(true)} />}
       {open.length > 0 && (
         <section><h2>Attendance not taken today</h2>

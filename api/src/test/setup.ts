@@ -3,6 +3,8 @@ import pg from 'pg'
 import { addOwner, DEMO_PASSWORD, firstLogin, login, type Client } from '../demo.js'
 import { migrate } from '../migrate.js'
 
+/** This year ended yesterday, so the next one can start. */
+export const endYear = (w: World, id: string) => w.db.query(`update academic_years set ends_on = (now() at time zone 'Asia/Kolkata')::date - 1 where school_id = $1 and status = 'current'`, [id])
 /** Starts the real app on a new, empty database, with two schools. */
 export async function start() {
   const server = process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres'

@@ -49,7 +49,7 @@ export function Student({ id }: { id: string }) {
         </div>
       </>
     )
-  if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note="Private: only this family and the school can read it" onBack={() => setDiary(false)} />
+  if (diary && !s.exited_on && me.access.diary !== 'none') return <Conversation student={s.id} title={s.name} note="Private: only this family, the class teacher and the office can read it" onBack={() => setDiary(false)} />
   const groups = [...new Set(form.data.map((f) => f.group))]
   const here = !s.exited_on
   const teaches = s.class_teacher_id === me.staffId

@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Injectable, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Query } from '@nestjs/common'
 import { z } from 'zod'
+import { audit } from '../audit/audit.service.js'
 import { type SchoolCtx, Who } from '../common/context.js'
 import { Db, TODAY, type Tx } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
@@ -7,22 +8,26 @@ import { Needs } from '../common/guard.js'
 import { type Access, accessFor, type Area, type Override, type Role } from '../common/permissions.js'
 import { id, text, Valid } from '../common/validate.js'
 import { FAMILY, SITS, StudentsRepository, taughtBy } from '../students/students.repository.js'
-import { notifyFamilies, type Reader } from './notifications.js'
+import { notify, notifyFamilies, type Reader } from './notifications.js'
 
 export const Message = z.object({ body: text('a message', 2000) })
 const Send = Message.extend({ batchId: id.nullish(), studentId: id.nullish(), forStudent: z.boolean().default(false) }).refine((m) => !(m.batchId && m.studentId) && !(m.forStudent && !m.studentId))
+const Share = z.object({ on: z.boolean() })
 const Thread = z.object({ batch: id.optional(), student: id.optional(), before: z.string().regex(/^\d{1,18}$/).optional() })
+
+/** What a teacher who is not the class teacher may read about one student: what the student sees too, what was shared with them, and their own notes. */
+const OPEN = (user: string) => `(${user}::uuid is null or m.student_id is null or m.from_student or m.for_student or m.for_teachers or m.sender_id = ${user})`
 
 @Injectable()
 export class DiaryRepository {
   /** Everything a student's family sees: school notes, notes to their section while they were in it, and their own. The student does not see what is between the parent and the school. */
-  studentThread(q: Tx, studentId: string, before: string | null, asStudent = false) {
+  studentThread(q: Tx, studentId: string, before: string | null, asStudent = false, subjectTeacher: string | null = null) {
     return this.messages(
       q,
       `((m.student_id = $1${asStudent ? ' and m.for_student' : ''}) or (m.student_id is null and m.batch_id is null) or exists (
          select 1 from enrolments e where e.student_id = $1 and e.batch_id = m.batch_id
            and (m.created_at at time zone 'Asia/Kolkata')::date between e.from_date and coalesce(e.to_date, 'infinity')))`,
-      studentId, before,
+      studentId, before, subjectTeacher,
     )
   }
   batchThread(q: Tx, batchId: string, before: string | null) {
@@ -31,23 +36,23 @@ export class DiaryRepository {
   schoolThread(q: Tx, before: string | null) {
     return this.messages(q, '$1::uuid is null and m.batch_id is null and m.student_id is null', null, before)
   }
-  private messages(q: Tx, where: string, target: string | null, before: string | null) {
+  private messages(q: Tx, where: string, target: string | null, before: string | null, subjectTeacher: string | null = null) {
     return q.rows(
-      `select m.id, m.body, m.created_at, m.from_parent, m.from_student, m.for_student, case when m.student_id is not null then 'student' when m.batch_id is not null then 'section' else 'school' end as audience,
+      `select m.id, m.body, m.created_at, m.from_parent, m.from_student, m.for_student, m.for_teachers, case when m.student_id is not null then 'student' when m.batch_id is not null then 'section' else 'school' end as audience,
          case when m.from_parent then 'Parent' when m.from_student then 'Student' else coalesce(trim(s.first_name || ' ' || s.last_name), 'School') end as sender
        from diary_messages m left join staff s on s.user_id = m.sender_id and s.school_id = m.school_id
-       where ${where} and ($2::bigint is null or m.id < $2) order by m.id desc limit 50`,
-      [target, before],
+       where ${where} and ($2::bigint is null or m.id < $2) and ${OPEN('$3')} order by m.id desc limit 50`,
+      [target, before, subjectTeacher],
     )
   }
-  /** Latest message of each student conversation, newest first. */
-  conversations(q: Tx, staffId: string | null) {
+  /** Latest message of each student conversation that this person may read, newest first. */
+  conversations(q: Tx, staffId: string | null, userId: string) {
     return q.rows(
       `select * from (select distinct on (m.student_id) m.student_id as id, m.id as message_id, trim(c.first_name || ' ' || c.last_name) as name, t.name || ' ' || b.name as section, m.body, m.from_parent, m.from_student, m.created_at
          from diary_messages m join students c on c.id = m.student_id ${SITS}
          left join batches b on b.id = e.batch_id left join standards t on t.id = b.standard_id
-         where $1::uuid is null or e.batch_id in ${taughtBy('$1')} order by m.student_id, m.id desc) x order by message_id desc limit 100`,
-      [staffId],
+         where $1::uuid is null or b.class_teacher_id = $1 or (e.batch_id in ${taughtBy('$1')} and ${OPEN('$2')}) order by m.student_id, m.id desc) x order by message_id desc limit 100`,
+      [staffId, userId],
     )
   }
   sections(q: Tx, staffId: string | null) {
@@ -59,6 +64,19 @@ export class DiaryRepository {
   }
   async add(q: Tx, schoolId: string, m: { batchId?: string | null; studentId?: string | null; body: string; forStudent?: boolean }, senderId: string, from: 'school' | 'parent' | 'student') {
     return (await q.one<{ id: string }>('insert into diary_messages (school_id, batch_id, student_id, sender_id, from_parent, from_student, for_student, body) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id', [schoolId, m.batchId ?? null, m.studentId ?? null, senderId, from === 'parent', from === 'student', !!m.forStudent, m.body]))!.id
+  }
+  async isClassTeacher(q: Tx, staffId: string, studentId: string) {
+    return !!(await q.one(`select 1 from students c ${SITS} join batches b on b.id = e.batch_id where c.id = $1 and b.class_teacher_id = $2`, [studentId, staffId]))
+  }
+  parentMessage(q: Tx, id: string) {
+    return q.one<{ student_id: string; for_teachers: boolean }>('select student_id, for_teachers from diary_messages where id = $1 and student_id is not null and not from_student and not for_student', [id])
+  }
+  share(q: Tx, id: string, on: boolean) {
+    return q.rows('update diary_messages set for_teachers = $2 where id = $1', [id, on])
+  }
+  /** The other teachers of the section a student sits in today. */
+  async subjectTeachers(q: Tx, studentId: string, but: string) {
+    return (await q.rows<{ user_id: string }>(`select distinct s.user_id from students c ${SITS} join batch_subjects x on x.batch_id = e.batch_id join staff s on s.id = x.teacher_id and s.is_active where c.id = $1 and s.user_id <> $2`, [studentId, but])).map((r) => r.user_id)
   }
   /** Parents and students of everyone studying now, or of one section. */
   families(q: Tx, batchId: string | null) {
@@ -85,12 +103,17 @@ export class DiaryService {
   private ownOnly = (ctx: SchoolCtx) => (ctx.access.diary === 'own' ? ctx.staffId : null)
 
   overview(ctx: SchoolCtx) {
-    return this.db.tx(ctx, async (q) => ({ conversations: await this.repo.conversations(q, this.ownOnly(ctx)), sections: await this.repo.sections(q, this.ownOnly(ctx)) }))
+    return this.db.tx(ctx, async (q) => ({ conversations: await this.repo.conversations(q, this.ownOnly(ctx), ctx.userId), sections: await this.repo.sections(q, this.ownOnly(ctx)) }))
   }
   thread(ctx: SchoolCtx, t: z.infer<typeof Thread>) {
     return this.db.tx(ctx, async (q) => {
       const before = t.before ?? null
-      if (t.student) return { title: (await this.student(q, ctx, t.student)).name, messages: await this.repo.studentThread(q, t.student, before) }
+      if (t.student) {
+        const { name } = await this.student(q, ctx, t.student)
+        const canShare = await this.mayShare(q, ctx, t.student)
+        const limited = !canShare && ctx.access.diary === 'own'
+        return { title: name, limited, canShare, messages: await this.repo.studentThread(q, t.student, before, false, limited ? ctx.userId : null) }
+      }
       if (t.batch) return { title: (await this.section(q, ctx, t.batch)).section, messages: await this.repo.batchThread(q, t.batch, before) }
       return { title: 'Whole school', messages: await this.repo.schoolThread(q, before) }
     })
@@ -116,6 +139,23 @@ export class DiaryService {
       const messageId = await this.repo.add(q, ctx.schoolId, m, ctx.userId, 'school')
       await notifyFamilies(q, ctx.schoolId, to, 'diary', messageId, `${title}: ${m.body}`, '/my/diary')
       return { id: messageId, sentTo: to.length }
+    })
+  }
+  /** The office, and the class teacher. Their role may only let them look at the diary of others. */
+  private async mayShare(q: Tx, ctx: SchoolCtx, studentId: string) {
+    return ctx.access.diary === 'edit' || ((ctx.access.diary === 'own' || ctx.owns.includes('diary')) && this.repo.isClassTeacher(q, ctx.staffId!, studentId))
+  }
+  /** Shows one message between the parent and the school to the other teachers of the section, or hides it from them again. */
+  share(ctx: SchoolCtx, id: string, on: boolean) {
+    return this.db.tx(ctx, async (q) => {
+      const m = await this.repo.parentMessage(q, id)
+      if (!m) throw notFound('message')
+      const s = await this.student(q, ctx, m.student_id)
+      if (!(await this.mayShare(q, ctx, m.student_id))) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can share this message.')
+      if (m.for_teachers === on) return
+      await this.repo.share(q, id, on)
+      await audit(q, ctx, on ? 'shared with teachers' : 'stopped sharing', 'diary message', id, null, { student: s.name })
+      if (on) await notify(q, ctx.schoolId, await this.repo.subjectTeachers(q, m.student_id, ctx.userId), 'diary', id, `A message about ${s.name} was shared with you.`, `/diary?student=${m.student_id}`)
     })
   }
   private async student(q: Tx, ctx: SchoolCtx, studentId: string) {
@@ -144,5 +184,10 @@ export class DiaryController {
   @Post() @Needs('diary', 'own')
   send(@Who() ctx: SchoolCtx, @Body(new Valid(Send)) m: z.infer<typeof Send>) {
     return this.service.send(ctx, m)
+  }
+  @Post(':id/share') @HttpCode(204) @Needs('diary', 'own')
+  share(@Who() ctx: SchoolCtx, @Param('id') id: string, @Body(new Valid(Share)) b: z.infer<typeof Share>) {
+    if (!/^\d{1,18}$/.test(id)) throw notFound('message')
+    return this.service.share(ctx, id, b.on)
   }
 }

@@ -102,7 +102,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - View-only weeks by section and by teacher, ready to print
 - Announcements to the school or a section. Parents and students read them and cannot write there
 - A note about one student goes to the parent alone, unless the box “Show it to the student too” is ticked. A student’s message is always shown to the parent. A school can stop students from writing (School settings, Diary)
-- A private conversation between one family and the school, which either side can start
+- A private conversation between one family and the school, which either side can start. The class teacher and the office read all of it. The other teachers of the section see only their own notes, what the student writes or sees too, and the messages the class teacher or the office shows them. The parent sees when a message was shown
 - Alerts for absence, fees due and bus delay (New)
 
 ### Fees and accounts
@@ -205,7 +205,7 @@ Items marked **(G)** still need their exact behaviour confirmed with a real scho
 - A class page that is out of date never drops a subject someone else has just added.
 - Each due must be collected, waived or carried forward before a student is promoted.
 - **The yearly review.** From 45 days before the year ends, the dashboard asks for it. One button copies the sections and teachers to the next year. Everyone is then placed in the next class, same section, and the office changes only the exceptions: repeats, changes section, leaves, or not decided yet. A class can also be mixed evenly. Class 10 is left undecided when several streams follow (`promotion/next.ts`).
-- A student marked as leaving stays a student until the next year is started. Their exit is recorded then. The year cannot start while someone is undecided.
+- A student marked as leaving stays a student until the next year is started. Their exit is recorded then. The year cannot start while someone is undecided, nor before the current year has ended. Until then everything for it can be prepared, and it is stored under the next year: sections, fees, new admissions and who moves where.
 - A closed batch is read-only.
 - A student with dues cannot exit.
 - A past student’s details and TC number can still be edited, and they can use the self-update QR code. Their last day changes only by bringing them back and recording the exit again.
@@ -425,7 +425,7 @@ There is no app in the Play Store or the App Store. People add the web app to th
 The app holds children’s records, so these rules apply to every feature from stage 2.
 
 - Every request is checked for login, role, school, and ownership of the record.
-- Passwords are stored as Argon2 hashes. Repeated failed logins are slowed down, per name and per internet address, and a reset ends all open sessions. A temporary password works for 30 days.
+- Passwords are stored as Argon2 hashes. Repeated failed logins are slowed down, per name and per internet address, and a reset ends all open sessions. A temporary password works for 30 days. A login ends 7 days after the person last used the app. The platform owner’s login ends 7 days after it began, because it opens every school.
 - The platform owner, who can open every school, can add a second login step: a code from an authenticator app.
 - Login uses secure cookies that page scripts cannot read.
 - All input is validated on the server, and file uploads are limited by type and size.

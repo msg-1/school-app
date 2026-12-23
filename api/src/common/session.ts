@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Request, Response } from 'express'
 
 const NAME = 'sid'
+/** Counted from the last day they used the app. */
 export const SESSION_DAYS = 7
 
 export const newToken = () => randomBytes(32).toString('base64url')

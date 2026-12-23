@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
 import { lateFee, rupees, spread } from '../common/money.js'
 import type { Client } from '../demo.js'
-import { classroom, ok, person, start, type World } from './setup.js'
+import { classroom, endYear, ok, person, start, type World } from './setup.js'
 
 let w: World
 let admin: Client
@@ -329,6 +329,7 @@ describe('leaving and next year', () => {
     assert.deepEqual((await ok(b('GET', `/students/${cal}`))).history.map((h: any) => h.to_date), [today])
     await ok(b('POST', `/promotion/${c.batchId}`, { moves: [{ studentId: dee, toBatchId: up }], carryDues: true }))
     for (const s of (await ok(b('GET', '/students'))).rows) if (![bea, dee].includes(s.id)) await ok(b('POST', `/students/${s.id}/exit`, { on: today, tcNo: 'T', reason: 'x' }))
+    await endYear(w, w.b.id)
     await ok(b('POST', `/years/${next.id}/start`))
     assert.equal((await ok(b('GET', '/fees/sections'))).sections.find((s: any) => s.id === up).students, 2)
   })
@@ -365,6 +366,8 @@ describe('leaving and next year', () => {
 
       await ok(go({ moves: [lee, max].map((studentId) => ({ studentId, toBatchId: up })), leaving: [ned] }))
       await ok(h('POST', '/fees/items', { batchIds: [c.batchId], name: 'Tuition', applies: 'all', instalments: [{ dueOn: s.b.year.starts_on, amountPaise: 100 }] }))
+      assert.equal((await begin()).body.code, 'YEAR_RUNNING')
+      await endYear(s, s.b.id)
       const refused = await begin()
       assert.deepEqual([refused.status, refused.body.code, /^2 leaving students still owe fees: /.test(refused.body.message)], [409, 'DUES_LEFT', true])
       assert.equal((await ok(h('GET', `/students/${kim}`))).exited_on, null, 'a refused start changes nothing')

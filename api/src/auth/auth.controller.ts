@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { type Ctx, Who } from '../common/context.js'
 import { LoggedIn, PlatformOwner, Public } from '../common/guard.js'
 import { newPassword } from '../common/passwords.js'
-import { clearCookie, setCookie } from '../common/session.js'
+import { clearCookie, readCookie, setCookie } from '../common/session.js'
 import { id, text, Valid } from '../common/validate.js'
 import { AuthService } from './auth.service.js'
 
@@ -54,7 +54,9 @@ export class AuthController {
     await this.service.tourSeen(ctx)
   }
   @Get('me') @LoggedIn()
-  me(@Who() ctx: Ctx) {
+  async me(@Who() ctx: Ctx, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // The screens ask this when they open and when someone comes back to them.
+    if (await this.service.stay(ctx)) setCookie(res, readCookie(req)!)
     return this.service.me(ctx)
   }
 }

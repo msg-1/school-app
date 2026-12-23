@@ -99,6 +99,9 @@ export class AcademicsService {
       const left = await this.repo.studyingNow(q)
       const undecided = left.filter((s) => !s.leaves_after).length
       if (undecided) throw new AppError(409, 'STUDENTS_LEFT', `${undecided} ${undecided === 1 ? 'student has' : 'students have'} no place in the next year yet. Open Move to next year on the Sections page.`)
+      // Until then the teachers still need this year's registers. The next year can be prepared at any time.
+      const now = (await this.repo.years(q)).find((x) => x.status === 'current')
+      if (now && (await this.students.today(q)) <= now.ends_on) throw new AppError(409, 'YEAR_RUNNING', `${now.name} runs until ${nice(now.ends_on)}. You can start ${y.name} from the next day.`)
       const owing: string[] = []
       for (const s of left)
         try { await this.students.recordExit(q, ctx, s.student_id, s.last_day, '', `Left after ${s.section}`) } catch (e) {

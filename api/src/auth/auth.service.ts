@@ -83,6 +83,11 @@ export class AuthService {
     await this.db.tx(null, async (q) => { await this.repo.stopSecondStep(q, ctx.userId); await this.repo.clearAttempts(q, key) })
   }
 
+  /** Whoever keeps using the app stays logged in. Not the platform owner, whose login opens every school, nor someone with a temporary password. */
+  async stay(ctx: Ctx) {
+    return !ctx.isPlatformOwner && !ctx.mustChangePassword && this.db.tx(null, (q) => this.repo.extendSession(q, ctx.tokenHash))
+  }
+
   logout(ctx: Ctx) {
     return this.db.tx(null, (q) => this.repo.endSession(q, ctx.tokenHash))
   }
