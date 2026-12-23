@@ -2,8 +2,8 @@
 # Load test on the server itself, on a separate copy: sudo bash scripts/load.sh
 # The live site keeps running. The copy may use processors 0-5 only, and has a memory limit. Everything is removed at the end.
 set -euo pipefail
-cd "${APP_DIR:-/opt/apps/adyasetu}"
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "${APP_DIR:-/opt/apps/adyasetu}"
 LIVE_PORT=$(sed -n 's/^APP_PORT=//p' .env); LIVE_PORT=${LIVE_PORT:-3000}
 PASS=$(openssl rand -hex 16); LOGIN=$(sed -n 's/^.*[Pp]assword[^:]*: *//p' sample-logins.txt | head -1 | tr -d '\r')
 [ -n "$LOGIN" ] || { echo 'No password found in sample-logins.txt'; exit 1; }
