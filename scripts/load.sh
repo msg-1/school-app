@@ -1,6 +1,6 @@
 #!/bin/bash
 # Load test on the server itself, on a separate copy: sudo bash scripts/load.sh
-# The live site keeps running. The copy may use processors 0-11 only, and has a memory limit. Everything is removed at the end.
+# The live site keeps running. The copy may use processors 0-5 only, and has a memory limit. Everything is removed at the end.
 set -euo pipefail
 cd "${APP_DIR:-/opt/apps/adyasetu}"
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -8,7 +8,7 @@ LIVE_PORT=$(sed -n 's/^APP_PORT=//p' .env); LIVE_PORT=${LIVE_PORT:-3000}
 PASS=$(openssl rand -hex 16); LOGIN=$(sed -n 's/^.*[Pp]assword[^:]*: *//p' sample-logins.txt | head -1 | tr -d '\r')
 [ -n "$LOGIN" ] || { echo 'No password found in sample-logins.txt'; exit 1; }
 IMAGE=$(docker compose images -q app | head -1)
-CPUS=${CPUS:-0-11}
+CPUS=${CPUS:-0-5}
 clean() { kill "${STATS:-}" 2>/dev/null || true; docker rm -fv load-tester load-app load-db >/dev/null 2>&1 || true; docker network rm load-net >/dev/null 2>&1 || true; }
 trap clean EXIT
 clean
@@ -25,6 +25,6 @@ sleep 6
 STATS=$!
 docker run --name load-tester --network host --cpuset-cpus "$CPUS" --memory 2g -v "$HERE/load.mjs:/app/scripts/load.mjs:ro" \
   -e OWNER_DATABASE_URL="postgres://postgres:$PASS@127.0.0.1:5439/school_load" -e SAMPLE_PASSWORD="$LOGIN" -e LIVE="http://127.0.0.1:$LIVE_PORT" \
-  -e STEPS -e SECONDS="${STEP_SECONDS:-60}" -e SOAK -e LOGINS "$IMAGE" node /app/scripts/load.mjs 2>&1 | tee "$HERE/load-result.txt"
+  -e STEPS -e SECONDS="${STEP_SECONDS:-60}" -e SOAK -e LOGINS -e CODES=1 "$IMAGE" node /app/scripts/load.mjs 2>&1 | tee "$HERE/load-result.txt"
 echo "app restarts: $(docker inspect -f '{{.RestartCount}} stopped by memory: {{.State.OOMKilled}} running: {{.State.Running}}' load-app)" | tee -a "$HERE/load-result.txt"
 docker logs load-app 2>&1 | grep -iE 'error|fail' | cut -c1-160 | sort | uniq -c | sort -rn | head -10 | tee -a "$HERE/load-result.txt"

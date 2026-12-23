@@ -56,7 +56,7 @@ function call(person, method, path, body, name = path) {
       seen.all++
       seen.codes.set(status, (seen.codes.get(status) ?? 0) + 1)
       // 409 is a proper answer, such as "someone else changed this".
-      if (status === 0 || status === 429 || status >= 500 || status === 401) { seen.bad++; const w = `${status} ${key} ${text.slice(0, 80)}`; seen.why.set(w, (seen.why.get(w) ?? 0) + 1) }
+      if (status === 0 || (status >= 400 && status !== 409)) { seen.bad++; const w = `${status} ${key} ${text.slice(0, 80)}`; seen.why.set(w, (seen.why.get(w) ?? 0) + 1) }
       done({ status, ms, headers, get body() { try { return JSON.parse(text) } catch { return null } } })
     }
     const req = http.request(BASE + path, { method, agent, timeout: 30_000, headers: { ...(person?.cookie && { cookie: person.cookie }), ...(data && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }) } }, (res) => {
@@ -181,7 +181,8 @@ const round = (n) => Math.round(n)
 function line(what, s, secs) {
   const r = { what, perSecond: round(s.all / secs), half: round(at(s.page, 0.5)), most: round(at(s.page, 0.95)), worst: round(at(s.page, 0.99)), bad: s.bad, badPct: +((100 * s.bad) / Math.max(1, s.all)).toFixed(2), mbit: +((s.bytes * 8) / secs / 1e6).toFixed(1), cpu: host.top, temp: round(host.temp), freeGb: +host.free.toFixed(1), liveMs: round(host.live), testerLag: round(host.lag) }
   console.log(`${String(what).padStart(14)} | ${String(r.perSecond).padStart(5)} req/s | page: half ${r.half} ms, 95% ${r.most} ms, 99% ${r.worst} ms | failed ${r.bad} (${r.badPct}%) | ${r.mbit} Mbit/s | server cpu ${r.cpu}% ${r.temp}°C, ${r.freeGb} GB free | live site ${r.liveMs} ms${r.testerLag > 200 ? ` | TESTER SLOW ${r.testerLag} ms` : ''}`)
-  for (const [w, n] of s.why) console.log(`                 ${n} x ${w}`)
+  for (const [w, n] of [...s.why].slice(0, 12)) console.log(`                 ${n} x ${w}`)
+  if (process.env.CODES) console.log('                 answers:', JSON.stringify([...s.codes]))
   host.top = host.live = host.lag = host.temp = 0
   return r
 }
