@@ -29,7 +29,8 @@ jobs:
       - run: |
           for name in POSTGRES_PASSWORD APP_DB_PASSWORD BACKUP_PASSWORD; do echo "$name=$(openssl rand -hex 24)"; done > .env
           echo DOMAIN=localhost >> .env
-      - run: docker compose --profile https up -d --build
+      # The machine sometimes holds port 443 itself for a moment. It shows who, and tries once more.
+      - run: docker compose --profile https up -d --build || { sudo ss -tanp '( sport = :443 )'; sleep 15; docker compose --profile https up -d; }
       - run: bash scripts/server-check.sh
       - if: failure()
         run: docker compose --profile https logs --tail 60
