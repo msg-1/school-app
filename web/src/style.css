@@ -91,11 +91,13 @@ aside { position: sticky; top: var(--top); height: calc(100dvh - var(--top)); ov
 nav { flex: 1; display: flex; flex-direction: column; }
 /* Each menu group is a box with its name along the top. */
 /* The product's own name, in the colours of its logo. The school's name stays the big one. */
-.ours { padding: .8rem .7rem 0; }
+.ours { padding: .8rem .7rem; background: inherit; }
+/* Stays while the menu scrolls, as the school's name does. On a phone the menu opens only for a moment and needs the room. */
+@media (min-width: 52.01rem) { .ours { position: sticky; top: 0; z-index: 1; } aside { scroll-padding-top: 5rem; } }
 .ours p { display: flex; align-items: center; gap: .65rem; margin: 0; padding: 0 .45rem; line-height: 1.2; }
 .ours img { flex: none; width: 2.6rem; height: auto; }
 .ours b { display: block; font-size: var(--t-l); color: #031f4c; } .ours i { font-style: normal; color: #026ccd; }
-aside nav { padding: .8rem .7rem 1rem; }
+aside nav { padding: 0 .7rem 1rem; }
 aside nav section { margin-bottom: .8rem; padding: .35rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); }
 aside nav h2 { margin-bottom: .25rem; padding: .3rem .6rem; font-size: var(--t-s); font-weight: var(--bold); color: var(--soft); }
 aside nav a { display: flex; align-items: center; gap: .65rem; font-size: var(--t-m); min-height: 2.65rem; padding: .2rem .45rem; line-height: 1.25; color: inherit; border-radius: var(--r-s); text-decoration: none; }
