@@ -37,6 +37,8 @@ export const AREAS = {
 export type Area = keyof typeof AREAS
 export const AREA_KEYS = Object.keys(AREAS) as Area[]
 
+export const moduleOf = (area: Area) => (AREAS[area] as AreaRule).module
+
 export type Override = { role: Role; area: Area; access: Level }
 export type Access = Record<Area, Level>
 
@@ -50,7 +52,7 @@ export function roleAccess(role: Role, area: Area, overrides: Override[]): Level
 /** A person with several roles gets the widest access any of them gives. What the head set for this person alone goes before their roles, but takes nothing from someone with the head's access. */
 export function accessFor(roles: Role[], overrides: Override[], modules: string[] | null, personal: Partial<Access> = {}): Access {
   const isOff = (area: Area) => {
-    const m = (AREAS[area] as AreaRule).module
+    const m = moduleOf(area)
     return !!m && !!modules && !modules.includes(m)
   }
   const widest = (area: Area) =>

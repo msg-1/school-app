@@ -67,7 +67,7 @@ async function demo() {
   await app.listen(0)
   const base = await app.getUrl().then((u) => u.replace('[::1]', 'localhost'))
   const owner = await login(base, 'owner@demo.test', DEMO_PASSWORD)
-  const s = await must(owner('POST', '/platform/schools', { name: 'Your School Name', pack: 'medium', firstName: 'Principal', lastName: '', email: 'admin@demo.test' }))
+  const s = await must(owner('POST', '/platform/schools', { name: 'Your School Name', pack: 'medium', features: ['attendance', 'timetable', 'diary', 'fees', 'tests', 'exams', 'transport'], firstName: 'Principal', lastName: '', email: 'admin@demo.test' }))
   const admin = await firstLogin(base, 'admin@demo.test', s.temporaryPassword)
   await must(admin('PUT', '/school', { name: 'Your School Name', registrationNo: 'DEMO-001', phone: '040 5550 0100', email: 'office@demo.test', address: 'School Road, Your City' }))
   await must(admin('PUT', '/structure/courses', { add: ['pre-primary', 'primary', 'middle', 'secondary'] }))
@@ -135,7 +135,6 @@ async function demo() {
   const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
   for (const p of (await must(admin('GET', `/accounts/salaries?month=${lastMonth}`))).slice(0, 4)) await must(admin('POST', '/accounts/salaries', out(28000, 2, { staffId: p.id, month: lastMonth })))
   // A question bank and one test for the first section, whose parent has a login.
-  await must(admin('PUT', '/settings/modules', { value: ['attendance', 'timetable', 'diary', 'fees', 'tests', 'exams', 'transport'] }))
   const one = tt.batches[0]
   const chapter = await must(admin('POST', `/syllabus/${one.subjects[1].id}/chapters`, { title: 'Counting to 20' }))
   await must(admin('POST', `/syllabus/chapters/${chapter.id}/questions`, { questions: [

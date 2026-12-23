@@ -90,7 +90,7 @@ class School {
     const { plan, r } = this
     const person = worker(r)
     this.head = { email: `head@${plan.domain}`, phone: this.nextPhone(true) }
-    const made = await must(owner('POST', '/platform/schools', { name: plan.name, pack: plan.pack, ...person, ...this.head }))
+    const made = await must(owner('POST', '/platform/schools', { name: plan.name, pack: plan.pack, features: plan.features, ...person, ...this.head }))
     this.id = made.id
     this.admin = await login(base, this.head.email, made.temporaryPassword)
     await this.post('/auth/change-password', { current: made.temporaryPassword, next: this.password })
@@ -342,7 +342,7 @@ class School {
       const { id } = await enter(p.on, '/payments', { studentId: p.s.id, amountPaise: total, mode: p.mode, paidOn: p.on, reference, requestKey: randomUUID(), parts: p.parts, lateFor: p.late ? [p.late] : [] })
       if (!leaving.has(p.s)) receipts.push({ id, mode: p.mode, on: p.on })
     }
-    for (const x of [...receipts.filter((x) => x.mode === 'cheque').slice(-2), ...receipts.slice(-9, -8)]) await this.post(`/payments/${x.id}/reverse`, { reason: x.mode === 'cheque' ? 'The bank returned the cheque' : 'Entered for the wrong student' })
+    for (const x of new Set([...receipts.filter((x) => x.mode === 'cheque').slice(-2), ...receipts.slice(-9, -8)])) await this.post(`/payments/${x.id}/reverse`, { reason: x.mode === 'cheque' ? 'The bank returned the cheque' : 'Entered for the wrong student' })
     for (const [i, [s, on]] of [...leaving].entries()) {
       await this.post(`/students/${s.id}/exit`, { on, tcNo: `TC/2026/${String(i + 1).padStart(3, '0')}`, reason: r.pick(['Family moved to another city', 'Joined a school nearer home', 'Father transferred']) })
       s.to = on

@@ -8,7 +8,7 @@ export type Place = { level: number; course: string; className: string }
 export type Fee = { name: string; applies: 'all' | 'new' | 'chosen'; for(p: Place): boolean; pay: [day: string, rupees: (p: Place) => number][]; share?: number }
 export type Stop = [name: string, lat: number, lng: number, monthly: number]
 export type Plan = {
-  name: string; short: string; domain: string; pack: 'small' | 'medium' | 'large'; reg: string; phone: string; address: string; city: string; colour: string; prefix: string
+  name: string; short: string; domain: string; pack: 'small' | 'medium' | 'large'; /** Left out, the usual ones of the pack. */ features?: string[]; reg: string; phone: string; address: string; city: string; colour: string; prefix: string
   courses: string[]; own?: { name: string; pass: number; classes: [string, string[]][] }
   sections(p: Place): number; size: [number, number]; settings: Record<string, unknown>; holidays?: [string, string, string][]
   periods: [start: string, minutes: number, count: number]
@@ -79,9 +79,9 @@ export const PLANS: Plan[] = [
     notices: ['The Winter Concert is on 30 January at 5 pm in the main auditorium. Each family may bring two guests.', 'Second Term answer sheets are being given to students this week. Please check them and send them back signed.'],
   },
   {
-    name: 'Navajyothi High School', short: 'navajyothi', domain: 'navajyothi.test', pack: 'medium', reg: 'TS/DEMO/36210', phone: '0870 555 0130', address: 'Near Clock Tower, Naimnagar, Hanamkonda 506001', city: 'Hanamkonda', colour: '#965f45', prefix: 'NJ',
+    name: 'Navajyothi High School', short: 'navajyothi', domain: 'navajyothi.test', pack: 'medium', features: ['attendance', 'timetable', 'diary', 'fees', 'tests', 'exams', 'transport'], reg: 'TS/DEMO/36210', phone: '0870 555 0130', address: 'Near Clock Tower, Naimnagar, Hanamkonda 506001', city: 'Hanamkonda', colour: '#965f45', prefix: 'NJ',
     courses: ['state-pre-primary', 'state-primary', 'state-middle', 'state-secondary'], sections: (p) => (p.level >= 6 ? 2 : 1), size: [26, 34], periods: ['09:15', 40, 8],
-    settings: { modules: ['attendance', 'timetable', 'diary', 'fees', 'tests', 'exams', 'transport'], feePlan: 'monthly', exitNeedsFees: 'yes', moneyApproval: 'everyone', entryLateDays: 31, busPartMonth: 'half', font: 'mukta', textSize: 'large' },
+    settings: { feePlan: 'monthly', exitNeedsFees: 'yes', moneyApproval: 'everyone', entryLateDays: 31, busPartMonth: 'half', font: 'mukta', textSize: 'large' },
     fees: [
       { name: 'Monthly fee', applies: 'all', for: always, pay: every(TEN, 10, steps([0, 900], [5, 1200], [7, 1500], [10, 1900])) },
       { name: 'Examination fee', applies: 'all', for: (p) => p.level >= 1, pay: [['2026-09-25', () => 350], ['2027-02-15', () => 350]] },
@@ -101,9 +101,9 @@ export const PLANS: Plan[] = [
     notices: ['Special classes for Class 10 are held every day from 4:30 pm to 5:30 pm until the board exams.', 'Please pay the December fee before the Christmas holidays.'],
   },
   {
-    name: 'Akshara Junior College', short: 'akshara', domain: 'akshara.test', pack: 'large', reg: 'TSBIE/DEMO/20417', phone: '0878 555 0140', address: 'Mukarampura Main Road, Karimnagar 505001', city: 'Karimnagar', colour: '#5c6a8a', prefix: 'AJ',
+    name: 'Akshara Junior College', short: 'akshara', domain: 'akshara.test', pack: 'large', features: ['attendance', 'timetable', 'diary', 'fees', 'tests', 'exams'], reg: 'TSBIE/DEMO/20417', phone: '0878 555 0140', address: 'Mukarampura Main Road, Karimnagar 505001', city: 'Karimnagar', colour: '#5c6a8a', prefix: 'AJ',
     courses: ['state-mpc', 'state-bipc', 'state-mec', 'state-cec'], sections: (p) => (/mpc/.test(p.course) ? 2 : 1), size: [28, 38], periods: ['09:00', 50, 7],
-    settings: { modules: ['attendance', 'timetable', 'diary', 'fees', 'tests', 'exams'], sessionsPerDay: 2, lowAttendance: 75, feePlan: 'quarterly', joinMidYear: 'all', receiptStyle: 'letter', maxDiscount: 40, studentsWrite: 'yes', menu: 'tint' },
+    settings: { sessionsPerDay: 2, lowAttendance: 75, feePlan: 'quarterly', joinMidYear: 'all', receiptStyle: 'letter', maxDiscount: 40, studentsWrite: 'yes', menu: 'tint' },
     fees: [
       { name: 'College fee', applies: 'all', for: always, pay: every(['2026-06', '2026-09', '2026-12'], 20, (p) => (/bipc/.test(p.course) ? 19000 : /mpc/.test(p.course) ? 18000 : /mec/.test(p.course) ? 14000 : 12000)) },
       { name: 'Admission fee', applies: 'new', for: always, pay: [['2026-06-15', () => 2000]] },

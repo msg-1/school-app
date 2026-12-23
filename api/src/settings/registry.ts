@@ -21,6 +21,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const monthOptions = MONTHS.map((label, i) => ({ value: i + 1, label }))
 const month = z.int().min(1).max(12)
 
+/** The parts of the app. The platform owner chooses which of them a school gets. */
 export const MODULES = [
   { value: 'attendance', label: 'Attendance' },
   { value: 'timetable', label: 'Timetable' },
@@ -92,7 +93,7 @@ export const SETTINGS = {
   modules: {
     group: 'Parts of the app',
     label: 'Parts of the app this school uses',
-    help: 'Turning one off hides it from everyone. Its records are kept. Parts still being built appear when they are ready.',
+    help: 'These are the parts your school has. Turning one off hides it from everyone. Its records are kept.',
     input: { kind: 'many', options: MODULES },
     check: z.array(z.enum(MODULES.map((m) => m.value) as [string, ...string[]])).transform((v) => [...new Set(v)]),
     start: MODULES.map((m) => m.value),
@@ -312,6 +313,11 @@ export const SETTINGS = {
   textSize: { group: 'Colours and style', label: 'Text size', help: 'Small fits more on a screen. Large is easier to read.', input: { kind: 'look', options: TEXT_SIZES }, check: textOf(TEXT_SIZES), start: 'normal' },
 } as const satisfies Record<string, SettingDef>
 export type SettingKey = keyof typeof SETTINGS
+
+/** The part of the app a group of rules is about. A school without that part does not see them. */
+const GROUP_PART: Record<string, string> = { Attendance: 'attendance', Diary: 'diary', Exams: 'exams', Fees: 'fees', Accounts: 'fees', Transport: 'transport' }
+/** The weekly days off are also for the timetable and the buses. */
+export const partOf = (key: string, group: string) => (key === 'weeklyOff' ? undefined : GROUP_PART[group])
 
 /** What a new school starts with. The admin can change all of it afterwards. */
 export const PACKS = {

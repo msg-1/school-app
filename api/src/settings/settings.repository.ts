@@ -13,6 +13,13 @@ export class SettingsRepository {
        order by key, effective_from desc, id desc`,
     )
   }
+  /** What the platform owner gave the school. */
+  async given(q: Tx) {
+    return (await q.one<{ features: string[] }>('select features from schools where id = current_school()'))!.features
+  }
+  setGiven(q: Tx, features: string[]) {
+    return q.rows('update schools set features = $1 where id = current_school()', [features])
+  }
   boards(q: Tx) {
     return q.rows<{ template_key: string | null }>('select distinct template_key from courses')
   }

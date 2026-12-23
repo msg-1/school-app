@@ -1,6 +1,6 @@
 import { Plus, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
-import { api, day, type Level, moment, ROLE_NAMES } from '../api'
+import { api, day, type Level, moment, ROLE_NAMES, rolesFor } from '../api'
 import { Dialog, PageIcon, Problem, Tabs, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
 import { FONTS, TEXT_SIZES } from '../theme'
 
@@ -112,8 +112,9 @@ export const LevelHelp = () => (
 )
 
 export function Permissions() {
-  const { data, error, reload } = useLoad<{ roles: string[]; areas: { area: string; label: string; allowed: Level[]; access: Record<string, Level> }[] }>('/permissions')
+  const { data, error, reload } = useLoad<{ areas: { area: string; label: string; allowed: Level[]; access: Record<string, Level> }[] }>('/permissions')
   const [role, setRole] = useState('teacher')
+  const { me } = useMe()
   const save = useSave()
   const toast = useToast()
   return (
@@ -123,7 +124,7 @@ export function Permissions() {
       <LevelHelp />
       <Problem error={error ?? save.error} />
       {data && <>
-        <Tabs label="Role" value={role} onChange={setRole} options={data.roles.filter((r) => r !== 'admin').map((r) => ({ value: r, label: ROLE_NAMES[r]! }))} />
+        <Tabs label="Role" value={role} onChange={setRole} options={rolesFor(me).filter(([r]) => r !== 'admin').map(([value, label]) => ({ value, label }))} />
         <table className="roles">
           <tbody>{data.areas.map((a) => (
             <tr key={a.area}><th scope="row">{a.label}</th>

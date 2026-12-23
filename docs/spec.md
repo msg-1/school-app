@@ -261,7 +261,7 @@ A school admin can change any school policy from a settings screen, without a co
 
 | Area | Settings | Starting value |
 | --- | --- | --- |
-| Modules | Turn transport, tests, exams, diary and others on or off | Set by school level, below |
+| Modules | Hide transport, tests, exams, diary and others. Only the platform owner can give a school more of them | What the platform owner ticked |
 | Roles | What each role can view or edit | The permissions table above |
 | Admission form | Show, hide or require each field; add custom fields; number format | Name, phone, admission number and joining date required |
 | Class structure | Boards, streams, classes, sections, subjects, academic year months | CBSE, ICSE and State Board sets, June to April |
@@ -279,7 +279,7 @@ A school admin can change any school policy from a settings screen, without a co
 
 ### Starting packs
 
-The platform owner picks a pack when adding a school, and the admin can change anything in it afterwards. The packs are a working judgement, to be adjusted with the trial school.
+The platform owner picks a pack when adding a school, and ticks the features the school gets (`schools.features`). The pack only suggests them. The owner can change them at any time on the page Schools. A school sees nothing of a feature it does not have: no page, rule, permission or role. Its records are kept. The admin can hide a feature but not add one, and can change everything else in the pack. The packs are a working judgement, to be adjusted with the trial school.
 
 | Setting | Small school | Mid-size school | Large school |
 | --- | --- | --- | --- |

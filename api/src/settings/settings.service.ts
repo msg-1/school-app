@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common'
 import { audit } from '../audit/audit.service.js'
-import type { SchoolCtx } from '../common/context.js'
+import type { Ctx, SchoolCtx } from '../common/context.js'
 import { Db, type Tx } from '../common/db.js'
 import { AppError } from '../common/errors.js'
-import { type Area, AREA_KEYS, AREAS, type Level, type Override, type Role, roleAccess, ROLES } from '../common/permissions.js'
-import { type Rules, rulesOf, type SettingDef, type SettingKey, SETTINGS } from './registry.js'
+import { type Area, AREA_KEYS, AREAS, type Level, moduleOf, type Override, type Role, roleAccess, ROLES } from '../common/permissions.js'
+import { partOf, type Rules, rulesOf, type SettingDef, type SettingKey, SETTINGS, MODULES } from './registry.js'
 import { SettingsRepository } from './settings.repository.js'
 
 @Injectable()
@@ -22,15 +22,31 @@ export class SettingsService {
     return Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, saved[k] ?? d.start])) as Record<SettingKey, any>
   }
 
+  /** What the school was given, and what its head hides of that. */
+  async features(q: Tx) {
+    const given = await this.repo.given(q)
+    const shown = (await this.values(q)).modules as string[]
+    return { features: given, hidden: given.filter((m) => !shown.includes(m)) }
+  }
+  /** A part that is new for the school is shown at once. What its head had hidden stays hidden. */
+  async give(q: Tx, ctx: Ctx & { schoolId: string }, features: string[]) {
+    const old = await this.features(q)
+    if ([...features].sort().join() === [...old.features].sort().join()) return
+    await this.repo.setGiven(q, features)
+    await this.repo.add(q, ctx, 'modules', features.filter((m) => !old.hidden.includes(m)), null)
+    const names = (list: string[]) => MODULES.filter((m) => list.includes(m.value)).map((m) => m.label)
+    await audit(q, ctx, 'changed', 'features', ctx.schoolId, { features: names(old.features) }, { features: names(features) })
+  }
+
   /** A setting on any day: what applied then, not what applies today. */
   async over(q: Tx, key: SettingKey) {
     const list = await this.repo.over(q, key)
     return (day: string) => list.find((r) => r.effective_from <= day)?.value ?? SETTINGS[key].start
   }
 
-  async look(q: Tx) {
+  async look(q: Tx, modules: string[]) {
     const v = await this.values(q)
-    return { colour: v.colour as string, icons: v.icons as string, menu: v.menu as string, font: v.font as string, textSize: v.textSize as string, modules: v.modules as string[], studentsWrite: v.studentsWrite === 'yes' }
+    return { colour: v.colour as string, icons: v.icons as string, menu: v.menu as string, font: v.font as string, textSize: v.textSize as string, modules, studentsWrite: v.studentsWrite === 'yes' }
   }
 
   list(ctx: SchoolCtx) {
@@ -38,11 +54,16 @@ export class SettingsService {
       const values = await this.values(q)
       const scheduled = await this.repo.scheduled(q)
       const boards = await this.repo.boards(q)
+      const given = await this.repo.given(q)
       const used = new Set<Rules>(boards.length ? boards.map((b) => rulesOf(b.template_key)) : ['main'])
-      return (Object.entries(SETTINGS) as [string, SettingDef][]).filter(([, d]) => !d.rules || used.has(d.rules)).map(([key, { group, label, help, input, rules }]) => ({
+      return (Object.entries(SETTINGS) as [string, SettingDef][]).filter(([key, d]) => {
+        const part = partOf(key, d.group)
+        return (!d.rules || used.has(d.rules)) && (!part || !ctx.modules || ctx.modules.includes(part))
+      }).map(([key, { group, label, help, input, rules }]) => ({
         // With one set of rules, there is nothing to tell apart.
-        key, group, label: rules && used.size === 1 ? label.split(':')[0]! : label, help, input,
-        value: values[key as SettingKey],
+        key, group, label: rules && used.size === 1 ? label.split(':')[0]! : label, help,
+        input: key === 'modules' ? { ...input, options: MODULES.filter((m) => given.includes(m.value)) } : input,
+        value: key === 'modules' ? given.filter((m) => values.modules.includes(m)) : values[key as SettingKey],
         scheduled: scheduled.filter((s) => s.key === key).map((s) => ({ value: s.value, from: s.effective_from })),
       }))
     })
@@ -57,6 +78,10 @@ export class SettingsService {
     const checked = this.def(key).check.safeParse(value)
     if (!checked.success) throw new AppError(400, 'INVALID_INPUT', 'This value is not allowed here. Choose a listed option, or a number within the limit.')
     return this.db.tx(ctx, async (q) => {
+      if (key === 'modules') {
+        const given = await this.repo.given(q)
+        if ((checked.data as string[]).some((m) => !given.includes(m))) throw new AppError(403, 'NOT_GIVEN', 'Your school does not have this part of the app. Ask AdyaSetu to add it.')
+      }
       const before = (await this.values(q))[key as SettingKey]
       const row = await this.repo.add(q, ctx, key, checked.data, from)
       await audit(q, ctx, 'changed', 'setting', key, { value: before }, { value: checked.data, from: row!.effective_from })
@@ -80,8 +105,7 @@ export class SettingsService {
     return this.db.tx(ctx, async (q) => {
       const o = (await this.repo.overrides(q)) as Override[]
       return {
-        roles: ROLES,
-        areas: AREA_KEYS.map((area) => ({
+        areas: AREA_KEYS.filter((area) => { const m = moduleOf(area); return !m || !ctx.modules || ctx.modules.includes(m) }).map((area) => ({
           area,
           label: AREAS[area].label,
           allowed: AREAS[area].allowed,

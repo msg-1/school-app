@@ -80,6 +80,34 @@ describe('schools are kept apart', () => {
     assert.equal((await mine('GET', '/staff')).status, 403)
     assert.equal((await w.a.admin('POST', `/platform/schools/${w.b.id}/open`)).status, 403)
   })
+  test('a school has only the features it was given, and its head cannot add others', async () => {
+    const s = await ok(w.owner('POST', '/platform/schools', { name: 'Few Features', pack: 'large', features: ['attendance', 'fees'], firstName: 'Head', email: 'few@test.test' }))
+    const head = await firstLogin(w.base, 'few@test.test', s.temporaryPassword)
+    const modules = async () => (await ok(head('GET', '/auth/me'))).school.modules.sort()
+    const setting = async () => (await ok(head('GET', '/settings'))).find((x: any) => x.key === 'modules')
+    const give = (features: string[]) => ok(w.owner('PUT', `/platform/schools/${s.id}/features`, { features }))
+    assert.deepEqual(await modules(), ['attendance', 'fees'])
+    assert.deepEqual([(await head('GET', '/exams')).status, (await head('GET', '/transport')).status, (await head('GET', '/fees/sections')).status], [403, 403, 200])
+    // The rules and permissions of the other parts are not listed either.
+    assert.deepEqual((await setting()).input.options.map((o: any) => o.value), ['attendance', 'fees'])
+    assert.ok(!(await ok(head('GET', '/settings'))).some((x: any) => ['Exams', 'Diary', 'Transport'].includes(x.group)))
+    assert.ok(!(await ok(head('GET', '/permissions'))).areas.some((a: any) => ['exams', 'transport'].includes(a.area)))
+    assert.equal((await head('PUT', '/settings/modules', { value: ['attendance', 'fees', 'exams'] })).status, 403)
+    assert.equal((await head('PUT', `/platform/schools/${s.id}/features`, { features: ['exams'] })).status, 403)
+    assert.equal((await w.owner('PUT', `/platform/schools/${s.id}/features`, { features: ['hostel'] })).status, 400)
+    // What the head hides stays hidden when the school gets more. The new part shows at once.
+    await ok(head('PUT', '/settings/modules', { value: ['fees'] }))
+    await give(['attendance', 'fees', 'exams'])
+    assert.deepEqual(await modules(), ['exams', 'fees'])
+    assert.equal((await head('GET', '/exams')).status, 200)
+    const d = await ok(w.owner('GET', `/platform/schools/${s.id}`))
+    assert.deepEqual([d.features.sort(), d.hidden], [['attendance', 'exams', 'fees'], ['attendance']])
+    // Undoing an old setting brings back nothing that was taken away.
+    await give(['fees'])
+    await ok(head('POST', '/settings/modules/undo'))
+    assert.deepEqual(await modules(), ['fees'])
+    assert.equal((await head('GET', '/exams')).status, 403)
+  })
   test('a paused school is closed to everyone but the platform owner, and keeps its records', async () => {
     const s = await ok(w.owner('POST', '/platform/schools', { name: 'Paused', pack: 'small', firstName: 'Head', email: 'paused@test.test' }))
     const head = await firstLogin(w.base, 'paused@test.test', s.temporaryPassword)
@@ -113,7 +141,7 @@ describe('roles', () => {
     'GET /health': 'open', 'POST /auth/second-step': [], 'POST /auth/second-step/confirm': [], 'DELETE /auth/second-step': [],
     'POST /auth/login': 'open', 'POST /auth/logout': 'open', 'POST /auth/change-password': 'open', 'POST /auth/school': 'open', 'POST /auth/tour-seen': 'open', 'GET /auth/me': 'open',
     'POST /problems': 'open', 'POST /problems/screen': 'open', 'GET /platform/problems': [], 'PUT /platform/problems/:id': [],
-    'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [], 'GET /platform/schools/:id': [], 'PUT /platform/schools/:id': [], 'DELETE /platform/schools/:id': [], 'DELETE /platform/students/:id': [], 'DELETE /platform/staff/:id': [], 'DELETE /platform/messages/:id': [], 'POST /platform/schools/:id/open': [], 'POST /platform/schools/leave': [], 'GET /platform/password-requests': [], 'POST /platform/password-requests': [],
+    'GET /platform/schools': [], 'POST /platform/schools': [], 'POST /platform/schools/:id/reset-head': [], 'GET /platform/schools/:id': [], 'PUT /platform/schools/:id': [], 'PUT /platform/schools/:id/features': [], 'DELETE /platform/schools/:id': [], 'DELETE /platform/students/:id': [], 'DELETE /platform/staff/:id': [], 'DELETE /platform/messages/:id': [], 'POST /platform/schools/:id/open': [], 'POST /platform/schools/leave': [], 'GET /platform/password-requests': [], 'POST /platform/password-requests': [],
     'POST /platform/logins/find': [], 'POST /platform/logins/reset': [],
     'POST /public/forgot-password': 'open', 'GET /public/demo-times': 'open', 'POST /public/enquiries': 'open', 'GET /platform/enquiries': [], 'PUT /platform/enquiries/:id': [], 'DELETE /platform/enquiries/:id': [],
     'GET /settings': admin, 'GET /settings/:key/history': admin, 'PUT /settings/:key': admin, 'POST /settings/:key/undo': admin,

@@ -80,6 +80,8 @@ export type Me = {
 export const ROLE_NAMES: Record<string, string> = {
   admin: 'Head', teacher: 'Teacher', accountant: 'Accountant', transport_manager: 'Transport manager', driver: 'Driver', attendant: 'Bus attendant',
 }
+/** A school without buses needs nobody for them. */
+export const rolesFor = (me: Me) => Object.entries(ROLE_NAMES).filter(([r]) => me.school!.modules.includes('transport') || !['transport_manager', 'driver', 'attendant'].includes(r))
 /** A board or class with its other names, such as LKG / PP1 / Lower Kindergarten. */
 export const names = (x: { name: string; other_names: string }) => [x.name, ...x.other_names.split(', ')].filter(Boolean).join(' / ')
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

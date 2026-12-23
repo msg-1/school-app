@@ -13,14 +13,19 @@ import { hashPassword, temporaryPassword } from '../common/passwords.js'
 import { contact, contactMessage, email, id, loginName, optionalText, phone, text, Valid } from '../common/validate.js'
 import { type Pack, PACKS, SETTINGS } from '../settings/registry.js'
 import { SettingsRepository } from '../settings/settings.repository.js'
+import { SettingsService } from '../settings/settings.service.js'
 import { StaffRepository } from '../staff/staff.repository.js'
 import { StaffService } from '../staff/staff.service.js'
 import { LoginsRepository, PasswordRequests } from './requests.js'
 
+const features = SETTINGS.modules.check
+const Features = z.object({ features })
 const School = z
   .object({
     name: text('the school name'),
     pack: z.enum(Object.keys(PACKS) as [Pack, ...Pack[]], { error: 'Choose a starting pack.' }),
+    /** Left out, the school gets the parts of its pack. */
+    features: features.optional(),
     firstName: text("the head’s first name", 60),
     lastName: optionalText(60),
     phone: phone.nullish().transform((v) => v ?? null),
@@ -53,8 +58,8 @@ export class PlatformRepository {
   setPause(q: Tx, id: string, reason: string | null) {
     return q.rows('update schools set is_on = $2::text is null, pause_reason = $2, paused_at = case when $2::text is not null then coalesce(paused_at, now()) end where id = $1', [id, reason])
   }
-  addSchool(q: Tx, id: string, name: string, pack: string) {
-    return q.rows('insert into schools (id, name, pack) values ($1, $2, $3)', [id, name, pack])
+  addSchool(q: Tx, id: string, name: string, pack: string, features: string[]) {
+    return q.rows('insert into schools (id, name, pack, features) values ($1, $2, $3, $4)', [id, name, pack, features])
   }
 }
 
@@ -66,6 +71,7 @@ export class PlatformService {
     private repo: PlatformRepository,
     private academics: AcademicsRepository,
     private settings: SettingsRepository,
+    private rules: SettingsService,
     private staff: StaffRepository,
     private staffService: StaffService,
     private auth: AuthRepository,
@@ -82,9 +88,10 @@ export class PlatformService {
     const inSchool = { ...ctx, schoolId }
     const password = temporaryPassword()
     const hash = await hashPassword(password)
+    const start = { ...PACKS[b.pack], modules: b.features ?? PACKS[b.pack].modules }
     return this.db.tx(inSchool, async (q) => {
-      await this.repo.addSchool(q, schoolId, b.name, b.pack)
-      for (const [key, value] of Object.entries(PACKS[b.pack])) await this.settings.add(q, inSchool, key, value, null)
+      await this.repo.addSchool(q, schoolId, b.name, b.pack, start.modules)
+      for (const [key, value] of Object.entries(start)) await this.settings.add(q, inSchool, key, value, null)
       const now = new Date(Date.now() + 5.5 * 3_600_000)
       const first = SETTINGS.yearStart.start
       const startYear = now.getUTCMonth() + 1 >= first ? now.getUTCFullYear() : now.getUTCFullYear() - 1
@@ -93,14 +100,14 @@ export class PlatformService {
       const { userId, isNew } = await this.staffService.findOrAddUser(q, b, hash)
       const staffId = await this.staff.add(q, schoolId, userId, { ...b, qualification: '' })
       await this.staff.setRoles(q, schoolId, staffId, ['admin'])
-      await audit(q, inSchool, 'added', 'school', schoolId, null, { name: b.name, pack: b.pack })
+      await audit(q, inSchool, 'added', 'school', schoolId, null, { name: b.name, pack: b.pack, features: start.modules })
       return { id: schoolId, temporaryPassword: isNew ? password : null }
     })
   }
 
   async school(ctx: Ctx, id: string) {
     return this.inside(ctx, id, async (q, s) => ({
-      ...s, heads: (await this.staff.heads(q, null)).map((h) => ({ name: `${h.first_name} ${h.last_name}`.trim(), phone: h.phone, email: h.email, hasLoggedIn: !h.must_change_password })),
+      ...s, ...(await this.rules.features(q)), heads: (await this.staff.heads(q, null)).map((h) => ({ name: `${h.first_name} ${h.last_name}`.trim(), phone: h.phone, email: h.email, hasLoggedIn: !h.must_change_password })),
     }))
   }
   /** From now on this session works in that school, with the access of its head. */
@@ -120,6 +127,9 @@ export class PlatformService {
       await this.repo.setPause(q, id, reason)
       await audit(q, { ...ctx, schoolId: id }, reason ? 'paused' : 'started again', 'school', id, null, { name: s.name, ...(reason && { reason: PAUSE[reason] }) })
     })
+  }
+  async setFeatures(ctx: Ctx, id: string, list: string[]) {
+    await this.inside(ctx, id, (q) => this.rules.give(q, { ...ctx, schoolId: id }, list))
   }
   private inside<T>(ctx: Ctx, id: string, work: (q: Tx, school: Row) => Promise<T>) {
     return this.db.tx({ ...ctx, schoolId: id }, async (q) => {
@@ -208,6 +218,10 @@ export class PlatformController {
   @Put(':id') @HttpCode(204) @PlatformOwner()
   async setOn(@Who() ctx: Ctx, @Param('id') schoolId: string, @Body(new Valid(Power)) b: z.infer<typeof Power>) {
     await this.service.setOn(ctx, schoolId, b)
+  }
+  @Put(':id/features') @HttpCode(204) @PlatformOwner()
+  async setFeatures(@Who() ctx: Ctx, @Param('id') schoolId: string, @Body(new Valid(Features)) b: z.infer<typeof Features>) {
+    await this.service.setFeatures(ctx, schoolId, b.features)
   }
   @Post(':id/reset-head') @PlatformOwner()
   resetHead(@Who() ctx: Ctx, @Param('id') schoolId: string) {

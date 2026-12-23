@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, count, names } from '../api'
 import { newKey } from '../money'
-import { Alone, Confirm, Facts, Form, Page, Search, Select, type Sort, sorted, Split, Text, useCan, useLoad, useSave, useToast, useUnsaved } from '../ui'
+import { Alone, Confirm, Facts, Form, Page, Search, Select, type Sort, sorted, Split, Text, useCan, useLoad, useMe, useSave, useToast, useUnsaved } from '../ui'
 
 export function Classes() {
   const { id } = useParams()
@@ -12,6 +12,7 @@ export function Classes() {
   const [find, setFind] = useState('')
   const [sort, setSort] = useState<Sort>('class')
   const can = useCan('school')
+  const { me } = useMe()
   const go = useNavigate()
   const all: any[] | undefined = data?.courses.flatMap((c: any) => c.classes.map((k: any) => ({ ...k, board: c })))
   const words = find.trim().toLowerCase()
@@ -27,7 +28,7 @@ export function Classes() {
           : !k ? <p className="faint">This class is not on the list.</p>
           // New subjects get their ids after a save, so the form starts again from what was saved.
           : can ? <EditClass key={k.subjects.map((x: any) => x.id).join()} k={k} boards={data.courses} board={k.course_id} onDone={reload} />
-          : <Page title={names(k)} note={names(k.board)}><Facts rows={k.subjects.map((x: any) => [x.name, [x.is_elective ? 'Elective' : 'Everyone', ruleWords(rulesFrom(x))].filter(Boolean).join(', ')])} /></Page>)}
+          : <Page title={names(k)} note={names(k.board)}><Facts rows={k.subjects.map((x: any) => [x.name, [x.is_elective ? 'Elective' : 'Everyone', me.school!.modules.includes('exams') && ruleWords(rulesFrom(x))].filter(Boolean).join(', ')])} /></Page>)}
       </Split>
     </Page>
   )
@@ -48,6 +49,7 @@ function EditClass({ k, boards, board, onDone }: { k?: any; boards: any[]; board
   const [v, set] = useState(start)
   const [saved, setSaved] = useState(start)
   const [removing, setRemoving] = useState(false)
+  const exams = useMe().me.school!.modules.includes('exams')
   const s = useSave()
   const toast = useToast()
   const go = useNavigate()
@@ -76,7 +78,7 @@ function EditClass({ k, boards, board, onDone }: { k?: any; boards: any[]; board
               <input aria-label={`Subject ${i + 1}`} aria-invalid={!!s.fields[`subjects.${i}.name`]} value={r.name} autoFocus={!r.id && i > 0} onChange={(e) => change(r.key, { name: e.target.value })} />
               <label><input type="checkbox" checked={r.elective} onChange={(e) => change(r.key, { elective: e.target.checked })} />Elective</label>
               <button type="button" className="icon" title="Delete" aria-label={`Delete ${r.name || `subject ${i + 1}`}`} onClick={() => set({ ...v, subjects: v.subjects.filter((x) => x.key !== r.key) })}><Trash2 /></button>
-              <details className="subject-rules"><summary>Marks and passing<span>{ruleWords(r) || 'As usual'}</span></summary>
+              {exams && <details className="subject-rules"><summary>Marks and passing<span>{ruleWords(r) || 'As usual'}</span></summary>
                 <div>
                   <label className="tick"><input type="checkbox" checked={r.gradeOnly} onChange={(e) => change(r.key, { gradeOnly: e.target.checked })} />Show a grade only, and leave it out of the result</label>
                   <div className="pair">
@@ -89,11 +91,11 @@ function EditClass({ k, boards, board, onDone }: { k?: any; boards: any[]; board
                     </div>
                   </div>
                 </div>
-              </details>
+              </details>}
             </li>
           ))}</ol>
           <p className="after"><button type="button" onClick={() => set({ ...v, subjects: [...v.subjects, blank()] })}><CirclePlus />Add subject</button></p>
-          <p className="hint after">An elective is taken by some students only. Ready-made boards already have their rules under Marks and passing. Change them only if your board does. A new subject also goes to this class’s sections.</p>
+          <p className="hint after">An elective is taken by some students only. {exams && 'Ready-made boards already have their rules under Marks and passing. Change them only if your board does. '}A new subject also goes to this class’s sections.</p>
         </fieldset>
         {removed.length > 0 && <p className="notice">When you save, {removed.map((r) => r.name).join(', ')} will also leave this class’s sections, with {removed.length === 1 ? 'its' : 'their'} teachers.</p>}
       </Form>

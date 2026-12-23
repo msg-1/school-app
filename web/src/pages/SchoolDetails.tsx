@@ -66,15 +66,18 @@ function Preferences({ data, reload }: { data: Setting[]; reload: () => Promise<
   const toast = useToast()
   const can = useCan('settings')
   const of = (key: string) => data.find((x) => x.key === key)!
+  // Not there in a school without fees.
+  const shown = PREFERENCES.filter((k) => data.some((x) => x.key === k))
+  const fees = shown.includes('maxDiscount')
   const now = (key: string) => changes[key] ?? String(of(key).value)
   const month = (key: string) => words(of(key), of(key).value)
   // The discount goes first, since it is the only one that can be refused.
-  const changed = ['maxDiscount', 'yearStart', 'yearEnd'].filter((k) => now(k) !== String(of(k).value))
+  const changed = ['maxDiscount', 'yearStart', 'yearEnd'].filter((k) => shown.includes(k) && now(k) !== String(of(k).value))
   useUnsaved(changed.length > 0)
   const set = (key: string) => (v: string) => setChanges({ ...changes, [key]: v })
   return (
     <section><h2>School preferences</h2>
-      <p className="hint">Rules for the school year and for discounts.</p>
+      <p className="hint">Rules for the school year{fees && ' and for discounts'}.</p>
       <Form busy={s.busy} error={s.error} save="Save preferences" disabled={!can || !changed.length} onSubmit={() => s.run(async () => {
         for (const k of changed) await api('PUT', `/settings/${k}`, { value: changes[k] === '' ? null : Number(changes[k]) })
         toast('Preferences saved')
@@ -83,13 +86,13 @@ function Preferences({ data, reload }: { data: Setting[]; reload: () => Promise<
       })}>
         <h3>Academic year</h3>
         <div className="pair">{[['yearStart', 'Year starts from'], ['yearEnd', 'Year ends in']].map(([k, label]) => <Select key={k} label={label!} value={now(k!)} disabled={!can} onChange={set(k!)} options={of(k!).input.options.map((o) => ({ value: String(o.value), label: o.label }))} />)}</div>
-        <h3>Fees and discounts</h3>
-        <div className="pair"><Text label="Highest discount allowed (%)" type="number" min={0} max={100} step={1} value={now('maxDiscount')} disabled={!can} help="On each fee. Waivers have no limit." onChange={set('maxDiscount')} /></div>
+        {fees && <><h3>Fees and discounts</h3>
+        <div className="pair"><Text label="Highest discount allowed (%)" type="number" min={0} max={100} step={1} value={now('maxDiscount')} disabled={!can} help="On each fee. Waivers have no limit." onChange={set('maxDiscount')} /></div></>}
         <p className="hint">New months are used when you add the next year. The year that is running keeps its dates.</p>
-        <p className="after policy"><b>Active policy:</b><span className="yes">{month('yearStart')} to {month('yearEnd')}</span><span className="yes">Discounts up to {of('maxDiscount').value}%</span></p>
+        <p className="after policy"><b>Active policy:</b><span className="yes">{month('yearStart')} to {month('yearEnd')}</span>{fees && <span className="yes">Discounts up to {of('maxDiscount').value}%</span>}</p>
       </Form>
-      {PREFERENCES.map(of).flatMap((x) => x.scheduled.map((n) => <p key={x.key + n.from} className="hint">{x.label} from {day(n.from)}: {words(x, n.value)}</p>))}
-      <p className="after policy">See past changes: {PREFERENCES.map(of).map((x) => <button key={x.key} className="quiet" onClick={() => setHistory(x)}>{x.label}</button>)}</p>
+      {shown.map(of).flatMap((x) => x.scheduled.map((n) => <p key={x.key + n.from} className="hint">{x.label} from {day(n.from)}: {words(x, n.value)}</p>))}
+      <p className="after policy">See past changes: {shown.map(of).map((x) => <button key={x.key} className="quiet" onClick={() => setHistory(x)}>{x.label}</button>)}</p>
       {history && <History s={history} can={can} onClose={() => setHistory(undefined)} onUndone={async () => { setHistory(undefined); setChanges({}); await reload() }} />}
     </section>
   )
@@ -105,6 +108,7 @@ function Boards() {
   const [picked, setPicked] = useState<string>()
   const s = useSave()
   const add = useSave()
+  const exams = useMe().me.school!.modules.includes('exams')
   const toast = useToast()
   const can = useCan('school')
   const year = years.data?.find((y) => y.status === 'current')?.name
@@ -127,7 +131,7 @@ function Boards() {
   const board = picked && boards.includes(picked) ? picked : boards.find((b) => under(b).some(was)) ?? boards[0]
   const row = (x: any) => (
     <li key={x.id ?? x.key} className={is(x) ? 'on' : ''}><label><input type="checkbox" disabled={!can} checked={is(x)} onChange={(e) => setTicks({ ...ticks, [x.id ?? x.key]: e.target.checked })} /><span><b>{names(x)}</b> <small>({size(x)})</small></span></label>
-      {is(x) && <label className="pass-mark">Pass mark <input inputMode="numeric" disabled={!can} aria-label={`Pass mark for ${x.name}, in percent`} aria-invalid={!/^\d+$/.test(mark(x)) || Number(mark(x)) > 100} value={mark(x)} onChange={(e) => setMarks({ ...marks, [x.id ?? x.key]: e.target.value.trim() })} /> %</label>}
+      {exams && is(x) && <label className="pass-mark">Pass mark <input inputMode="numeric" disabled={!can} aria-label={`Pass mark for ${x.name}, in percent`} aria-invalid={!/^\d+$/.test(mark(x)) || Number(mark(x)) > 100} value={mark(x)} onChange={(e) => setMarks({ ...marks, [x.id ?? x.key]: e.target.value.trim() })} /> %</label>}
       {x.key ? is(x) && <em className="badge stops">Added when you save</em> : is(x) ? <span className={x.template_key ? 'badge added' : 'badge own'}>{x.template_key ? 'Added' : 'Your own'}</span> : <em className="badge stops">Stops after {x.last_year ?? year ?? 'this year'}</em>}</li>
   )
   return (
@@ -136,7 +140,7 @@ function Boards() {
       <p className="hint">The parts of your school, such as Primary, State Board or Science.</p>
       <ul className="explain">
         <li><b>Ready-made:</b> tick one and save. Its classes and usual subjects are set up for you.</li>
-        <li><b>Pass mark:</b> it starts with the board’s own. Change it if your school uses another one. A subject with its own pass mark keeps it. Grades are under <Link to="/school/exams">Exams</Link>.</li>
+        {exams && <li><b>Pass mark:</b> it starts with the board’s own. Change it if your school uses another one. A subject with its own pass mark keeps it. Grades are under <Link to="/school/exams">Exams</Link>.</li>}
         <li><b>Your own:</b> add it below the list, then add its classes and subjects. You can rename any board in <Link to="/structure">Academic structure</Link>.</li>
         <li><b>Stopping:</b> untick one and save. Its sections go on until the end of this year. No sections can be made under it for later years.</li>
       </ul>
@@ -163,7 +167,7 @@ function Boards() {
           <div className="pair">
             <Text label="Name" placeholder="Cambridge" value={own.name} error={add.fields.name} onChange={(name) => setOwn({ ...own, name })} />
             <Text label="Other names" value={own.otherNames} error={add.fields.otherNames} help="Put a comma between names." onChange={(otherNames) => setOwn({ ...own, otherNames })} />
-            <Text label="Pass mark (%)" inputMode="numeric" value={own.pass ?? String(data?.usual_pass ?? '')} error={add.fields.pass} help="You can change it later." onChange={(pass) => setOwn({ ...own, pass })} />
+            {exams && <Text label="Pass mark (%)" inputMode="numeric" value={own.pass ?? String(data?.usual_pass ?? '')} error={add.fields.pass} help="You can change it later." onChange={(pass) => setOwn({ ...own, pass })} />}
           </div>
         </Form></div>}
     </section>

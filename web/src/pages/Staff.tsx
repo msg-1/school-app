@@ -1,7 +1,7 @@
 import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, phoneText, ROLE_NAMES } from '../api'
+import { api, phoneText, ROLE_NAMES, rolesFor } from '../api'
 import { Alone, AskOwner, Confirm, DeleteForGood, Facts, Form, Page, Search, type Sort, sorted, Split, TemporaryPassword, Text, useCan, useLoad, useMe, useSave, useToast } from '../ui'
 
 type Person = { id: string; first_name: string; last_name: string; qualification: string; phone: string | null; email: string | null; roles: string[]; is_active: boolean; must_change_password: boolean }
@@ -15,6 +15,7 @@ export function Staff() {
   const [sort, setSort] = useState<Sort>('active')
   const [made, setMade] = useState<{ name: string; login: string; password: string | null }>()
   const can = useCan('staff')
+  const { me } = useMe()
   const go = useNavigate()
   const rows = sorted(data?.filter((p) => (!role || p.roles.includes(role)) && `${nameOf(p)} ${p.phone} ${p.email}`.toLowerCase().includes(find.trim().toLowerCase())), sort, nameOf)
   const person = data?.find((p) => p.id === id)
@@ -25,7 +26,7 @@ export function Staff() {
       <Split id={id} base="/staff" all="All staff" add={can && 'Add new staff'} rows={rows} error={error} reload={reload}
         filters={<>
           <Search label="Name, phone or email" value={find} onChange={setFind} sorts={['active', 'az', 'za']} sort={sort} onSort={setSort} />
-          <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{Object.entries(ROLE_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{rolesFor(me).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </>}
         empty={data?.length ? 'Nobody matches. Try a shorter name or all roles.' : 'No staff yet.'}
         item={(p) => ({ title: nameOf(p), note: roles(p), mark: !p.is_active ? 'Switched off' : p.must_change_password && 'Has not logged in' })}>
@@ -96,7 +97,8 @@ function Edit({ person, head, onDone, onPassword }: { person: Person | null; hea
             <small>{person ? 'Switch off when someone leaves. They cannot log in, and their records stay.' : 'New staff start as active.'}</small></div>
         </div>
         <fieldset className="checks"><legend>Roles</legend>
-          {Object.entries(ROLE_NAMES).map(([k, label]) => (
+          {/* A role someone already has stays on the list, so that it can be taken away. */}
+          {Object.entries(ROLE_NAMES).filter(([k]) => person?.roles.includes(k) || rolesFor(me).some(([r]) => r === k)).map(([k, label]) => (
             <label key={k}><input type="checkbox" disabled={k === 'admin' && !isAdmin} checked={v.roles.includes(k)} onChange={(e) => set({ ...v, roles: e.target.checked ? [...v.roles, k] : v.roles.filter((r) => r !== k) })} />{label}</label>
           ))}
           <small>The head can see and change everything. A school has one head.</small>
