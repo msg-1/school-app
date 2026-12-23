@@ -28,10 +28,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           for name in POSTGRES_PASSWORD APP_DB_PASSWORD BACKUP_PASSWORD; do echo "$name=$(openssl rand -hex 24)"; done > .env
-          echo DOMAIN=localhost >> .env
-      # The machine sometimes holds port 443 itself for a moment. It shows who, and tries once more.
-      - run: docker compose --profile https up -d --build || { sudo ss -tanp '( sport = :443 )'; sleep 15; docker compose --profile https up -d; }
-      - run: bash scripts/server-check.sh
+          printf 'DOMAIN=localhost\nHTTP_PORT=8080\nHTTPS_PORT=8443\n' >> .env # Some of these machines use 443 themselves.
+      - run: docker compose --profile https up -d --build
+      - run: WEB=https://localhost:8443 bash scripts/server-check.sh
       - if: failure()
         run: docker compose --profile https logs --tail 60
   # Every page as every kind of person, in Safari's engine at the size of an iPhone.
