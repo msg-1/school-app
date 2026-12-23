@@ -89,6 +89,15 @@ export class AcademicsController {
   batches(@Who() ctx: SchoolCtx) {
     return this.service.batches(ctx)
   }
+  /** The sections someone may work with for students or exams, whatever they may see on the page Sections. */
+  @Get('batches/for/students') @Needs('students', 'own')
+  forStudents(@Who() ctx: SchoolCtx) {
+    return this.service.batchesFor(ctx, 'students')
+  }
+  @Get('batches/for/exams') @Needs('exams', 'own')
+  forExams(@Who() ctx: SchoolCtx) {
+    return this.service.batchesFor(ctx, 'exams')
+  }
   @Get('batches/teachers') @Needs('batches', 'edit')
   teachers(@Who() ctx: SchoolCtx) {
     return this.service.teachers(ctx)

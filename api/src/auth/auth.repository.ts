@@ -12,6 +12,10 @@ export class AuthRepository {
   passwordHash(q: Tx, userId: string) {
     return q.one<{ password_hash: string }>('select password_hash from users where id = $1', [userId])
   }
+  /** Holds the login, so that a check of its password and a reset cannot cross. */
+  async stillUses(q: Tx, userId: string, hash: string) {
+    return (await q.one<{ password_hash: string }>('select password_hash from users where id = $1 for update', [userId]))?.password_hash === hash
+  }
   /** Counts this try before the password is checked, so many tries at once cannot slip through. True when locked. */
   async countAttempt(q: Tx, identifier: string) {
     await q.rows(`delete from login_attempts where last_at < now() - interval '1 day'`)
@@ -33,6 +37,10 @@ export class AuthRepository {
   schools(q: Tx, userId: string) {
     return q.rows<{ id: string; name: string }>('select * from user_schools($1)', [userId])
   }
+  /** The same, with those that are paused. */
+  allSchools(q: Tx, userId: string) {
+    return q.rows<{ id: string; name: string }>('select id, name from member_schools($1)', [userId])
+  }
   /** A school of theirs that is paused. Only the head is told that the payment is missing. */
   paused(q: Tx, userId: string) {
     return q.one<{ name: string; unpaid: boolean }>(`select name, is_head and pause_reason = 'payment' as unpaid from member_schools($1) where not is_on limit 1`, [userId])
@@ -50,6 +58,8 @@ export class AuthRepository {
   /** Ends every other session, so a stolen login stops working. */
   async setPassword(q: Tx, userId: string, hash: string, temporary: boolean, keepSession = '') {
     await q.rows('update users set password_hash = $2, must_change_password = $3 where id = $1', [userId, hash, temporary])
+    // Whoever forgot the password has often tried too many times. The new one must work at once.
+    if (temporary) await q.rows('delete from login_attempts a using users u where u.id = $1 and a.identifier in (u.phone, u.email, u.username)', [userId])
     await q.rows('delete from sessions where user_id = $1 and token_hash <> $2', [userId, keepSession])
   }
   endSessions(q: Tx, userId: string) {

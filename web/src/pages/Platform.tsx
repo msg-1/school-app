@@ -65,7 +65,7 @@ function School({ id, onPassword }: { id: string; onPassword: (m: Made) => void 
       }}>The head is logged out everywhere and gets a temporary password. Send it only to the phone or email shown here.</Confirm>}
       {asking === 'pause' && <Pause s={s} onClose={close} onDone={() => { toast('School paused'); close(); void reload() }} />}
       {asking === 'start' && <Confirm title={`Start ${s.name} again?`} action="Start school again" danger={false} onClose={close} onYes={async () => { await api('PUT', `/platform/schools/${id}`, { isOn: true }); toast('School started again'); close(); await reload() }}>Everyone in the school can use it again at once.</Confirm>}
-      {asking === 'delete' && <DeleteForGood name={s.name} what="school" onClose={close} onYes={async () => { await api('DELETE', `/platform/schools/${id}`, { name: s.name }); toast('School deleted'); go('/platform') }}>Every student ({s.students}), staff member ({s.staff}), payment, mark, message and report card of this school is removed. This cannot be undone, by anyone. Download what the school needs first.</DeleteForGood>}
+      {asking === 'delete' && <DeleteForGood name={s.name} what="school" onClose={close} onYes={async () => { await api('DELETE', `/platform/schools/${id}`, { name: s.name }); toast('School deleted'); await reloadMe(); go('/platform') }}>Every student ({s.students}), staff member ({s.staff}), payment, mark, message and report card of this school is removed. This cannot be undone, by anyone. Download what the school needs first.</DeleteForGood>}
     </>
   )
 }

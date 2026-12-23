@@ -4,7 +4,7 @@ import { hashToken, readCookie } from './session.js'
 import type { AppRequest } from './context.js'
 import { Db } from './db.js'
 import { AppError } from './errors.js'
-import { accessFor, type Area, LEVELS, type Level, type Override, type Role } from './permissions.js'
+import { accessFor, type Area, LEVELS, type Level, type Override, ownsFor, type Role } from './permissions.js'
 
 type Rule = { kind: 'public' } | { kind: 'login' } | { kind: 'platform' } | { kind: 'admin' } | { kind: 'parent' } | { kind: 'family' } | { kind: 'area'; area: Area; level: Level }
 const RULE = 'access-rule'
@@ -45,6 +45,8 @@ export class AccessGuard implements CanActivate {
     if (!s) throw new AppError(401, 'LOGIN_NEEDED', 'Log in to continue.')
 
     const roles = s.roles as Role[]
+    const access = accessFor(roles, s.overrides as Override[], s.modules, s.personal)
+    const key = req.headers['x-request-key']
     const ctx = (req.ctx = {
       requestId: req.requestId,
       tokenHash,
@@ -58,7 +60,9 @@ export class AccessGuard implements CanActivate {
       modules: s.modules,
       roles,
       standsIn: s.stands_in,
-      access: accessFor(roles, s.overrides as Override[], s.modules, s.personal),
+      access,
+      owns: ownsFor(roles, s.overrides as Override[], access, s.personal),
+      once: typeof key === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(key) ? { key, used: false } : null,
     })
     if (rule.kind === 'login') return true
     if (ctx.mustChangePassword) throw new AppError(403, 'CHANGE_PASSWORD', 'Set your own password to continue.')
@@ -66,6 +70,9 @@ export class AccessGuard implements CanActivate {
       if (!ctx.isPlatformOwner) throw refused()
       return true
     }
+    // Another window of the same browser opened another school. What this page shows must not be saved there.
+    const page = req.headers['x-school']
+    if (page && page !== ctx.schoolId) throw new AppError(409, 'SCHOOL_CHANGED', 'You opened another school in another window. Nothing was saved. This page now shows that school.')
     if (!ctx.schoolId) throw refused()
     if (rule.kind === 'parent' || rule.kind === 'family') {
       if (!ctx.guardianId && !(rule.kind === 'family' && ctx.studentId)) throw refused()

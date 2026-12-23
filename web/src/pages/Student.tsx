@@ -85,7 +85,7 @@ export function Student({ id }: { id: string }) {
       </Panel>}
       {here && <Panel title="Student login" note={!s.login ? 'No login' : s.login.hasLoggedIn ? 'In use' : 'Not used yet'}>
         <p>{s.login ? <>The student logs in with <b>{s.login.name}</b>{s.login.hasLoggedIn ? '. The parent can reset the password too.' : ' and the temporary password you gave them.'}</> : 'With their own login, a student sees their timetable, attendance, diary, tests, report cards and bus, but not the fees. Small children can use the parent’s login instead.'}</p>
-        {(can || (me.access.students === 'own' && teaches)) && <p className="actions after">{s.login ? <><button onClick={() => setOpen('login')}>Reset student’s password</button><button className="quiet" onClick={() => setOpen('stop')}>Turn off login</button></> : <button className="main" onClick={() => setOpen('login')}>Create student login</button>}</p>}
+        {(can || (me.owns.includes('students') && teaches)) && <p className="actions after">{s.login ? <><button onClick={() => setOpen('login')}>Reset student’s password</button><button className="quiet" onClick={() => setOpen('stop')}>Turn off login</button></> : <button className="main" onClick={() => setOpen('login')}>Create student login</button>}</p>}
       </Panel>}
       {me.access.fees !== 'none' && <Panel title="Fees and payments"><FeeAccount id={s.id} /></Panel>}
       {here && me.access.diary !== 'none' && <DiaryRow note="Private: only this family and the school" onOpen={() => setDiary(true)} />}
@@ -132,7 +132,7 @@ function Review({ s, onDone }: { s: any; onDone: () => Promise<void> }) {
 /** `s` needs only who they are and where they are now. */
 export function ChangeSection({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
   const [v, set] = useState({ batchId: '', from: s.section ? today() : s.joined_on })
-  const sections = useSections(true).filter((b) => b.id !== (s.next?.batchId ?? s.batch_id))
+  const sections = useSections('students', true).filter((b) => b.id !== (s.next?.batchId ?? s.batch_id))
   const save = useSave()
   return (
     <Dialog title={s.section ? 'Change section' : 'Choose section'} onClose={onClose}>

@@ -1,6 +1,7 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common'
 import pg from 'pg'
 import type { Ctx } from './context.js'
+import { AppError } from './errors.js'
 
 // Keep dates as 'YYYY-MM-DD' text: a JavaScript Date would shift them by time zone.
 pg.types.setTypeParser(1082, (v) => v)
@@ -15,7 +16,7 @@ export type Tx = {
   rows<T = Row>(sql: string, params?: unknown[]): Promise<T[]>
   one<T = Row>(sql: string, params?: unknown[]): Promise<T | undefined>
 }
-type Scope = Pick<Ctx, 'schoolId' | 'isPlatformOwner'>
+type Scope = Pick<Ctx, 'schoolId' | 'isPlatformOwner'> & Partial<Pick<Ctx, 'userId' | 'once'>>
 
 @Injectable()
 export class Db implements OnApplicationShutdown {
@@ -49,6 +50,13 @@ export class Db implements OnApplicationShutdown {
         scope?.isPlatformOwner && !scope.schoolId ? 'on' : 'off',
       ])
       const rows = async (sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows as any[]
+      // The same save sent again, because its answer was lost. The key is stored together with the save itself.
+      if (scope?.once && !scope.once.used) {
+        scope.once.used = true
+        await rows(`delete from request_keys where key in (select key from request_keys where created_at < now() - interval '1 day' limit 20 for update skip locked)`)
+        if (!(await rows('insert into request_keys (key, user_id) values ($1, $2) on conflict do nothing returning key', [scope.once.key, scope.userId])).length)
+          throw new AppError(409, 'ALREADY_SAVED', 'This was saved when the connection was lost. Refresh the page to see it.')
+      }
       const result = await work({ rows, one: async (sql, params) => (await rows(sql, params))[0] })
       await c.query('commit')
       return result

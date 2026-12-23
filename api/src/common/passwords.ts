@@ -5,7 +5,7 @@ import { z } from 'zod'
 export const hashPassword = (p: string) => hash(p)
 // Checked when no login matches, so a wrong name takes as long as a wrong password.
 const NOBODY = await hash('no such login')
-export const checkPassword = (stored: string | undefined, p: string) => verify(stored ?? NOBODY, p).then((ok) => ok && !!stored)
+export const checkPassword = (stored: string | undefined, p: string) => verify(stored || NOBODY, p).then((ok) => ok && !!stored)
 
 export const newPassword = z
   .string()

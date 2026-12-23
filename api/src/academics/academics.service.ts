@@ -153,6 +153,9 @@ export class AcademicsService {
     }
   }
 
+  batchesFor(ctx: SchoolCtx, area: 'students' | 'exams') {
+    return this.db.tx(ctx, (q) => this.repo.batches(q, ctx.access[area] === 'own' ? ctx.staffId : null))
+  }
   batches(ctx: SchoolCtx) {
     return this.db.tx(ctx, (q) => this.repo.batches(q, this.ownOnly(ctx)))
   }

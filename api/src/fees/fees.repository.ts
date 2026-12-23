@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { HEADLINE, NAMES, type Row, TODAY, type Tx } from '../common/db.js'
+import { plan } from './plan.js'
 
 export type Instalment = { id?: string | null; dueOn: string; amountPaise: number }
 
@@ -8,51 +9,9 @@ const UNTOUCHED = `not exists (select 1 from fee_reductions x where x.student_fe
   and not exists (select 1 from payment_allocations a join payments p on p.id = a.payment_id where a.student_fee_id = f.id and p.reversed_on is null)
   and not exists (select 1 from student_fees l where l.late_for = f.id and not l.is_cancelled)`
 
-/** The first due date that counts for a student: any for someone there from the start, else the month they joined. Next year's fees may be due before it begins. */
-const COUNTS_FROM = `case when e.from_date <= y.starts_on then '-infinity'::date else date_trunc('month', e.from_date)::date end`
-
-/**
- * The fees of the section each student ($1) is in now. Whether a late joiner pays for the whole year (`whole_year`) was settled when they joined.
- * `wanted` leaves out what was due before their first month (`start`). A fee with one instalment always counts.
- */
-const FEES = `all_fees as (
-  select e.student_id, b.year_id, b.id as batch_id, n.id as instalment_id, i.name, n.amount_paise, s.single,
-    case when s.single and e.from_date > y.starts_on then greatest(n.due_on, e.from_date) else n.due_on end as due_on,
-    case when s.single or (e.whole_year and not exists (select 1 from enrolments o join batches ob on ob.id = o.batch_id where o.student_id = c.id and ob.year_id = b.year_id and o.from_date < e.from_date))
-      then '-infinity'::date else ${COUNTS_FROM} end as start
-  from enrolments e join students c on c.id = e.student_id and c.exited_on is null
-  join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id
-  join fee_items i on i.batch_id = b.id join fee_instalments n on n.item_id = i.id
-  cross join lateral (select count(*) = 1 as single from fee_instalments k where k.item_id = i.id) s
-  where e.to_date is null and e.student_id = any($1)
-    and case i.applies when 'all' then true
-      when 'new' then c.joined_on >= y.starts_on - 180 and not exists (
-        select 1 from enrolments o join batches ob on ob.id = o.batch_id join academic_years oy on oy.id = ob.year_id where o.student_id = c.id and oy.starts_on < y.starts_on)
-      else exists (select 1 from fee_item_students z where z.item_id = i.id and z.student_id = c.id) end),
-  wanted as (select * from all_fees where due_on >= start)`
-
-/**
- * What is still to be charged for each wanted instalment, so that the same fee is never charged twice in a year.
- * `other` are charges of the same fee, by name, that no instalment stands behind any more: from an earlier section, or from before the instalments were changed.
- * From another section, one on the same day, or a fee paid once a year, takes the place of the new one. Everything else counts by its amount, earliest first.
- */
-const TO_CHARGE = `${FEES},
-  other as (
-    select o.student_id, o.year_id, o.batch_id, lower(o.name) as name, o.due_on, o.amount_paise,
-      (select count(*) = 1 from fee_instalments me join fee_instalments k on k.item_id = me.item_id where me.id = o.instalment_id) as single
-    from student_fees o where o.student_id = any($1) and not o.is_cancelled and o.late_for is null and o.bus_month is null
-      and not exists (select 1 from wanted w where w.student_id = o.student_id and w.instalment_id = o.instalment_id)),
-  pairs as (
-    select w.student_id, w.instalment_id, o.due_on as other_due, o.amount_paise, o.batch_id <> w.batch_id and ((w.single and o.single) or (not w.single and o.due_on = w.due_on)) as replaces
-    from wanted w join other o on o.student_id = w.student_id and o.year_id = w.year_id and o.name = lower(w.name) and o.due_on >= w.start),
-  to_charge as (
-    select w.*, case when p.replaces then 0 else greatest(0, least(w.amount_paise, sum(case when p.replaces then 0 else t.room end) over (partition by w.student_id, lower(w.name) order by w.due_on, w.instalment_id) - p.total)) end::bigint as amount
-    from wanted w
-    left join lateral (select f.amount_paise from student_fees f where f.student_id = w.student_id and f.instalment_id = w.instalment_id and not f.is_cancelled and not (${UNTOUCHED})) had on true
-    cross join lateral (select greatest(0, w.amount_paise - coalesce(had.amount_paise, 0)) as room) t
-    cross join lateral (select coalesce(bool_or(x.replaces), false) as replaces,
-      coalesce(sum(x.amount_paise) filter (where not exists (select 1 from pairs z where z.student_id = x.student_id and z.other_due = x.other_due and z.replaces)), 0) as total
-      from pairs x where x.student_id = w.student_id and x.instalment_id = w.instalment_id) p)`
+/** Nothing has been paid. For a bus month that is no longer used, a discount alone does not keep it owed. */
+const UNPAID = `not exists (select 1 from payment_allocations a join payments p on p.id = a.payment_id where a.student_fee_id = f.id and p.reversed_on is null)
+  and not exists (select 1 from student_fees l where l.late_for = f.id and not l.is_cancelled)`
 
 /**
  * One charge for each month a student ($1) uses the bus, for every year still open. $2 says how a month begun part-way is charged.
@@ -92,24 +51,14 @@ export class FeesRepository {
   /**
    * Makes each student's charges match their section's fee structure and their bus use. Safe to run any number of times.
    * Call it after anything that changes a structure, a student's section or their stop.
-   * Bus fees already charged for months before `busFrom` keep their amount. It starts as this month.
+   * Bus fees for months before `busFrom` stay as they are, charged or not. It starts as this month.
    */
   async sync(q: Tx, studentIds: string[], rules: { joinMidYear: string; busPartMonth: string }, busFrom: string | null = null) {
     const wholeYear = rules.joinMidYear === 'all'
     await this.lock(q, studentIds)
     // The school's rule for late joiners is written down once. Changing it later never bills those who are already here.
     await q.rows('update enrolments set whole_year = $2 where student_id = any($1) and to_date is null and whole_year is null', [studentIds, wholeYear])
-    // Charges due before the student came to this section stay, from here or from an earlier one, while the fee itself still applies. Dues from earlier years are never touched.
-    await q.rows(
-      `with ${FEES}
-       update student_fees f set is_cancelled = true
-       from enrolments e join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id
-       where e.student_id = f.student_id and e.to_date is null and f.student_id = any($1) and f.year_id = b.year_id and not f.is_cancelled and f.late_for is null and f.bus_month is null
-         and (f.batch_id = b.id or f.due_on >= ${COUNTS_FROM})
-         and not exists (select 1 from all_fees w where w.student_id = f.student_id and w.instalment_id = f.instalment_id and (w.due_on >= w.start or f.due_on < w.start))
-         and ${UNTOUCHED}`,
-      [studentIds],
-    )
+    await this.syncFees(q, studentIds)
     // Someone moved up by mistake and put back owes nothing for the coming year.
     await q.rows(
       `update student_fees f set is_cancelled = true from academic_years y
@@ -118,38 +67,78 @@ export class FeesRepository {
       [studentIds],
     )
     await q.rows(
-      `with ${TO_CHARGE}
-       update student_fees f set is_cancelled = true from to_charge w
-       where w.student_id = f.student_id and w.instalment_id = f.instalment_id and w.amount = 0 and not f.is_cancelled and ${UNTOUCHED}`,
-      [studentIds],
-    )
-    await q.rows(
-      `with ${TO_CHARGE}
-       insert into student_fees as f (school_id, student_id, year_id, batch_id, instalment_id, name, due_on, amount_paise)
-       select current_school(), w.student_id, w.year_id, w.batch_id, w.instalment_id, w.name, w.due_on, w.amount from to_charge w where w.amount > 0
-       on conflict (student_id, instalment_id) do update set name = excluded.name, due_on = excluded.due_on, amount_paise = excluded.amount_paise, batch_id = excluded.batch_id, is_cancelled = false
-       where ${UNTOUCHED}`,
-      [studentIds],
-    )
-    await q.rows(
       `with wanted as (${WANTED_BUS})
        update student_fees f set is_cancelled = true from academic_years y
        where f.student_id = any($1) and f.bus_month is not null and not f.is_cancelled and y.id = f.year_id and y.status <> 'passed'
-         and not exists (select 1 from wanted w where w.student_id = f.student_id and w.month = f.bus_month and (w.amount_paise > 0 or f.bus_month < date_trunc('month', coalesce($3::date, ${TODAY})::timestamp)::date)) and ${UNTOUCHED}`,
+         and not exists (select 1 from wanted w where w.student_id = f.student_id and w.month = f.bus_month and (w.amount_paise > 0 or f.bus_month < date_trunc('month', coalesce($3::date, ${TODAY})::timestamp)::date)) and ${UNPAID}`,
       [studentIds, rules.busPartMonth, busFrom],
     )
     await q.rows(
       `with wanted as (${WANTED_BUS})
        insert into student_fees as f (school_id, student_id, year_id, batch_id, bus_month, name, due_on, amount_paise)
-       select current_school(), w.student_id, w.year_id, w.batch_id, w.month, 'Bus, ' || to_char(w.month, 'FMMonth YYYY'), w.due_on, w.amount_paise from wanted w where w.amount_paise > 0
-       on conflict (student_id, bus_month) do update set year_id = excluded.year_id, batch_id = excluded.batch_id, due_on = excluded.due_on, amount_paise = excluded.amount_paise, is_cancelled = false
-       where ${UNTOUCHED} and (f.is_cancelled or f.bus_month >= date_trunc('month', coalesce($3::date, ${TODAY})::timestamp)::date)`,
+       select current_school(), w.student_id, w.year_id, w.batch_id, w.month, 'Bus, ' || to_char(w.month, 'FMMonth YYYY'), w.due_on, w.amount_paise from wanted w where w.amount_paise > 0 and w.month >= date_trunc('month', coalesce($3::date, ${TODAY})::timestamp)::date
+       on conflict (student_id, bus_month) do update set year_id = excluded.year_id, batch_id = excluded.batch_id, due_on = excluded.due_on, is_cancelled = false,
+         amount_paise = case when ${UNTOUCHED} then excluded.amount_paise else f.amount_paise end
+       where ${UNPAID}`,
       [studentIds, rules.busPartMonth, busFrom],
     )
   }
+  /** Charges for the fees of the open enrolment's year. `plan` decides, one student and fee at a time. */
+  private async syncFees(q: Tx, studentIds: string[]) {
+    const stays = Map.groupBy(await q.rows(
+      `select e.student_id, e.batch_id, e.from_date, e.to_date, coalesce(e.whole_year, false) as whole_year, y.id as year_id, y.starts_on
+       from enrolments o join batches ob on ob.id = o.batch_id join academic_years y on y.id = ob.year_id join students c on c.id = o.student_id and c.exited_on is null
+       join enrolments e on e.student_id = o.student_id join batches b on b.id = e.batch_id and b.year_id = y.id
+       where o.to_date is null and o.student_id = any($1) order by e.from_date, e.to_date nulls last`, [studentIds]), (r) => r.student_id as string)
+    const dues = Map.groupBy(await q.rows(
+      `select c.id as student_id, lower(i.name) as key, i.name, n.id, n.due_on, n.amount_paise
+       from enrolments e join students c on c.id = e.student_id and c.exited_on is null join batches b on b.id = e.batch_id join academic_years y on y.id = b.year_id
+       join fee_items i on i.batch_id = b.id join fee_instalments n on n.item_id = i.id
+       where e.to_date is null and e.student_id = any($1)
+         and case i.applies when 'all' then true
+           when 'new' then c.joined_on >= y.starts_on - 180 and not exists (
+             select 1 from enrolments o join batches ob on ob.id = o.batch_id join academic_years oy on oy.id = ob.year_id where o.student_id = c.id and oy.starts_on < y.starts_on)
+           else exists (select 1 from fee_item_students z where z.item_id = i.id and z.student_id = c.id) end`, [studentIds]), (r) => r.student_id as string)
+    const charges = Map.groupBy(await q.rows(
+      `select f.student_id, lower(f.name) as key, f.year_id, f.id, f.instalment_id, f.part, f.batch_id, f.due_on, f.amount_paise, f.of_paise, f.covers, f.is_cancelled, not (${UNTOUCHED}) as touched
+       from student_fees f where f.student_id = any($1) and f.late_for is null and f.bus_month is null order by f.created_at, f.id`, [studentIds]), (r) => r.student_id as string)
+
+    const cancel: string[] = []
+    const rows: Row[] = []
+    for (const [studentId, list] of stays) {
+      const now = list.at(-1)!
+      const mine = (charges.get(studentId) ?? []).filter((c) => c.year_id === now.year_id)
+      const due = dues.get(studentId) ?? []
+      for (const key of new Set([...mine, ...due].map((x) => x.key as string))) {
+        const fee = due.filter((d) => d.key === key)
+        const p = plan({
+          yearStart: now.starts_on,
+          stays: list.map((s) => ({ from: s.from_date, to: s.to_date, batchId: s.batch_id, wholeYear: s.whole_year })),
+          dues: fee.map((d) => ({ id: d.id, dueOn: d.due_on, amount: d.amount_paise })),
+          charges: mine.filter((c) => c.key === key).map((c) => ({
+            id: c.id, instalmentId: c.instalment_id, part: c.part, batchId: c.batch_id, dueOn: c.due_on, amount: c.amount_paise, of: c.of_paise ?? c.amount_paise, covers: c.covers, isCancelled: c.is_cancelled, touched: c.touched,
+          })),
+        })
+        cancel.push(...p.cancel)
+        rows.push(...p.charge.map((c) => ({ ...c, studentId, yearId: now.year_id, batchId: now.batch_id, name: fee[0]!.name })))
+      }
+    }
+    if (cancel.length) await q.rows('update student_fees set is_cancelled = true where id = any($1)', [cancel])
+    const json = (l: Row[]) => [JSON.stringify(l)]
+    const cols = `(id uuid, "studentId" uuid, "yearId" uuid, "batchId" uuid, "instalmentId" uuid, part int, name text, "dueOn" date, amount bigint, "of" bigint, covers float8)`
+    const [kept, added] = [rows.filter((r) => r.id), rows.filter((r) => !r.id)]
+    if (kept.length)
+      await q.rows(
+        `update student_fees f set name = x.name, due_on = x."dueOn", amount_paise = x.amount, of_paise = x."of", covers = x.covers, batch_id = x."batchId", is_cancelled = false from jsonb_to_recordset($1::jsonb) x ${cols}
+         where f.id = x.id and (f.name, f.due_on, f.amount_paise, f.of_paise, f.covers, f.batch_id, f.is_cancelled) is distinct from (x.name, x."dueOn", x.amount, x."of", x.covers, x."batchId", false)`, json(kept))
+    if (added.length)
+      await q.rows(
+        `insert into student_fees (school_id, student_id, year_id, batch_id, instalment_id, part, name, due_on, amount_paise, of_paise, covers)
+         select current_school(), x."studentId", x."yearId", x."batchId", x."instalmentId", x.part, x.name, x."dueOn", x.amount, x."of", x.covers from jsonb_to_recordset($1::jsonb) x ${cols}`, json(added))
+  }
   /** When a student leaves, fees due after their last day are dropped unless something was already paid. */
   dropAfter(q: Tx, studentId: string, lastDay: string) {
-    return q.rows(`update student_fees f set is_cancelled = true where f.student_id = $1 and f.due_on > $2 and not f.is_cancelled and ${UNTOUCHED}`, [studentId, lastDay])
+    return q.rows(`update student_fees f set is_cancelled = true where f.student_id = $1 and f.due_on > $2 and not f.is_cancelled and case when f.bus_month is null then ${UNTOUCHED} else ${UNPAID} end`, [studentId, lastDay])
   }
   async studentsIn(q: Tx, batchIds: string[]) {
     return (await q.rows<{ student_id: string }>('select student_id from enrolments where to_date is null and batch_id = any($1)', [batchIds])).map((r) => r.student_id)
@@ -182,15 +171,22 @@ export class FeesRepository {
   async addItem(q: Tx, schoolId: string, batchId: string, name: string, applies: string) {
     return (await q.one<{ id: string }>('insert into fee_items (school_id, batch_id, name, applies) values ($1, $2, $3, $4) returning id', [schoolId, batchId, name, applies]))!.id
   }
-  updateItem(q: Tx, id: string, name: string, applies: string) {
-    return q.rows('update fee_items set name = $2, applies = $3 where id = $1', [id, name, applies])
+  /** Charges already made take the new name too, so that `sync` knows them again. Receipts keep the name they were printed with. */
+  async updateItem(q: Tx, i: Row, name: string, applies: string) {
+    await q.rows('update fee_items set name = $2, applies = $3 where id = $1', [i.id, name, applies])
+    if (i.name !== name)
+      await q.rows(
+        `update student_fees f set name = $3 from batches b where b.id = $1 and f.year_id = b.year_id and lower(f.name) = lower($2) and f.late_for is null and f.bus_month is null
+           and (f.batch_id = b.id or f.student_id in (select student_id from enrolments where batch_id = b.id and to_date is null))`,
+        [i.batch_id, i.name, name],
+      )
   }
   removeItem(q: Tx, id: string) {
     return q.rows('delete from fee_items where id = $1', [id])
   }
   /**
    * With the same number of instalments, the first stays the first, and so on, so what was charged follows new days and amounts, and what was paid stays as it was.
-   * With another number they are made again, and `sync` compares amounts.
+   * With another number they are made again, and `plan` compares how much of the year each covers.
    */
   async setInstalments(q: Tx, schoolId: string, itemId: string, list: Instalment[]) {
     const [days, amounts] = [list.map((x) => x.dueOn), list.map((x) => x.amountPaise)]

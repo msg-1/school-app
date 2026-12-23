@@ -1,21 +1,38 @@
+import { newKey } from './money'
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly fields: Record<string, string> = {}, readonly requestId = '') {
     super(message)
   }
 }
 
+/** The school this page shows. The server refuses a save when another window opened another school meanwhile. */
+let school = ''
+export const showSchool = (id: string) => { school = id }
+/** Saves whose answer never came. Sending the same again uses the same key, so nothing is saved twice. */
+const lost = new Map<string, string>()
+
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
+  let raw = ''
+  const text = body === undefined ? undefined : JSON.stringify(body)
+  const same = `${path} ${text}`
+  // Payments and expenses carry a key of their own.
+  const key = method === 'POST' && !text?.includes('"requestKey"') ? (lost.get(same) ?? newKey()) : ''
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { ...(text && { 'content-type': 'application/json' }), ...(school && path !== '/auth/me' && { 'x-school': school }), ...(key && { 'x-request-key': key }) },
+      body: text,
+      // A phone on the road can wait for ever on a dead connection.
+      signal: AbortSignal.timeout(path.endsWith('/position') ? 15_000 : 45_000),
     })
+    raw = await res.text()
+    lost.delete(same)
   } catch {
+    if (key) lost.set(same, key)
     throw new ApiError(0, 'OFFLINE', 'No connection. Check your internet, then try again.')
   }
-  const raw = await res.text()
   let data: any = null
   try {
     data = raw ? JSON.parse(raw) : null
@@ -27,7 +44,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   if (res.ok) return data
   const e = new ApiError(res.status, data?.code, data?.message ?? 'Something went wrong.', data?.fields, data?.requestId)
   // The login ended, or a password change is due: reload shows the right screen.
-  if (['LOGIN_NEEDED', 'CHANGE_PASSWORD'].includes(e.code) && path !== '/auth/me') window.dispatchEvent(new Event('session-changed'))
+  if (['LOGIN_NEEDED', 'CHANGE_PASSWORD', 'SCHOOL_CHANGED'].includes(e.code) && path !== '/auth/me') window.dispatchEvent(new Event('session-changed'))
   throw e
 }
 
@@ -50,6 +67,8 @@ export type Me = {
   /** Has the head's access for a time, or until the head stops it. */
   standsIn: { until: string | null } | null
   access: Record<Area, Level>
+  /** Areas where they may change their own records, also when they can see everything. */
+  owns: Area[]
   school: { id: string; name: string; phone: string; colour: string; icons: string; menu: string; font: string; textSize: string; modules: string[]; studentsWrite: boolean } | null
   children: Child[]
   unread: number
@@ -63,7 +82,7 @@ export const ROLE_NAMES: Record<string, string> = {
 export const names = (x: { name: string; other_names: string }) => [x.name, ...x.other_names.split(', ')].filter(Boolean).join(' / ')
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 export const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-export const moment = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+export const moment = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 export const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 export const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 /** Today in India, whatever the clock on this computer is set to. */

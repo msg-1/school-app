@@ -1,7 +1,7 @@
 import { ArrowRightLeft, Bell, ChevronDown, CircleUser, BookOpen, Compass, ExternalLink, KeyRound, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { api, ApiError, type Area, type Me, moment, ROLE_NAMES } from './api'
+import { api, showSchool, ApiError, type Area, type Me, moment, ROLE_NAMES } from './api'
 import { Accounts } from './pages/Accounts'
 import { Admissions } from './pages/Admissions'
 import { Alerts } from './pages/Alerts'
@@ -120,7 +120,9 @@ export function App() {
   const known = useRef(false)
   const reload = useCallback(async () => {
     try {
-      setMe(await api<Me>('GET', '/auth/me'))
+      const now = await api<Me>('GET', '/auth/me')
+      showSchool(now.school?.id ?? '')
+      setMe(now)
       member(true)
       setError(undefined)
       known.current = true

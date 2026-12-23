@@ -5,10 +5,10 @@ import { pageNumbers } from '../pager'
 import { Page, Search, Split, useLoad, useMe } from '../ui'
 import { Student } from './Student'
 
-/** Sections of this year. With `next`, also those of a year that has not started, for early admissions. */
-export function useSections(next = false) {
+/** Sections of this year, as far as this person may work with them for `area`. With `next`, also those of a year that has not started, for early admissions. */
+export function useSections(area: 'students' | 'exams', next = false) {
   const { me } = useMe()
-  return useLoad<any[]>(me.access.batches === 'none' ? null : '/batches').data?.filter((b) => b.status === 'current' || (next && b.status === 'future')) ?? []
+  return useLoad<any[]>(me.access[area] === 'none' ? null : `/batches/for/${area}`).data?.filter((b) => b.status === 'current' || (next && b.status === 'future')) ?? []
 }
 
 /** What is typed, a moment after typing stops. */
@@ -40,7 +40,7 @@ export function Students() {
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<'class' | 'az' | 'za' | 'number'>('class')
   const words = useSettled(find)
-  const sections = useSections()
+  const sections = useSections('students')
   const { me } = useMe()
   const edits = me.access.students === 'edit'
   const { data, error, reload } = useLoad(`/students?${new URLSearchParams({ find: words, page: String(page), sort, ...(batch && { batch }), ...(review && { state: 'review' }) })}`)

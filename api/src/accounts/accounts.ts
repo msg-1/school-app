@@ -63,7 +63,7 @@ export class AccountsRepository {
   /** Discounts and waivers: money the school chose not to take. They never change the balance. */
   reductions(q: Tx, from: string, to: string) {
     return q.rows(
-      `select r.id, r.kind, r.given_on as on_date, r.amount_paise as amount, trim(c.first_name || ' ' || c.last_name) as who, f.name || ': ' || r.reason as what, r.reversed_on is not null as is_reversed,
+      `select r.id, r.kind, r.given_on as on_date, r.amount_paise as amount, trim(c.first_name || ' ' || c.last_name) as who, f.name || ': ' || r.reason as what, r.reversed_on is not null or f.is_cancelled as is_reversed,
          trim(s.first_name || ' ' || s.last_name) as entered_by
        from fee_reductions r join student_fees f on f.id = r.student_fee_id join students c on c.id = f.student_id left join staff s on s.user_id = r.given_by and s.school_id = r.school_id
        where r.given_on between $1 and $2 order by r.given_on desc, r.created_at desc`,

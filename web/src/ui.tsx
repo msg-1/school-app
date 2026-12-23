@@ -301,11 +301,20 @@ export function Form({ onSubmit, busy, error, save, children, extra, cancel = 'C
 }) {
   const close = useContext(Closing)
   const ref = useRef<HTMLFormElement>(null)
+  const [half, setHalf] = useState(false)
   // On a long form the marked field may be out of sight.
   useEffect(() => { if (error) ref.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus() }, [error])
   return (
-    <form ref={ref} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit() }}>
+    <form ref={ref} noValidate onSubmit={(e: FormEvent) => {
+      e.preventDefault()
+      // A date typed only half looks empty to the page, and empty can mean "no end".
+      const bad = [...ref.current!.querySelectorAll('input')].find((i) => i.validity.badInput)
+      setHalf(!!bad)
+      if (bad) bad.focus()
+      else onSubmit()
+    }}>
       {children}
+      {half && <p className="problem" role="alert">A date or time is typed only half. Complete it or clear it.</p>}
       {error && !Object.keys(error.fields).length && <Problem error={error} />}
       <footer>{extra}{close && <button type="button" onClick={close}>{cancel}</button>}<button className="main" disabled={busy || disabled}>{busy ? 'Saving…' : save}</button></footer>
     </form>
@@ -339,7 +348,7 @@ export function DeleteForGood({ name, what, children, onYes, onClose }: { name: 
       <Problem error={s.error} />
       <footer>
         <button onClick={onClose}>Keep</button>
-        <button className="main danger" disabled={s.busy || typed.trim() !== name} onClick={() => s.run(onYes)}>Delete {what}</button>
+        <button className="main danger" disabled={s.busy || typed.trim().replace(/\s+/g, ' ') !== name.replace(/\s+/g, ' ').trim()} onClick={() => s.run(onYes)}>Delete {what}</button>
       </footer>
     </Dialog>
   )

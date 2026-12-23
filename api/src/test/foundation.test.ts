@@ -120,7 +120,7 @@ describe('roles', () => {
     'GET /school': admin, 'PUT /school': admin, 'GET /years': sections, 'POST /years': admin, 'POST /years/:id/start': admin,
     'GET /structure': admin, 'PUT /structure/courses': admin, 'POST /structure/courses': admin, 'PUT /structure/courses/:id': admin, 'DELETE /structure/courses/:id': admin, 'POST /structure/courses/:id/classes': admin,
     'PUT /structure/classes/:id': admin, 'DELETE /structure/classes/:id': admin,
-    'GET /batches': sections, 'GET /batches/:id': sections, 'GET /batches/teachers': admin, 'GET /batches/classes': admin, 'POST /batches': admin,
+    'GET /batches': sections, 'GET /batches/for/students': sections, 'GET /batches/for/exams': teaching, 'GET /batches/:id': sections, 'GET /batches/teachers': admin, 'GET /batches/classes': admin, 'POST /batches': admin,
     'PUT /batches/:id': admin, 'DELETE /batches/:id': admin, 'PUT /batches/:id/subjects/:subjectId': admin,
     'GET /staff': admin, 'POST /staff': admin, 'PUT /staff/:id': admin, 'POST /staff/:id/reset-password': admin, 'POST /staff/:id/ask-reset': admin,
     'GET /holidays': all, 'POST /holidays': admin, 'PUT /holidays/:id': admin, 'DELETE /holidays/:id': admin,
@@ -274,8 +274,8 @@ describe('login', () => {
     assert.equal((await ok(c('GET', '/auth/me'))).school, null)
     await ok(c('POST', '/auth/school', { schoolId: w.b.id }))
     assert.deepEqual((await ok(c('GET', '/auth/me'))).roles, ['driver'])
-    const own = await ok(w.b.admin('POST', '/staff', { firstName: 'Owner', email: 'owner@test.test', roles: ['driver'] }))
-    assert.deepEqual(await code(w.b.admin('POST', `/staff/${own.id}/reset-password`)), [409, 'NEEDS_APPROVAL'])
+    // Else what the platform owner does would be written down under that staff member's name.
+    assert.deepEqual(await code(w.b.admin('POST', '/staff', { firstName: 'Owner', email: 'owner@test.test', roles: ['driver'] })), [409, 'OWN_LOGIN'])
   })
 })
 

@@ -120,7 +120,7 @@ export class StudentsService {
     return this.db.tx(ctx, async (q) => {
       await this.fees.turn(q)
       const batch = batchId ? await this.openBatch(q, ctx, batchId) : null
-      if (!batch && ctx.access.students === 'own') throw new AppError(403, 'NOT_ALLOWED', 'Choose your own section. Only the class teacher or the office can admit students.')
+      if (!batch && ctx.access.students !== 'edit') throw new AppError(403, 'NOT_ALLOWED', 'Choose your own section. Only the class teacher or the office can admit students.')
       const fields = await this.form(q, isAdmin(ctx))
       const ids: string[] = []
       const passwords: Password[] = []
@@ -330,7 +330,7 @@ export class StudentsService {
   /** The office, or the class teacher for their own section. */
   private async mayManage(q: Tx, ctx: SchoolCtx, id: string) {
     const s = await this.present(q, id)
-    if (ctx.access.students !== 'edit' && !(ctx.access.students === 'own' && s.class_teacher_id === ctx.staffId)) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can do this.')
+    if (ctx.access.students !== 'edit' && !(ctx.owns.includes('students') && s.class_teacher_id === ctx.staffId)) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can do this.')
     return s
   }
 
@@ -457,8 +457,8 @@ export class StudentsService {
     const b = await this.repo.batch(q, id)
     if (!b) throw notFound('section')
     if (b.status === 'passed') throw new AppError(409, 'BATCH_CLOSED', 'This year is over, so its sections cannot be changed.')
-    if (ctx.access.students === 'own' && b.class_teacher_id !== ctx.staffId) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can do this.')
-    if (ctx.access.students === 'view') throw new AppError(403, 'NOT_ALLOWED', 'Your role can see students but not change them.')
+    if (ctx.access.students !== 'edit' && ctx.owns.includes('students') && b.class_teacher_id !== ctx.staffId) throw new AppError(403, 'NOT_ALLOWED', 'Only the class teacher or the office can do this.')
+    if (ctx.access.students !== 'edit' && !ctx.owns.includes('students')) throw new AppError(403, 'NOT_ALLOWED', 'Your role can see students but not change them.')
     return b
   }
   /** Joining before the year began counts from the first day of the year. */

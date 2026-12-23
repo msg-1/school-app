@@ -2,7 +2,7 @@ import { Body, Controller, Delete, HttpCode, Injectable, Param } from '@nestjs/c
 import { z } from 'zod'
 import { audit } from '../audit/audit.service.js'
 import { type Ctx, type SchoolCtx, Who } from '../common/context.js'
-import { Db } from '../common/db.js'
+import { Db, TODAY } from '../common/db.js'
 import { AppError, notFound } from '../common/errors.js'
 import { PlatformOwner } from '../common/guard.js'
 import { text, Valid } from '../common/validate.js'
@@ -21,7 +21,7 @@ export class DeleteService {
       const s = await q.one('select name, is_on from schools where id = $1 for update', [id])
       if (!s) throw notFound('school')
       if (s.is_on) throw new AppError(409, 'STILL_ACTIVE', 'Pause the school first. Then you can delete it.')
-      if (s.name !== name) throw new AppError(400, 'WRONG_NAME', 'This is not the name of the school.', { name: 'Type the name exactly as it is shown.' })
+      if (s.name.replace(/\s+/g, ' ') !== name.replace(/\s+/g, ' ')) throw new AppError(400, 'WRONG_NAME', 'This is not the name of the school.', { name: 'Type the name exactly as it is shown.' })
       await q.rows('select delete_school($1, $2)', [id, ctx.userId])
     })
   }
@@ -29,10 +29,10 @@ export class DeleteService {
     await this.db.tx(ctx, async (q) => {
       const s = await q.one(`select trim(first_name || ' ' || last_name) as name, admission_no from students where id = $1 for update`, [id])
       if (!s) throw notFound('student')
-      const paid = await q.rows(`select receipt_no, reversed_on, to_char(paid_on, 'YYYY-MM') <> to_char(reversed_on, 'YYYY-MM') as over_months from payments where student_id = $1 order by seq`, [id])
+      const paid = await q.rows(`select receipt_no, reversed_on, to_char(paid_on, 'YYYY-MM') <> to_char(coalesce(reversed_on, ${TODAY}), 'YYYY-MM') as over_months from payments where student_id = $1 order by seq`, [id])
+      // Said first, so that nobody cancels a receipt for nothing.
+      if (paid.some((p) => p.over_months)) throw new AppError(409, 'IN_ACCOUNTS', `${s.name} has a payment from an earlier month, and the accounts of that month need it. Record an exit instead.`)
       if (paid.some((p) => !p.reversed_on)) throw new AppError(409, 'HAS_PAID', `${s.name} has payments, and the school’s accounts need them. Cancel each payment first, or record an exit instead.`)
-      // Taking these away would change the closing amount of a month that is over.
-      if (paid.some((p) => p.over_months)) throw new AppError(409, 'IN_ACCOUNTS', `A payment of ${s.name} was cancelled in a later month, so the accounts of both months need it. Record an exit instead.`)
       await q.rows('select delete_student($1)', [id])
       await audit(q, ctx, 'deleted', 'student', id, { ...s, ...(paid.length && { cancelledReceipts: paid.map((p) => p.receipt_no) }) }, null)
     })

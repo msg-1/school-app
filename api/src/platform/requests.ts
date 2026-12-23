@@ -63,7 +63,7 @@ export class PasswordRequests {
   /** After a reset nothing is left to ask. The other schools are told, so that nobody resets it again. */
   async close(q: Tx, userId: string, by: string | null) {
     await this.hold(q, userId)
-    for (const s of await this.auth.schools(q, userId)) {
+    for (const s of await this.auth.allSchools(q, userId)) {
       await enter(q, s.id)
       const done = await q.rows(`update password_requests set status = 'done' where user_id = $1 and school_id = $2 and status in ('waiting', 'approved') returning id`, [userId, s.id])
       if (s.id === by || !done.length) continue
@@ -90,7 +90,7 @@ export class RequestsService {
       for (const [userId, rows] of Map.groupBy(waiting, (r) => r.user_id)) {
         const u = (await this.logins.find(q, { id: userId }))!
         const schools = []
-        for (const s of await this.auth.schools(q, userId)) {
+        for (const s of await this.auth.allSchools(q, userId)) {
           await enter(q, s.id)
           schools.push({ name: s.name, asked: rows.some((r) => r.school_id === s.id), ...(await this.logins.usedAs(q, userId)) })
         }

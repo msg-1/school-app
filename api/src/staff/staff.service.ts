@@ -42,11 +42,17 @@ export class StaffService {
   /** Also used when a new school's head is added. */
   async findOrAddUser(q: Tx, b: { phone: string | null; email: string | null }, hash: string) {
     const found = await this.repo.findUser(q, b.phone, b.email)
+    if (found.some((u) => u.is_platform_owner)) throw new AppError(409, 'OWN_LOGIN', 'This login belongs to the platform owner. Use another phone or email.')
     if (found.length > 1) throw new AppError(409, 'DUPLICATE', 'This phone and email belong to two different people.')
     const u = found[0]
     if (!u) return { userId: await this.repo.addUser(q, b.phone, b.email, hash), isNew: true }
     if ((b.phone && b.phone !== u.phone) || (b.email && b.email !== u.email))
       throw new AppError(409, 'DUPLICATE', 'This phone or email belongs to a login with different details. Enter only the one they log in with.')
+    // Nobody uses this login now. Phone numbers get new owners, so whoever had it before must not get in with their old password.
+    if (!(await this.auth.allSchools(q, u.id)).length) {
+      await this.auth.setPassword(q, u.id, hash, true)
+      return { userId: u.id, isNew: true }
+    }
     return { userId: u.id, isNew: false }
   }
 
@@ -55,7 +61,7 @@ export class StaffService {
       await this.repo.lock(q)
       const old = await this.repo.find(q, id)
       if (!old) throw notFound('staff member')
-      if (old.roles.includes('admin') || b.roles.includes('admin') || (old.has_full && id !== ctx.staffId)) this.mustBeAdmin(ctx)
+      if (old.roles.includes('admin') || b.roles.includes('admin') || ((old.has_full || old.has_more) && id !== ctx.staffId)) this.mustBeAdmin(ctx)
       if (ctx.standsIn && id === ctx.staffId && [...b.roles].sort().join() !== [...old.roles].sort().join())
         throw new AppError(403, 'OWN_ROLES', 'You have the head’s access for a time. Only the head can change your own roles.')
       const [was, will] = [old.is_active && old.roles.includes('admin'), b.isActive && b.roles.includes('admin')]
@@ -84,9 +90,10 @@ export class StaffService {
     const password = temporaryPassword()
     const hash = await hashPassword(password)
     await this.db.tx(ctx, async (q) => {
+      await this.repo.lock(q)
       const s = await this.repo.find(q, id)
       if (!s) throw notFound('staff member')
-      if (s.roles.includes('admin') || s.has_full) this.mustBeAdmin(ctx)
+      if (s.roles.includes('admin') || s.has_full || s.has_more) this.mustBeAdmin(ctx)
       if (await this.repo.isShared(q, s.user_id, ctx.schoolId)) await this.requests.use(q, ctx, s.user_id)
       else await this.requests.close(q, s.user_id, ctx.schoolId)
       await this.auth.setPassword(q, s.user_id, hash, true)
@@ -100,7 +107,7 @@ export class StaffService {
     return this.db.tx(ctx, async (q) => {
       const s = await this.repo.find(q, id)
       if (!s) throw notFound('staff member')
-      if (s.roles.includes('admin') || s.has_full) this.mustBeAdmin(ctx)
+      if (s.roles.includes('admin') || s.has_full || s.has_more) this.mustBeAdmin(ctx)
       await this.requests.ask(q, ctx, s.user_id, view(s).name)
     })
   }

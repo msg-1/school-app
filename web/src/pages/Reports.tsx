@@ -26,7 +26,7 @@ export function Reports() {
   const [params, setParams] = useSearchParams()
   const { me } = useMe()
   // A teacher sees cards only for the section they lead.
-  const sections = useSections().filter((b) => me.access.exams !== 'own' || b.class_teacher_id === me.staffId)
+  const sections = useSections('exams').filter((b) => me.access.exams !== 'own' || b.class_teacher_id === me.staffId)
   const exams = useLoad('/exams')
   const batch = params.get('batch') ?? sections[0]?.id
   const list = exams.data?.exams.filter((x: any) => x.batches.includes(batch)) ?? []

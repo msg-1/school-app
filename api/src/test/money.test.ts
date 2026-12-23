@@ -55,9 +55,9 @@ describe('what students are charged', () => {
     await ok(admin('DELETE', `/fees/items/${items[0].id}`))
     assert.equal((await fees(ava)).charges.length, 1)
     assert.equal((await fees(bo)).due, 0)
-    // Added again, what was charged and part paid counts towards it: the rest is owed, never the same money twice.
+    // Added again, what was charged and part paid counts towards it: half the year. The other half costs the new price.
     await add(c.batchId, 'tuition', [inst(`${y}-07-10`, 1100000), inst(`${y}-11-10`, 1200000)])
-    assert.equal((await fees(ava)).due, 600000 + 100000 + 1200000)
+    assert.equal((await fees(ava)).due, 600000 + 1150000)
   })
   test('someone who joins later pays from that month, and one-time fees in full', async () => {
     const c = await classroom(w, w.a, 'F2', ['Cy'])

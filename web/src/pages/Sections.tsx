@@ -83,7 +83,7 @@ function Section({ id, can }: { id: string; can: boolean }) {
   if (!b) return error ? <Problem error={error} /> : <p className="wait">Loading…</p>
   const now = b.status !== 'passed'
   const edits = can && now
-  const chooses = now && b.subjectList.some((x: any) => x.is_elective) && (me.access.students === 'edit' || (me.access.students === 'own' && b.class_teacher_id === me.staffId))
+  const chooses = now && b.subjectList.some((x: any) => x.is_elective) && (me.access.students === 'edit' || (me.owns.includes('students') && b.class_teacher_id === me.staffId))
   const open = b.subjectList.filter((x: any) => !x.teacher_id).length
   const name = `${b.standard} ${b.name}`
   if (diary && now && me.access.diary !== 'none') return <Conversation batch={b.id} title={name} note="Announcements. Every parent and student here reads them" onBack={() => setDiary(false)} />
@@ -171,7 +171,7 @@ function SectionStudents({ b, name, chooses }: { b: any; name: string; chooses: 
   const { me } = useMe()
   const toast = useToast()
   const edits = me.access.students === 'edit' && b.status !== 'passed'
-  const admits = b.status !== 'passed' && (edits || (me.access.students === 'own' && b.class_teacher_id === me.staffId))
+  const admits = b.status !== 'passed' && (edits || (me.owns.includes('students') && b.class_teacher_id === me.staffId))
   if (electives) return <Electives batchId={b.id} onClose={() => setElectives(false)} />
   return (
     <>

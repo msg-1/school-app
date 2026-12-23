@@ -97,7 +97,8 @@ export class ExamsService {
     })
   }
 
-  private canEnter = (ctx: SchoolCtx, p: Row) => !p.is_published && p.status !== 'passed' && (ctx.access.exams === 'edit' || (ctx.access.exams === 'own' && p.teacher_id === ctx.staffId))
+  private canRemark = (ctx: SchoolCtx, b: Row) => ctx.access.exams === 'edit' || (ctx.owns.includes('exams') && b.class_teacher_id === ctx.staffId)
+  private canEnter = (ctx: SchoolCtx, p: Row) => !p.is_published && p.status !== 'passed' && (ctx.access.exams === 'edit' || (ctx.owns.includes('exams') && p.teacher_id === ctx.staffId))
   private async paper(q: Tx, ctx: SchoolCtx, id: string) {
     const [p] = await this.repo.papers(q, { paperId: id }, this.ownOnly(ctx))
     if (!p) throw notFound('paper')
@@ -137,7 +138,7 @@ export class ExamsService {
     return this.db.tx(ctx, async (q) => {
       await this.repo.lockPaper(q, id)
       const p = await this.paper(q, ctx, id)
-      if (ctx.access.exams === 'own' && p.teacher_id !== ctx.staffId) throw new AppError(403, 'NOT_ALLOWED', 'Only the teacher of this subject can enter its marks.')
+      if (ctx.access.exams !== 'edit' && !(ctx.owns.includes('exams') && p.teacher_id === ctx.staffId)) throw new AppError(403, 'NOT_ALLOWED', 'Only the teacher of this subject can enter its marks.')
       this.checkOpen(p)
       const old = await this.repo.marks(q, id)
       const names = new Map(old.map((s) => [s.id as string, s.name as string]))
@@ -234,13 +235,16 @@ export class ExamsService {
   report(ctx: SchoolCtx, batchId: string, examId: string | null) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.section(q, ctx, batchId)
-      return { section: b.section, year: b.year, canPublish: ctx.access.exams === 'edit', canRemark: ctx.access.exams !== 'view', ...(await this.work(q, b, examId)) }
+      return { section: b.section, year: b.year, canPublish: ctx.access.exams === 'edit', canRemark: this.canRemark(ctx, b), ...(await this.work(q, b, examId)) }
     })
   }
   setRemark(ctx: SchoolCtx, batchId: string, examId: string | null, studentId: string, remark: string) {
     return this.db.tx(ctx, async (q) => {
       const b = await this.section(q, ctx, batchId)
-      if (ctx.access.exams === 'view') throw new AppError(403, 'NOT_ALLOWED', 'Your role can see report cards but not change them.')
+      if (!this.canRemark(ctx, b)) throw new AppError(403, 'NOT_ALLOWED', 'Your role can see report cards but not change them.')
+      if (b.status === 'passed') throw new AppError(409, 'BATCH_CLOSED', 'This year is over, so its report cards cannot be changed.')
+      // Waits while the cards are being published, so that no remark is accepted and then missing.
+      for (const p of await this.repo.batchPapers(q, batchId, examId)) await this.repo.lockPaper(q, p.id)
       const m = (await this.repo.members(q, batchId)).find((x) => x.id === studentId)
       if (!m) throw notFound('student')
       const old = (await this.repo.cards(q, [studentId], b.year_id, examId))[0]

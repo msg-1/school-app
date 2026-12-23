@@ -27,6 +27,10 @@ export function monthDays(month: string) {
 export class AttendanceService {
   constructor(private db: Db, private repo: AttendanceRepository, private students: StudentsRepository, private settings: SettingsService) {}
 
+  /** Someone who may see every section may still take attendance in their own, when one of their roles says so. */
+  private async canTake(q: Tx, ctx: SchoolCtx, batchId: string) {
+    return ctx.access.attendance !== 'view' || (ctx.owns.includes('attendance') && (await this.repo.batches(q, ctx.staffId)).some((b) => b.id === batchId))
+  }
   private ownOnly = (ctx: SchoolCtx) => (ctx.access.attendance === 'own' ? ctx.staffId : null)
 
   /** Why there is no school on each day of the range: a holiday's reason or 'Weekly off'. School days are left out. */
@@ -51,7 +55,7 @@ export class AttendanceService {
       const byStudent = Map.groupBy(marks, (m) => m.student_id)
       return {
         section: b.section, today: await this.repo.today(q), low: s.lowAttendance, sessionsPerDay: s.sessionsPerDay,
-        canTake: ctx.access.attendance !== 'view', lateDays: ctx.access.attendance === 'edit' ? null : s.attendanceLateDays,
+        canTake: await this.canTake(q, ctx, batchId), lateDays: ctx.access.attendance === 'edit' ? null : s.attendanceLateDays,
         days, off: await this.daysOff(q, days), yearFrom: b.starts_on, yearTo: b.ends_on,
         sessions: (await this.repo.sessions(q, batchId, from, to)).map((x) => ({ date: x.date, by: x.taken_by ?? 'Former staff', cover: x.is_cover })),
         students: (await this.repo.enrolled(q, batchId, from, to)).map((c) => {
@@ -116,13 +120,13 @@ export class AttendanceService {
     return b
   }
   private async check(q: Tx, ctx: SchoolCtx, batchId: string, date: string, number: number) {
-    if (ctx.access.attendance === 'view') throw new AppError(403, 'NOT_ALLOWED', 'Your role can see attendance but not take it.')
     const b = await this.batch(q, ctx, batchId)
+    if (!(await this.canTake(q, ctx, batchId))) throw new AppError(403, 'NOT_ALLOWED', 'Your role can see attendance but not take it.')
     const today = await this.repo.today(q)
     const s = await this.settings.values(q)
     if (date > today) throw new AppError(409, 'TOO_EARLY', 'You cannot take attendance for a day that has not come yet.')
     if (date < b.starts_on || date > b.ends_on) throw new AppError(409, 'OUT_OF_YEAR', 'This day is outside the academic year.')
-    if (ctx.access.attendance === 'own' && date < addDays(today, -s.attendanceLateDays))
+    if (ctx.access.attendance !== 'edit' && date < addDays(today, -s.attendanceLateDays))
       throw new AppError(403, 'TOO_LATE', 'It is too late to change this day. Ask the head to correct it.')
     if (number > s.sessionsPerDay) throw new AppError(409, 'NO_SESSION', 'Your school does not take attendance that many times a day.')
     const off = (await this.daysOff(q, [date]))[date]

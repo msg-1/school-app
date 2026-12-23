@@ -4,6 +4,7 @@ import type { Row, Tx } from '../common/db.js'
 const SELECT = `select s.id, s.user_id, s.first_name, s.last_name, s.qualification, s.is_active, u.phone, u.email, u.must_change_password,
   coalesce((select array_agg(r.role order by r.role) from staff_roles r where r.staff_id = s.id), '{}') as roles
   , exists (select 1 from staff_access a where a.staff_id = s.id and a.is_full and coalesce(a.ends_at, 'infinity') > now()) as has_full
+  , exists (select 1 from staff_access a where a.staff_id = s.id and not a.is_full and a.areas <> '{}' and coalesce(a.ends_at, 'infinity') > now()) as has_more
   from staff s join users u on u.id = s.user_id`
 
 @Injectable()
@@ -16,7 +17,7 @@ export class StaffRepository {
     return q.one(`${SELECT} where s.id = $1`, [id])
   }
   findUser(q: Tx, phone: string | null, email: string | null) {
-    return q.rows<{ id: string; phone: string | null; email: string | null }>('select id, phone, email from users where phone = $1 or email = $2', [phone, email])
+    return q.rows<{ id: string; phone: string | null; email: string | null; is_platform_owner: boolean }>('select id, phone, email, is_platform_owner from users where phone = $1 or email = $2', [phone, email])
   }
   async addUser(q: Tx, phone: string | null, email: string | null, hash: string) {
     return (await q.one<{ id: string }>('insert into users (phone, email, password_hash) values ($1, $2, $3) returning id', [phone, email, hash]))!.id
@@ -41,11 +42,11 @@ export class StaffRepository {
     await q.rows('delete from staff_roles where staff_id = $1', [staffId])
     await q.rows('insert into staff_roles select $1, $2, unnest($3::text[])', [schoolId, staffId, roles])
   }
-  /** One staff change at a time per school, so checks such as "is there still a head?" stay true until it is saved. */
   /** Access given to this person alone. True when they had any. */
   async endAccess(q: Tx, id: string) {
     return (await q.rows('delete from staff_access where staff_id = $1 returning staff_id', [id])).length > 0
   }
+  /** One staff change at a time per school, so checks such as "is there still a head?" stay true until it is saved. */
   lock(q: Tx) {
     return q.rows('select id from schools for update')
   }

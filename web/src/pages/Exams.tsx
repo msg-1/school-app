@@ -28,7 +28,7 @@ export function Exams() {
 }
 
 function SectionPicks({ ids, onChange, error }: { ids: string[]; onChange: (ids: string[]) => void; error?: string }) {
-  const sections = useSections()
+  const sections = useSections('exams')
   return (
     <fieldset className="checks"><legend>Sections</legend>
       <label><input type="checkbox" checked={sections.length > 0 && ids.length === sections.length} onChange={(e) => onChange(e.target.checked ? sections.map((b) => b.id) : [])} /><b>All sections</b></label>

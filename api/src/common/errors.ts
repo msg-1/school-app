@@ -65,7 +65,7 @@ export class ErrorFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>()
     const known = translate(error)
     // Log the route pattern, never the body: bodies hold personal details.
-    if (!known || known.status >= 500) console.error(JSON.stringify({ requestId: req.requestId, route: `${req.method} ${req.path}`, error: String((error as Error)?.stack ?? error) }))
+    if (!known || known.status >= 500) console.error(JSON.stringify({ requestId: req.requestId, route: `${req.method} ${req.route?.path ?? 'unknown'}`, error: String((error as Error)?.stack ?? error) }))
     if (!known || known.status >= 500) this.problems.failed(req, error)
     res.status(known?.status ?? 500).json({
       code: known?.code ?? 'SERVER_ERROR',

@@ -57,3 +57,8 @@ export function accessFor(roles: Role[], overrides: Override[], modules: string[
     isOff(area) ? 'none' : personal[area] && !roles.includes('admin') ? personal[area] : roles.map((r) => roleAccess(r, area, overrides)).reduce<Level>((a, b) => (LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a), 'none')
   return Object.fromEntries(AREA_KEYS.map((a) => [a, widest(a)])) as Access
 }
+
+/** Where this person may change their own records: "own" is their level, or one role gives "own" while another lets them see everything. */
+export function ownsFor(roles: Role[], overrides: Override[], access: Access, personal: Partial<Access> = {}): Area[] {
+  return AREA_KEYS.filter((a) => access[a] === 'own' || (access[a] === 'view' && !personal[a] && roles.some((r) => roleAccess(r, a, overrides) === 'own')))
+}

@@ -149,7 +149,7 @@ export class PlatformService {
     const hash = await hashPassword(password)
     return this.db.tx({ schoolId: null, isPlatformOwner: ctx.isPlatformOwner }, async (q) => {
       const u = await this.logins.find(q, { id: userId })
-      const schools = u && !u.is_platform_owner ? await this.auth.schools(q, u.id) : []
+      const schools = u && !u.is_platform_owner ? await this.auth.allSchools(q, u.id) : []
       if (!u || !schools.length) throw new AppError(409, 'NOT_IN_USE', 'No school uses this login now, so it cannot be reset.')
       await this.auth.setPassword(q, u.id, hash, true)
       for (const s of schools) {
@@ -171,6 +171,10 @@ export class PlatformService {
       if (!head) throw notFound('school')
       await this.auth.setPassword(q, head.user_id, hash, true)
       await this.requests.close(q, head.user_id, null)
+      for (const s of await this.auth.allSchools(q, head.user_id)) if (s.id !== schoolId) {
+        await enter(q, s.id)
+        await audit(q, { ...ctx, schoolId: s.id }, 'password reset', 'login', head.user_id, null, { login: head.phone ?? head.email })
+      }
       await enter(q, schoolId)
       await audit(q, inSchool, 'password reset', 'staff', head.id, null, { name: `${head.first_name} ${head.last_name}`.trim() })
       return { name: `${head.first_name} ${head.last_name}`.trim(), phone: head.phone, email: head.email, temporaryPassword: password }

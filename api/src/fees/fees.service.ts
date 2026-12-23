@@ -88,7 +88,7 @@ export class FeesService {
       const { old, section } = await this.openItem(q, id)
       this.checkInstalments(b.instalments, section.starts_on, section.ends_on)
       if ((await this.repo.items(q, section.id)).some((i) => i.id !== id && i.name.toLowerCase() === b.name.toLowerCase())) throw new AppError(409, 'DUPLICATE', `${section.section} already has a fee called ${b.name}.`)
-      await this.repo.updateItem(q, id, b.name, b.applies)
+      await this.repo.updateItem(q, { ...old, batch_id: section.id }, b.name, b.applies)
       await this.repo.setInstalments(q, ctx.schoolId, id, b.instalments)
       await this.syncStudents(q, await this.repo.studentsIn(q, [section.id]))
       await audit(q, ctx, 'changed', 'fee', id, this.show(section.section, old as any), this.show(section.section, b))

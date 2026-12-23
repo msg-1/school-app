@@ -25,6 +25,8 @@ export class AuthService {
     const token = newToken()
     await this.db.tx(null, async (q) => {
       await this.repo.clearAttempts(q, identifier)
+      // A reset that finished while the password was being checked wins.
+      if (!(await this.repo.stillUses(q, user.id, user.password_hash))) throw new AppError(401, 'WRONG_LOGIN', 'The login name or password is wrong.')
       const schools = await this.repo.schools(q, user.id)
       // With several schools, the person picks one after logging in.
       await this.repo.createSession(q, hashToken(token), user.id, schools.length === 1 ? schools[0]!.id : null)
@@ -43,7 +45,10 @@ export class AuthService {
     if (current === next)
       throw new AppError(400, 'SAME_PASSWORD', 'Choose a password you are not using now.', { next: 'Choose a different password.' })
     const hash = await hashPassword(next)
-    await this.db.tx(null, (q) => this.repo.setPassword(q, ctx.userId, hash, false, ctx.tokenHash))
+    await this.db.tx(null, async (q) => {
+      if (!(await this.repo.stillUses(q, ctx.userId, stored!.password_hash))) throw new AppError(409, 'PASSWORD_RESET', 'Your password was reset just now. Log in with the new one.')
+      await this.repo.setPassword(q, ctx.userId, hash, false, ctx.tokenHash)
+    })
   }
 
   async chooseSchool(ctx: Ctx, schoolId: string) {
@@ -79,6 +84,7 @@ export class AuthService {
         standsIn: ctx.standsIn ? { until: await this.repo.standsUntil(q, ctx.staffId!) } : null,
         isStudent: !!ctx.studentId,
         access: ctx.access,
+        owns: ctx.owns,
         school: ctx.schoolId ? { id: ctx.schoolId, ...school, ...(await this.settings.look(q)) } : null,
         children,
         paused: ctx.schoolId ? null : await this.repo.paused(q, ctx.userId),

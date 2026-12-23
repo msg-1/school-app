@@ -60,6 +60,7 @@ export class PersonalService {
   }
   private save(ctx: SchoolCtx, id: string, full: boolean, areas: Record<string, string>, p: Period, words: string) {
     return this.db.tx(ctx, async (q) => {
+      await this.staff.lock(q)
       const s = await this.person(q, id)
       const old = await q.one('select areas from staff_access where staff_id = $1 and is_full = $2', [id, full])
       await q.rows(

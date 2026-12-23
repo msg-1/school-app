@@ -6,7 +6,7 @@ import { Page, Problem, useLoad, useSave, useToast } from '../ui'
 import { useSections } from './Students'
 
 export function Promote() {
-  const sections = useSections()
+  const sections = useSections('students')
   const [picked, setPicked] = useState('')
   const batch = picked || sections.find((b) => b.students > 0)?.id
   const { data, error, reload } = useLoad(batch ? `/promotion/${batch}` : null)

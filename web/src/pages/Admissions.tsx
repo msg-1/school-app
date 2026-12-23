@@ -17,7 +17,7 @@ export function Admissions() {
   const [many, setMany] = useState(0)
   const { me } = useMe()
   // Class teachers admit only into their own section.
-  const sections = useSections(true).filter((b) => me.access.students === 'edit' || b.class_teacher_id === me.staffId)
+  const sections = useSections('students', true).filter((b) => me.access.students === 'edit' || b.class_teacher_id === me.staffId)
   const options = sections.map((b) => ({ value: b.id as string, label: `${b.standard} ${b.name}${b.status === 'future' ? `, ${b.year}` : ''}` }))
   return (
     <Page title="Admissions" note="Each new parent gets a login with their phone number. The app shows you their temporary password once, after you save.">
