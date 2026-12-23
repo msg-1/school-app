@@ -3,7 +3,7 @@
 set -euo pipefail
 WEB=${WEB:-https://localhost}
 JAR=$(mktemp); trap 'rm -f "$JAR"' EXIT
-ask() { curl -skf -b "$JAR" -c "$JAR" -X "$1" -H 'content-type: application/json' ${3:+-d "$3"} "$WEB/api$2"; }
+ask() { curl -sk --fail-with-body -b "$JAR" -c "$JAR" -X "$1" -H 'content-type: application/json' ${3:+-d "$3"} "$WEB/api$2"; }
 
 timeout 120 bash -c "until curl -skf $WEB/api/health; do sleep 2; done"; echo
 curl -skI "$WEB" | grep -i strict-transport-security
@@ -11,7 +11,7 @@ curl -skI "$WEB" | grep -i strict-transport-security
 first=$(docker compose run --rm create-owner check@example.com | sed -n 's/.*temporary password \([^ ]*\)\. .*/\1/p')
 ask POST /auth/login "{\"identifier\":\"check@example.com\",\"password\":\"$first\"}"
 grep -q TRUE "$JAR" || { echo 'The login cookie is not limited to HTTPS'; exit 1; }
-ask POST /auth/change-password "{\"current\":\"$first\",\"next\":\"$(openssl rand -hex 12)aA1\"}"
+ask POST /auth/change-password "{\"current\":\"$first\",\"next\":\"$(openssl rand -hex 12)aA1@\"}"
 school() { ask POST /platform/schools "{\"name\":\"$1\",\"pack\":\"large\",\"firstName\":\"Head\",\"lastName\":\"\",\"email\":\"$2@example.com\"}" >/dev/null; }
 school 'Before the backup' before
 docker compose exec -T backup /backup.sh now
