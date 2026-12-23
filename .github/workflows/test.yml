@@ -31,8 +31,13 @@ jobs:
           printf 'DOMAIN=localhost\nHTTP_PORT=8080\nHTTPS_PORT=8443\n' >> .env # Some of these machines use 443 themselves.
       - run: docker compose --profile https up -d --build
       - run: WEB=https://localhost:8443 bash scripts/server-check.sh
+      # The other way in, for a server at home: it asks to be added to an account, and reaches the app.
+      - run: |
+          docker compose --profile tailscale up -d tailscale
+          timeout 90 sh -c 'until docker compose logs tailscale | grep login.tailscale.com; do sleep 2; done'
+          docker compose exec -T tailscale wget -qO- http://app:3000/api/health
       - if: failure()
-        run: docker compose --profile https logs --tail 60
+        run: docker compose --profile https --profile tailscale logs --tail 60
   # Every page as every kind of person, in Safari's engine at the size of an iPhone.
   phone:
     runs-on: ubuntu-latest

@@ -35,7 +35,7 @@ services:
     environment:
       DATABASE_URL: postgres://school_app:${APP_DB_PASSWORD}@db:5432/school
     # Only this computer can reach it. People come in through the HTTPS proxy: login cookies need HTTPS.
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
   # Starts with: docker compose --profile https up -d. Leave it out when another HTTPS proxy stands in front. That one must pass on the Host name and X-Forwarded-For.
@@ -48,6 +48,21 @@ services:
       DOMAIN: ${DOMAIN:-localhost}
     ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on:
+      app: { condition: service_healthy }
+  # Instead of the proxy above, for a server at home: a free public HTTPS address, without a domain or open ports in the router.
+  # The first start prints a link in its log. Open the newest one to add the server to your Tailscale account: each works for a minute.
+  tailscale:
+    image: tailscale/tailscale:stable
+    profiles: [tailscale]
+    restart: unless-stopped
+    logging: *log
+    environment:
+      TS_HOSTNAME: ${TAILSCALE_NAME:-adyasetu}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_AUTH_ONCE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes: ["./tailscale:/config:ro", "tailscale:/var/lib/tailscale"]
     depends_on:
       app: { condition: service_healthy }
   # An encrypted copy every night, in ./backups. Copy that folder to another place too: a fire or theft takes both.
@@ -74,3 +89,4 @@ services:
 volumes:
   data:
   caddy:
+  tailscale:

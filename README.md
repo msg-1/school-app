@@ -57,6 +57,17 @@ Open `https://your-domain`, log in, choose your password, and turn on the **seco
 - `https://your-domain/api/health` answers 200 while the app and its database work. Let a free uptime service ask it every few minutes, so that you hear of a stop before a school does.
 - To update: `git pull`, take a backup, then the `up` line again.
 
+### At home, without a domain
+[Tailscale](https://tailscale.com) Funnel gives a free public HTTPS address. Your Tailscale account must allow Funnel.
+
+In `.env`, put `COMPOSE_PROFILES=tailscale` and leave `DOMAIN` empty. Then:
+```sh
+docker compose up -d --build
+docker compose logs tailscale | grep login.tailscale.com | tail -1   # open this link within a minute, and press Connect. Too late? Run it again
+docker compose exec tailscale tailscale funnel status      # shows the public address
+```
+Leave out `--profile https` in all the other commands. Nothing has to be opened in the router. The address stops for everyone when the server or its internet is off.
+
 ### Backups
 Every night at 2 an encrypted copy is saved in `backups/`, and the newest 30 are kept.
 
