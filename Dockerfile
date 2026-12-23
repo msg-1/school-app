@@ -10,7 +10,8 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-slim
 WORKDIR /app
-ENV NODE_ENV=production
+# Workers for passwords, files and packing answers. See common/passwords.ts.
+ENV NODE_ENV=production UV_THREADPOOL_SIZE=8
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/api/package.json api/

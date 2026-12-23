@@ -1,7 +1,8 @@
 import 'reflect-metadata'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { Module } from '@nestjs/common'
 import { APP_GUARD, NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
@@ -77,6 +78,9 @@ export const CONTROLLERS = [
 })
 export class AppModule {}
 
+/** The names of these files change with each build, so a phone never has to ask for them again. */
+const FOREVER = 'public, max-age=31536000, immutable'
+
 export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] })
   // The HTTPS proxy stands on this computer or in its private network, and tells the visitor's own address. Nobody else is believed.
@@ -89,16 +93,22 @@ export async function createApp() {
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store')
     next()
   })
+  const web = resolve(import.meta.dirname, '../../web/dist')
+  // Packed once at the start and kept. Packing the big files again for every visitor held everyone up when many people came at once.
+  const packed = new Map(existsSync(web) ? readdirSync(resolve(web, 'assets')).filter((f) => /\.(js|css)$/.test(f)).map((f) => [`/assets/${f}`, gzipSync(readFileSync(resolve(web, 'assets', f)), { level: 9 })]) : [])
+  app.use((req: AppRequest, res: Response, next: NextFunction) => {
+    const file = packed.get(req.path)
+    if (!file || !/\bgzip\b/.test(String(req.headers['accept-encoding']))) return next()
+    res.type(req.path.endsWith('.js') ? 'js' : 'css').set({ 'Content-Encoding': 'gzip', 'Content-Length': String(file.length), Vary: 'Accept-Encoding', 'Cache-Control': FOREVER }).end(file)
+  })
   // Not every way in does this: Tailscale passes everything on as it is.
   app.use(compression())
   app.setGlobalPrefix('api')
   app.useGlobalFilters(new ErrorFilter(app.get(ProblemsService)))
   // In production one server gives out both the screens and the data.
-  const web = resolve(import.meta.dirname, '../../web/dist')
   const site = resolve(import.meta.dirname, '../../site/dist')
   if (existsSync(web)) {
-    // Their names change with each build, so a phone never has to ask for them again.
-    app.useStaticAssets(web, { setHeaders: (res, path) => { if (path.startsWith(resolve(web, 'assets'))) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable') } })
+    app.useStaticAssets(web, { setHeaders: (res, path) => { if (path.startsWith(resolve(web, 'assets'))) res.setHeader('Cache-Control', FOREVER) } })
     // The website with the picture guides. It can also stand on its own server.
     if (existsSync(site)) app.useStaticAssets(site, { prefix: '/site/' })
     app.use((req: AppRequest, res: Response, next: NextFunction) =>

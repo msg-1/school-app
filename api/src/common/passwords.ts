@@ -3,7 +3,7 @@ import { hash, verify } from '@node-rs/argon2'
 import { z } from 'zod'
 
 /**
- * Checking a password keeps one of Node's four workers busy, and files and new database connections need them too.
+ * Checking a password keeps one of Node's workers (four, or UV_THREADPOOL_SIZE) busy, and files and new database connections need them too.
  * Three at a time, so that a morning when everybody logs in does not stop those who are already in.
  */
 const AT_ONCE = 3
