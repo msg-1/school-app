@@ -76,7 +76,7 @@ umask 077; docker compose run --rm sample | tee sample-logins.txt
 It ends with a login for each kind of person and one new password for all of them. Do not give that password to testers: it opens all six schools. To remove a school, delete it as the platform owner in the app. On your own computer, use `npm run sample`.
 
 ### Backups
-Every night at 2 an encrypted copy is saved in `backups/`, and the newest 30 are kept.
+Every night at 2 an encrypted copy is saved in `backups/`, and the newest 30 are kept. A computer that was off at 2 makes its copy when it starts.
 
 ```sh
 docker compose exec backup /backup.sh now       # a copy now

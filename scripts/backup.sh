@@ -6,8 +6,8 @@
 #   restore FILE    puts a copy in place. The database of today is kept under another name. Stop the app first.
 set -euo pipefail
 : "${BACKUP_PASSWORD:?Set BACKUP_PASSWORD}"
-DB=${PGDATABASE:-school}; DIR=${BACKUP_DIR:-/backups}; KEEP=${BACKUP_KEEP:-30}
-export PGDATABASE=postgres
+DB=${BACKUP_DB:-${PGDATABASE:-school}}; DIR=${BACKUP_DIR:-/backups}; KEEP=${BACKUP_KEEP:-30}
+export PGDATABASE=postgres BACKUP_DB=$DB # The nightly run calls this script again, which must not copy "postgres".
 umask 077
 
 open_copy() { openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSWORD -in "$1"; }

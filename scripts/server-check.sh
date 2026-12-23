@@ -14,6 +14,8 @@ grep -q TRUE "$JAR" || { echo 'The login cookie is not limited to HTTPS'; exit 1
 ask POST /auth/change-password "{\"current\":\"$first\",\"next\":\"$(openssl rand -hex 12)aA1@\"}"
 school() { ask POST /platform/schools "{\"name\":\"$1\",\"pack\":\"large\",\"firstName\":\"Head\",\"lastName\":\"\",\"email\":\"$2@example.com\"}" >/dev/null; }
 school 'Before the backup' before
+# The nightly run makes its first copy when it starts. It must be of the school, and not of another database.
+timeout 60 docker compose exec -T backup bash -c 'until ls /backups/school-*.enc; do sleep 2; done'
 docker compose exec -T backup /backup.sh now
 school 'After the backup' after
 docker compose exec -T backup /backup.sh check
